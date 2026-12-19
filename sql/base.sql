@@ -56,4 +56,3 @@ CREATE TABLE IF NOT EXISTS coach_outputs (
     coaching_text TEXT,
     created_at    TIMESTAMPTZ DEFAULT NOW()
 );
-

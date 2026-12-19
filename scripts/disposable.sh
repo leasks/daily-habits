@@ -19,6 +19,7 @@ initdb -D "$dir/cluster" --auth-local=trust --auth-host=reject -U postgres --no-
 trap cleanup EXIT
 pg_ctl -D "$dir/cluster" -l "$dir/log" -o "-k $dir -h '' -p $PGPORT" -w start >/dev/null
 createdb aurora_test
+psql -XqAt -v ON_ERROR_STOP=1 -d postgres -c "SELECT system_identifier||':'||oid FROM pg_control_system(),pg_database WHERE datname='aurora_test'" | grep -Ex "[0-9]+:[0-9]+" >/dev/null
 psql -Xq -v ON_ERROR_STOP=1 -c 'CREATE ROLE aurora_app; CREATE ROLE aurora LOGIN IN ROLE aurora_app'
 export AURORA_FIXTURE="$dir"
 if [[ ${1:-} == demo ]]; then

@@ -29,6 +29,5 @@ if [[ ! -f /etc/aurora/.database ]]; then
  admin -c 'REVOKE ALL ON DATABASE aurora FROM PUBLIC; GRANT CONNECT ON DATABASE aurora TO aurora_app'
  admin -c "SELECT system_identifier||':'||oid FROM pg_control_system(),pg_database WHERE datname='aurora'" >/etc/aurora/.database
 fi
-identity=$(admin -c "SELECT system_identifier||':'||oid FROM pg_control_system(),pg_database WHERE datname='aurora'")
-[[ -n $identity && $identity == "$(cat /etc/aurora/.database)" ]] || fail 'Database identity mismatch'
+verify_managed_database
 runuser -u postgres -- psql -X -d aurora -v ON_ERROR_STOP=1 -f sql/migrate.sql
