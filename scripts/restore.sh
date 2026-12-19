@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Verification ONLY. Trusted custom archives can run arbitrary code.
+set -euo pipefail
+source "$(dirname "$0")/common.sh"
+if $dry; then echo 'Plan: verify trusted custom dump in a throwaway PostgreSQL cluster; report counts and discard.'; exit; fi
+((EUID!=0)) || fail 'Use a disposable non-root account'
+[[ ${1:-} == --trust-dump && -f ${2:-} ]] || fail 'Expected --trust-dump /absolute/file.dump'
+archive=$(realpath "$2")
+[[ $(head -c 5 "$archive") == PGDMP ]] || fail 'Only PostgreSQL custom archives supported. Plain SQL must be reviewed separately.'
+if ! command -v initdb >/dev/null; then PATH="$(pg_config --bindir):$PATH"; fi
+umask 077
+dir=$(mktemp -d)
+export PGHOST="$dir" PGPORT=55369 PGDATABASE=aurora_stage PGUSER=postgres
+cleanup(){
+ pg_ctl -D "$dir/db" -m fast -w stop >/dev/null || return
+ rm -rf -- "$dir"
+}
+initdb -U postgres -D "$dir/db" --auth-local=trust --auth-host=reject -E UTF8 --no-locale >/dev/null
+trap cleanup EXIT
+pg_ctl -D "$dir/db" -l "$dir/log" -o "-k $dir -h '' -p $PGPORT" -w start >/dev/null
+createdb aurora_stage
+psql -Xq -v ON_ERROR_STOP=1 -c 'CREATE ROLE app; CREATE ROLE aurora_app; CREATE ROLE aurora LOGIN IN ROLE aurora_app'
+pg_restore --exit-on-error --no-owner --no-privileges -d aurora_stage "$archive" 2>/dev/null || fail 'Restore failed. Check dump and client versions.'
+counts(){
+ psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'users',count(*) FROM users UNION ALL SELECT 'checkins',count(*) FROM daily_checkins UNION ALL SELECT 'reflections',count(*) FROM daily_reflections UNION ALL SELECT 'memories',count(*) FROM memories;"
+}
+before=$(counts)
+psql -Xq -v ON_ERROR_STOP=1 -f sql/migrate.sql >/dev/null 2>&1 || fail 'Staging migration failed'
+[[ $(counts) == "$before" ]] || fail 'Row counts changed'
+echo "$before"
+psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'activities',count(*) FROM activities"
+echo 'PASS isolated restore and migration. Staging cluster will be discarded.'

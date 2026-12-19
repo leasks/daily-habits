@@ -1,0 +1,29 @@
+# Aurora managed
+[Unit]
+Description=Aurora calendar
+After=network-online.target postgresql.service
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=8
+
+[Service]
+Type=oneshot
+User=aurora
+WorkingDirectory=/opt/aurora
+ExecStart=/opt/aurora/.venv/bin/python -m app.cli calendar
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+TimeoutStopSec=45
+StandardOutput=journal
+StandardError=journal
+EnvironmentFile=/etc/aurora/aurora.env
+TimeoutStartSec=30min

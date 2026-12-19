@@ -2,3 +2,6 @@
 target-version = "py311"
 [tool.pytest.ini_options]
 asyncio_mode="auto"
+[tool.ruff.lint]
+# Transport boundaries catch and redact unexpected exception classes.
+ignore = ["BLE001"]

@@ -1,0 +1,30 @@
+# Aurora managed
+[Unit]
+Description=Aurora backup
+After=network-online.target postgresql.service
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=8
+
+[Service]
+Type=oneshot
+User=postgres
+WorkingDirectory=/opt/aurora
+ExecStart=/opt/aurora/scripts/backup.sh
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+TimeoutStopSec=45
+StandardOutput=journal
+StandardError=journal
+ReadWritePaths=/var/backups/aurora
+Environment=RETENTION_DAYS=14
+TimeoutStartSec=30min

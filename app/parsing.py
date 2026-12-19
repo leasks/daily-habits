@@ -192,7 +192,7 @@ def parse(text, now, cfg):
         )
         if span:
 
-            def stamp(i):
+            def stamp(i, span=span, day=day):
                 h = int(span[i])
                 suffix = span[i + 2]
                 if suffix:

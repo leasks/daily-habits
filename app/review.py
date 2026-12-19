@@ -161,26 +161,26 @@ def opportunities(rows, day, cfg):
         )
         saving = known // 4 if known and not protected and len(past) > 1 else None
         result.append(
-            dict(
-                topic=key,
-                action=action,
-                evidence=[a.id for a in group],
-                history=len(past),
-                frequency=freq,
-                friction=friction,
-                minutes=known or None,
-                weekly=saving,
-                annual=saving * 52 if saving else None,
-                assumption="Trial scenario: save 25% of conservative recorded minutes for 52 similar weeks. Never add across proposals.",
-                effort=None,
-                payback=None,
-                burden=None,
-                predictability="recurring" if freq else "unknown",
-                risk="Check privacy and dependencies first",
-                confidence="medium" if len(group) >= 3 and known else "low",
-                next=SOLUTIONS[action],
-                status="IDENTIFIED",
-            )
+            {
+                "topic": key,
+                "action": action,
+                "evidence": [a.id for a in group],
+                "history": len(past),
+                "frequency": freq,
+                "friction": friction,
+                "minutes": known or None,
+                "weekly": saving,
+                "annual": saving * 52 if saving else None,
+                "assumption": "Trial scenario: save 25% of conservative recorded minutes for 52 similar weeks. Never add across proposals.",
+                "effort": None,
+                "payback": None,
+                "burden": None,
+                "predictability": "recurring" if freq else "unknown",
+                "risk": "Check privacy and dependencies first",
+                "confidence": "medium" if len(group) >= 3 and known else "low",
+                "next": SOLUTIONS[action],
+                "status": "IDENTIFIED",
+            }
         )
     return sorted(
         result,
