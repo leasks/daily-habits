@@ -3,6 +3,7 @@ set -euo pipefail
 source "$(dirname "$0")/common.sh"
 if $dry; then echo 'Plan: deploy application, approved public templates and a private venv to /opt/aurora. Migrate only the managed aurora database.'; exit; fi
 root
+umask 022
 managed
 target=/opt/aurora
 [[ $PWD != "$target" ]] || fail 'Deploy from reviewed checkout'

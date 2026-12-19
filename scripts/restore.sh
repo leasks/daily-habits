@@ -3,6 +3,8 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 if $dry; then echo 'Plan: verify trusted custom dump in a throwaway PostgreSQL cluster; report counts and discard.'; exit; fi
+if [[ $# != 2 && $# != 4 ]]; then fail "Expected --trust-dump FILE [--export-data DEST]"; fi
+if [[ $# == 4 && $3 != --export-data ]]; then fail "Expected --export-data"; fi
 ((EUID!=0)) || fail 'Use a disposable non-root account'
 [[ ${1:-} == --trust-dump && -f ${2:-} ]] || fail 'Expected --trust-dump /absolute/file.dump'
 archive=$(realpath "$2")

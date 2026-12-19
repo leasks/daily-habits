@@ -106,7 +106,7 @@ def ingest(c, updates, cfg, poll=True):
             c.execute(
                 """INSERT INTO integration_sync_state(user_id,name,cursor_value)
               VALUES(aurora_uid(),'poll',%s) ON CONFLICT(user_id,name) DO UPDATE SET
-              cursor_value=greatest(integration_sync_state.cursor_value,excluded.cursor_value),updated_at=now()""",
+              cursor_value=CASE WHEN integration_sync_state.updated_at <= now()-interval '6 days' THEN excluded.cursor_value ELSE greatest(integration_sync_state.cursor_value,excluded.cursor_value) END,updated_at=now()""",
                 (uid + 1,),
             )
 

@@ -422,3 +422,14 @@ def test_legacy_transfer(conn, tmp_path):
         b"SEQUENCE SET public users_id_seq" in toc
         and b"TABLE DATA public outbox" not in toc
     )
+
+
+def test_offset_after_idle(conn):
+    with transaction(conn, cfg) as c:
+        telegram.ingest(c, [update(1000000)], cfg)
+        c.execute(
+            "UPDATE integration_sync_state SET updated_at=now()-interval '8 days'"
+        )
+        assert telegram.offset(c) == 0
+        telegram.ingest(c, [update(3)], cfg)
+        assert telegram.offset(c) == 4
