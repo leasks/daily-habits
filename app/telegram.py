@@ -1,64 +1,118 @@
-# app/telegram.py
-import os
-import logging
-import httpx
-from .formatting import markdown_to_html
+import re
+from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
-BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-API_BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
-TEST_MODE = os.environ.get("TEST_MODE", "").lower() in ("1", "true", "yes")
+from psycopg.types.json import Jsonb
 
-log = logging.getLogger("telegram")
+from . import ai
 
 
-MAX_MSG_LEN = 4096
+class Bot:
+    def __init__(self, cfg, client):
+        token = cfg.telegram_bot_token.get_secret_value()
+        if not token:
+            raise ValueError("Missing bot credential")
+        self.api = "https://api.telegram.org/bot" + token + "/"
+        self.files = "https://api.telegram.org/file/bot" + token + "/"
+        self.client = client
+        self.cfg = cfg
+
+    async def call(self, method, **payload):
+        response = await self.client.post(self.api + method, json=payload, timeout=40)
+        data = response.raise_for_status().json()
+        if not data.get("ok"):
+            raise ValueError("Telegram failure")
+        return data["result"]
+
+    async def status(self):
+        data = await self.call("getWebhookInfo")
+        host = urlsplit(data.get("url", "")).hostname or ""
+        if not re.fullmatch(r"[a-zA-Z0-9.-]*", host) or len(host) > 253:
+            host = "redacted"
+        return f"Webhook active={bool(data.get('url'))} hostname={host or '-'} pending={int(data.get('pending_update_count', 0))} error_recorded={bool(data.get('last_error_date'))}"
+
+    async def voice(self, conn, ref, file_id):
+        info = await self.call("getFile", file_id=file_id)
+        path = info["file_path"]
+        if (
+            not re.fullmatch(r"voice/[\w-]+\.(oga|ogg)", path)
+            or info.get("file_size", 0) > self.cfg.voice_bytes
+        ):
+            raise ValueError
+        buf = bytearray()
+        async with self.client.stream("GET", self.files + path, timeout=25) as resp:
+            resp.raise_for_status()
+            async for chunk in resp.aiter_bytes(65536):
+                if len(buf) + len(chunk) > self.cfg.voice_bytes:
+                    raise ValueError
+                buf.extend(chunk)
+        audio = await ai.convert(bytes(buf), self.cfg.voice_seconds)
+        return (await ai.request(conn, self.cfg, f"voice:{ref}", audio=audio))["text"]
 
 
-def _split_message(text: str, max_len: int = MAX_MSG_LEN) -> list[str]:
-    """Split *text* into chunks of at most *max_len* characters.
+def allowed(update, cfg):
+    msg = update.get("message")
+    if not isinstance(msg, dict):
+        return None
+    chat, sender = msg.get("chat"), msg.get("from")
+    if not isinstance(chat, dict) or not isinstance(sender, dict):
+        return None
+    if (
+        chat.get("type") != "private"
+        or sender.get("is_bot")
+        or not all(
+            type(x) is int and x == cfg.telegram_user_id
+            for x in (chat.get("id"), sender.get("id"))
+        )
+    ):
+        return None
+    if (
+        isinstance(msg.get("text"), str)
+        and 0 < len(msg["text"]) <= 4096
+        and "\x00" not in msg["text"]
+    ):
+        return {"text": msg["text"]}
+    v = msg.get("voice")
+    if (
+        isinstance(v, dict)
+        and isinstance(v.get("file_id"), str)
+        and re.fullmatch("[a-zA-Z0-9_-]{1,512}", v["file_id"])
+        and type(v.get("duration")) is int
+        and 0 < v["duration"] <= cfg.voice_seconds
+        and type(v.get("file_size", 0)) is int
+        and 0 <= v.get("file_size", 0) <= cfg.voice_bytes
+    ):
+        return {"voice": v["file_id"]}
+    return {"unsupported": True}
 
-    Prefers splitting at paragraph breaks (blank lines) then at single
-    newlines so that HTML tags are less likely to be severed mid-tag.
-    """
-    if len(text) <= max_len:
-        return [text]
-    chunks: list[str] = []
-    while len(text) > max_len:
-        pos = text.rfind("\n\n", 0, max_len)
-        if pos == -1:
-            pos = text.rfind("\n", 0, max_len)
-        if pos == -1:
-            pos = max_len
-        chunks.append(text[:pos].rstrip("\n"))
-        text = text[pos:].lstrip("\n")
-    if text:
-        chunks.append(text)
-    return chunks
 
-
-async def tg_send(chat_id: str, text: str):
-    if TEST_MODE:
-        log.info("[TEST MODE] tg_send to %s: %s", chat_id, text)
-        return
-    if not text:
-        return
-    html_text = markdown_to_html(text)
-    chunks = _split_message(html_text)
-    async with httpx.AsyncClient(timeout=20) as client:
-        for chunk in chunks:
-            r = await client.post(
-                f"{API_BASE}/sendMessage",
-                json={"chat_id": chat_id, "text": chunk, "parse_mode": "HTML"},
+def ingest(c, updates, cfg, poll=True):
+    for u in updates:
+        if not isinstance(u, dict) or type(u.get("update_id")) is not int:
+            continue
+        uid = u["update_id"]
+        payload = allowed(u, cfg)
+        if payload:
+            try:
+                stamp = datetime.fromtimestamp(u["message"]["date"], UTC)
+            except (ValueError, OverflowError, KeyError, TypeError, OSError):
+                stamp = datetime.now(UTC)
+            c.execute(
+                """INSERT INTO personal_logs(user_id,update_id,payload,received)
+                VALUES(aurora_uid(),%s,%s,%s) ON CONFLICT DO NOTHING""",
+                (uid, Jsonb(payload), stamp),
             )
-            r.raise_for_status()
+        if poll:
+            c.execute(
+                """INSERT INTO integration_sync_state(user_id,name,cursor_value)
+              VALUES(aurora_uid(),'poll',%s) ON CONFLICT(user_id,name) DO UPDATE SET
+              cursor_value=greatest(integration_sync_state.cursor_value,excluded.cursor_value),updated_at=now()""",
+                (uid + 1,),
+            )
 
-def extract_chat_id_and_text(update: dict):
-    msg = update.get("message") or {}
-    chat = msg.get("chat") or {}
-    sender = msg.get("from") or {}
-    chat_id = chat.get("id")
-    from_id = sender.get("id")
-    text = msg.get("text")
-    if chat_id is None or not text:
-        return None, None, None
-    return str(chat_id), text, str(from_id) if from_id is not None else None
+
+def offset(c):
+    row = c.execute(
+        "SELECT cursor_value FROM integration_sync_state WHERE name='poll' AND updated_at>now()-interval '6 days'"
+    ).fetchone()
+    return row["cursor_value"] if row else 0

@@ -1,178 +1,253 @@
-# app/parsing.py
-import os, json, logging, httpx
+"""Deterministic capture. No invented start times, durations or sentiment."""
 
-OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
-OPENAI_URL = "https://api.openai.com/v1/responses"
-LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-5.4-mini")
-TEST_MODE = os.environ.get("TEST_MODE", "").lower() in ("1", "true", "yes")
+import re
+from calendar import day_name
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Literal
 
-log = logging.getLogger("parsing")
+from pydantic import AwareDatetime, BaseModel, Field
 
-
-class ParseError(Exception):
-    """Raised when the LLM response cannot be parsed into structured JSON."""
-
-_CHECKIN_SCHEMA = """{
-  "goals": ["<goal 1>", "<goal 2>", "<...up to 5 goals>"],
-  "importance": "<most important single outcome, or null>",
-  "constraints": "<constraints the person has today, or null>",
-  "blocker": "<biggest blocker mentioned, or null>"
-}"""
-
-_REFLECTION_SCHEMA = """{
-  "goals_progress": "<summary of which goals were completed or progressed, or null>",
-  "wins": "<wins today, or null>",
-  "challenges": "<challenges faced, or null>",
-  "learnings": "<learnings or takeaways, or null>"
-}"""
-
-_INTRADAY_SCHEMA = """{
-  "goals": ["<updated or completed goal 1>", "..."],
-  "blocker": "<new or updated blocker, or null>"
-}"""
-
-_CLASSIFICATION_SCHEMA = """{
-  "type": "<goals_response or leadership_question>"
-}"""
+CATEGORIES = {
+    "Career and leadership": "meeting|leadership|team|client",
+    "Strategic work": "strateg|planning",
+    "Wealth and ownership": "invest|wealth|financ",
+    "Family and relationships": "family|children|partner",
+    "Health and energy": "exercise|gym|running|walk|workout",
+    "Football and coaching": "football|coaching",
+    "Learning and creativity": "learn|read|study",
+    "Software development": "aurora|coding|software|programming",
+    "Administration": "admin|reports?|inbox|email|paperwork",
+    "Rest and leisure": "resting|relax|leisure|holiday",
+    "Other": "(?!)",
+}
 
 
-async def _call_llm(system_prompt: str, user_text: str) -> str:
-    log.debug("_call_llm: requesting model=%s user_text_len=%d", LLM_MODEL, len(user_text))
-    headers = {"Authorization": f"Bearer {OPENAI_API_KEY}"}
-    body = {
-        "model": LLM_MODEL,
-        "input": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_text},
-        ],
-    }
-    async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.post(OPENAI_URL, headers=headers, json=body)
-    if r.status_code >= 400:
-        log.error("_call_llm: HTTP %s from OpenAI: %s", r.status_code, r.text)
-        r.raise_for_status()
-    data = r.json()
-    text = ""
-    for item in data.get("output", []):
-        for c in item.get("content", []):
-            if c.get("type") == "output_text":
-                text += c.get("text", "")
-    if not text:
-        log.warning("_call_llm: no output_text extracted from response; raw data: %s", data)
-    return text
+class Activity(BaseModel):
+    id: int = 0
+    source_type: str = "text"
+    source_ref: str = ""
+    title: str = Field(min_length=1, max_length=4096)
+    day: date
+    kind: str = "activity"
+    topic: str = ""
+    category: str = "Other"
+    project: str | None = None
+    start_at: AwareDatetime | None = None
+    end_at: AwareDatetime | None = None
+    minutes: int | None = Field(default=None, ge=0, le=525600)
+    status: Literal["CONFIRMED", "OBSERVED", "INFERRED", "PLANNED"] = "CONFIRMED"
+    energy: str | None = None
+    enjoyment: bool | None = None
+    frustration: bool | None = None
+    perceived_value: str | None = None
+    frequency: str | None = None
+    automation: bool | None = None
+    delegation: bool | None = None
+    confidence: str = "reported"
+    all_day: bool = False
+    cancelled: bool = False
+    modified: AwareDatetime | None = None
 
 
-async def parse_checkin(text: str) -> dict:
-    """Parse a morning check-in reply using an LLM."""
-    if TEST_MODE:
-        log.info("[TEST MODE] parse_checkin stub")
-        return {"goals": ["stub goal"], "importance": None, "constraints": None, "blocker": None}
-
-    system_prompt = (
-        "You are a data-extraction assistant. Extract the user's morning check-in details "
-        "from their free-form reply and return ONLY a JSON object matching this schema:\n"
-        + _CHECKIN_SCHEMA
-        + "\nDo not include markdown fences or any text outside the JSON object."
+def categories(cfg):
+    return [s.strip() for s in cfg.categories.split(",") if s.strip()] or list(
+        CATEGORIES
     )
-    raw = await _call_llm(system_prompt, text)
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        log.warning("LLM returned non-JSON for parse_checkin: %r", raw)
-        raise ParseError("parse_checkin")
-    goals = parsed.get("goals") or []
-    if not isinstance(goals, list):
-        goals = [goals] if goals else []
-    return {
-        "goals": [str(g) for g in goals[:5]],
-        "importance": parsed.get("importance") or None,
-        "constraints": parsed.get("constraints") or None,
-        "blocker": parsed.get("blocker") or None,
-    }
 
 
-async def parse_reflection(text: str) -> dict:
-    """Parse an end-of-day reflection reply using an LLM."""
-    if TEST_MODE:
-        log.info("[TEST MODE] parse_reflection stub")
-        return {"goals_progress": None, "wins": None, "challenges": None, "learnings": None}
-
-    system_prompt = (
-        "You are a data-extraction assistant. Extract the user's end-of-day reflection details "
-        "from their free-form reply and return ONLY a JSON object matching this schema:\n"
-        + _REFLECTION_SCHEMA
-        + "\nDo not include markdown fences or any text outside the JSON object."
+def duration(text):
+    m = re.search(
+        r"\b(\d{1,5}|an?|one|half)\s*(hours?|hrs?|h|minutes?|mins?|m)\b", text.lower()
     )
-    raw = await _call_llm(system_prompt, text)
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        log.warning("LLM returned non-JSON for parse_reflection: %r", raw)
-        raise ParseError("parse_reflection")
-    return {
-        "goals_progress": parsed.get("goals_progress") or None,
-        "wins": parsed.get("wins") or None,
-        "challenges": parsed.get("challenges") or None,
-        "learnings": parsed.get("learnings") or None,
-    }
-
-
-async def parse_intraday(text: str) -> dict:
-    """Parse an intraday update reply using an LLM."""
-    if TEST_MODE:
-        log.info("[TEST MODE] parse_intraday stub")
-        return {"goals": [], "blocker": None}
-
-    system_prompt = (
-        "You are a data-extraction assistant. Extract the user's midday progress update "
-        "from their free-form reply and return ONLY a JSON object matching this schema:\n"
-        + _INTRADAY_SCHEMA
-        + "\nDo not include markdown fences or any text outside the JSON object."
+    if not m:
+        return None
+    n = m[1]
+    if n == "half" and not m[2].startswith("h"):
+        return None
+    return int(
+        (int(n) if n.isdigit() else 0.5 if n == "half" else 1)
+        * (60 if m[2].startswith("h") else 1)
     )
-    raw = await _call_llm(system_prompt, text)
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        log.warning("LLM returned non-JSON for parse_intraday: %r", raw)
-        raise ParseError("parse_intraday")
-    goals = parsed.get("goals") or []
-    if not isinstance(goals, list):
-        goals = [goals] if goals else []
-    return {
-        "goals": [str(g) for g in goals[:5]],
-        "blocker": parsed.get("blocker") or None,
-    }
 
 
-async def classify_message(text: str) -> str:
-    """Classify a user message as 'goals_response' or 'leadership_question'.
+def relative(text, today):
+    exact = re.search(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b", text)
+    if exact:
+        return date(int(exact[3]), int(exact[2]), int(exact[1]))
+    if "yesterday" in text:
+        return today - timedelta(days=1)
+    if "tomorrow" in text:
+        return today + timedelta(days=1)
+    for i, name in enumerate(day_name):
+        if re.search(r"\b" + name.lower() + r"\b", text) and "every " not in text:
+            delta = (i - today.weekday()) % 7
+            if "last " in text:
+                delta = delta - 7
+            return today + timedelta(days=delta)
+    return today
 
-    Returns 'goals_response' by default when the classification is ambiguous or
-    the LLM call fails, so that unrecognised messages fall through to the
-    existing goals-coaching pipeline.
-    """
-    if TEST_MODE:
-        log.info("[TEST MODE] classify_message stub")
-        return "goals_response"
 
-    system_prompt = (
-        "You are a message classifier. Determine whether the user's message is:\n"
-        "- 'goals_response': A reply related to daily goal progress -- listing tasks, "
-        "goals, blockers, wins, progress updates, or reflections on their work day.\n"
-        "- 'leadership_question': A question or request about leadership "
-        "development, management, team dynamics, organisational skills, or personal "
-        "effectiveness as a leader.\n\n"
-        "Return ONLY a JSON object matching this schema:\n"
-        + _CLASSIFICATION_SCHEMA
-        + "\nDo not include markdown fences or any text outside the JSON object."
+def local_time(day, h, m, zone):
+    naive = datetime.combine(day, time(h, m))
+    times = {naive.replace(tzinfo=zone, fold=f).astimezone(UTC) for f in [0, 1]}
+    valid = [t for t in times if t.astimezone(zone).replace(tzinfo=None) == naive]
+    return valid[0] if len(valid) == 1 else None
+
+
+def topic(s):
+    for group, pattern in {
+        "reporting": "report|weekly figures|status numbers",
+        "availability": "availability|who can play",
+        "finding information": "finding information|looking up|searching for",
+        "email": "inbox|emails?",
+    }.items():
+        if re.search(pattern, s):
+            return group
+    words = re.findall("[a-z]+", s)
+    return (
+        " ".join(
+            w
+            for w in words
+            if w
+            not in [
+                "spent",
+                "i",
+                "today",
+                "yesterday",
+                "minutes",
+                "mins",
+                "hours",
+                "hour",
+                "on",
+                "the",
+                "working",
+                "started",
+                "finished",
+                "work",
+                "just",
+                "a",
+                "an",
+                "for",
+                "my",
+                "did",
+            ]
+        )[:80]
+        or s[:80]
     )
-    raw = await _call_llm(system_prompt, text)
-    try:
-        parsed = json.loads(raw)
-        msg_type = parsed.get("type", "goals_response")
-        if msg_type not in ("goals_response", "leadership_question"):
-            return "goals_response"
-        return msg_type
-    except json.JSONDecodeError:
-        log.warning("LLM returned non-JSON for classify_message: %r", raw)
-        return "goals_response"
+
+
+def parse(text, now, cfg):
+    result = []
+    local = now.astimezone(cfg.zone)
+    for fragment in re.split(
+        r"[;\n]+|\s+(?:and then|then|and (?=spent|worked|did|started|finished))\s*|(?<=\.)\s+(?=(?:I |Spent |Started |Finished |Worked ))",
+        text,
+        flags=re.IGNORECASE,
+    ):
+        title = fragment.strip(" .")
+        if not title:
+            continue
+        s = title.lower()
+        if result and s.startswith(
+            ("this happens", "best part", "loved it", "really frustrating")
+        ):
+            title = result.pop().title + ". " + title
+            s = title.lower()
+        day = relative(s, local.date())
+        a = Activity(title=title[:4096], day=day, topic=topic(s), minutes=duration(s))
+        a.category = next(
+            (
+                c
+                for c in categories(cfg)
+                if re.search(CATEGORIES.get(c, re.escape(c.lower())), s)
+            ),
+            "Other",
+        )
+        a.project = next(
+            (
+                p.strip()
+                for p in cfg.projects.split(",")
+                if p.strip() and p.strip().lower() in s
+            ),
+            None,
+        )
+        if re.search("frustrat|wasted|annoy|complain|hate", s):
+            a.frustration = True
+        if re.search("loved|enjoyed|best part", s):
+            a.enjoyment = True
+        if "drain" in s or "exhausted" in s:
+            a.energy = "low"
+        if "energised" in s or "full of energy" in s:
+            a.energy = "high"
+        if "automate" in s:
+            a.automation = True
+        if "delegat" in s:
+            a.delegation = True
+        f = re.search(r"every \w+|daily|weekly|monthly", s)
+        if f:
+            a.frequency = f[0]
+        span = re.search(
+            r"(?:from|between) (\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:and|to|-)\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?",
+            s,
+        )
+        if span:
+
+            def stamp(i):
+                h = int(span[i])
+                suffix = span[i + 2]
+                if suffix:
+                    h = h % 12 + (12 if suffix == "pm" else 0)
+                elif h < 12 and not span[i + 1]:
+                    return None
+                return local_time(day, h, int(span[i + 1] or 0), cfg.zone)
+
+            start, end = stamp(1), stamp(4)
+            if start and end and end >= start:
+                a.start_at, a.end_at = start, end
+                a.minutes = int((end - start).total_seconds() / 60)
+            elif (
+                not span[2]
+                and not span[5]
+                and not span[3]
+                and not span[6]
+                and 0 < int(span[4]) - int(span[1]) < 12
+            ):
+                a.minutes = (int(span[4]) - int(span[1])) * 60
+        if (
+            re.search(r"promis|need to|i will|i'll|remember to|must |plan to", s)
+            or day > local.date()
+        ):
+            a.kind = "commitment"
+            a.status = "PLANNED"
+        elif a.automation or a.delegation or s.startswith("idea"):
+            a.kind = "idea"
+            a.status = "OBSERVED"
+        elif (
+            re.search(r"\bstarted\b|^starting |^working on ", s)
+            and day == local.date()
+            and not span
+        ):
+            a.kind = "running"
+            a.start_at = now.astimezone(UTC)
+            a.status = "OBSERVED"
+        elif re.search(r"\bfinished\b", s) and not a.minutes and not span:
+            a.kind = "finish"
+        elif re.search(r"achieved|shipped|completed|won ", s):
+            a.kind = "achievement"
+        elif re.search(r"reflect|i realised|learned", s):
+            a.kind = "reflection"
+        elif a.energy and not a.minutes:
+            a.kind = "energy"
+        elif a.frustration:
+            a.kind = "friction"
+        elif not (
+            a.minutes is not None
+            or a.enjoyment
+            or re.search(
+                r"spent|worked|did |played|went |met |had |trained|attended|finished", s
+            )
+        ):
+            a.kind = "note"
+            a.status = "OBSERVED"
+        result.append(a)
+    return result

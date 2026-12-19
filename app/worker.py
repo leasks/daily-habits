@@ -1,0 +1,151 @@
+import asyncio
+import logging
+import signal
+
+import httpx
+
+from . import ai, db, telegram
+from .activities import handle
+
+log = logging.getLogger("aurora")
+
+
+async def receive(conn, bot, timeout=25):
+    with db.transaction(conn, bot.cfg) as c:
+        start = telegram.offset(c)
+    batch = await bot.call(
+        "getUpdates", offset=start, timeout=timeout, allowed_updates=["message"]
+    )
+    with db.transaction(conn, bot.cfg) as c:
+        telegram.ingest(c, batch, bot.cfg)
+
+
+async def process(conn, bot):
+    cfg = bot.cfg
+    with db.transaction(conn, cfg) as c:
+        row = c.execute("""SELECT * FROM personal_logs WHERE NOT processed AND retry_at<=now()
+          ORDER BY update_id LIMIT 1""").fetchone()
+    if not row:
+        return False
+    ref = row["update_id"]
+    payload = row["payload"]
+    try:
+        text = payload.get("text")
+        if "voice" in payload:
+            text = await bot.voice(conn, ref, payload["voice"])
+        with db.transaction(conn, cfg) as c:
+            reply = (
+                handle(
+                    c,
+                    text,
+                    row["received"],
+                    cfg,
+                    ref,
+                    "voice" if "voice" in payload else "text",
+                )
+                if text
+                else "Send text or a shorter Telegram voice note."
+            )
+            db.queue(c, reply)
+            c.execute(
+                "UPDATE personal_logs SET processed=true WHERE update_id=%s", (ref,)
+            )
+    except Exception as exc:
+        log.warning("Inbound processing deferred (%s)", type(exc).__name__)
+        with db.transaction(conn, cfg) as c:
+            final = row["attempts"] >= 2
+            c.execute(
+                "UPDATE personal_logs SET attempts=attempts+1,processed=%s,retry_at=now()+%s*interval '1 second' WHERE update_id=%s",
+                (final, 10 ** (1 + row["attempts"]), ref),
+            )
+            if final or not row["attempts"]:
+                db.queue(
+                    c,
+                    "Could not process this. Please resend as text."
+                    if final
+                    else "Saved for retry. You can continue logging.",
+                )
+    return True
+
+
+async def deliver(conn, bot):
+    with db.transaction(conn, bot.cfg) as c:
+        row = c.execute(
+            "SELECT * FROM outbox WHERE sent_at IS NULL AND attempts<5 AND retry_at<=now() ORDER BY id LIMIT 1"
+        ).fetchone()
+        if not row:
+            return False
+        c.execute(
+            "UPDATE outbox SET attempts=attempts+1,retry_at=now()+%s*interval '1 second' WHERE id=%s",
+            (45 * 2 ** row["attempts"], row["id"]),
+        )
+    try:
+        await bot.call(
+            "sendMessage", chat_id=bot.cfg.telegram_user_id, text=row["body"]
+        )
+    except Exception as exc:
+        log.warning("Reply deferred (%s)", type(exc).__name__)
+    else:
+        with db.transaction(conn, bot.cfg) as c:
+            c.execute(
+                "UPDATE outbox SET sent_at=now(),body=NULL WHERE id=%s", (row["id"],)
+            )
+    return True
+
+
+async def session(conn, bot, stop):
+    if not conn.execute("SELECT pg_try_advisory_lock(481053) AS ok").fetchone()["ok"]:
+        raise RuntimeError("Another worker")
+
+    async def poll():
+        delay = 1
+        while True:
+            try:
+                await receive(conn, bot)
+                delay = 1
+            except (httpx.HTTPError, ValueError, KeyError):
+                log.warning(
+                    "Polling unavailable. Check connectivity and webhook status."
+                )
+                await asyncio.sleep(delay)
+                delay = min(60, delay * 2)
+
+    async def drain():
+        while True:
+            busy = await process(conn, bot)
+            await deliver(conn, bot)
+            if not busy:
+                await ai.interpret(conn, bot.cfg)
+                await asyncio.sleep(1)
+
+    tasks = [asyncio.create_task(drain()), asyncio.create_task(stop.wait())]
+    if bot.cfg.transport == "polling":
+        tasks.append(asyncio.create_task(poll()))
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def run(cfg):
+    stop = asyncio.Event()
+    for sig in [signal.SIGTERM, signal.SIGINT]:
+        asyncio.get_running_loop().add_signal_handler(sig, stop.set)
+    delay = 1
+    async with httpx.AsyncClient() as client:
+        bot = telegram.Bot(cfg, client)
+        while not stop.is_set():
+            try:
+                with db.connect() as conn:
+                    await session(conn, bot, stop)
+            except Exception as exc:
+                log.warning("Worker restarting (%s)", type(exc).__name__)
+                try:
+                    await asyncio.wait_for(stop.wait(), delay)
+                except TimeoutError:
+                    pass
+                delay = min(60, delay * 2)
