@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import UTC, datetime, time, timedelta
 
 from .activities import report
 from .db import queue
@@ -22,7 +22,12 @@ def tick(c, cfg, now):
             "INSERT INTO scheduled_job_runs(user_id,job,day) VALUES(aurora_uid(),%s,%s) ON CONFLICT DO NOTHING",
             (name, day),
         ).rowcount:
-            queue(c, report(c, day, cfg, name, True))
+            target = datetime.combine(
+                day, time.fromisoformat(getattr(cfg, name)), cfg.zone
+            )
+            expires = (target + timedelta(hours=2)).astimezone(UTC)
+            queue(c, report(c, day, cfg, name, True), expires)
+    c.execute("DELETE FROM outbox WHERE expires_at<=%s", (now,))
     c.execute(
         "UPDATE personal_logs SET payload=NULL WHERE processed AND payload IS NOT NULL AND received<now()-%s*interval '1 day'",
         (cfg.raw_days,),

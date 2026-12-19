@@ -29,7 +29,8 @@ def transaction(conn, cfg):
         yield conn
 
 
-def queue(c, body):
+def queue(c, body, expires_at=None):
     c.execute(
-        "INSERT INTO outbox(user_id,body) VALUES(aurora_uid(),%s)", (body[:3500],)
+        "INSERT INTO outbox(user_id,body,expires_at) VALUES(aurora_uid(),%s,%s)",
+        (body[:3500], expires_at),
     )

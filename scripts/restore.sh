@@ -7,7 +7,11 @@ if $dry; then echo 'Plan: verify trusted custom dump in a throwaway PostgreSQL c
 [[ ${1:-} == --trust-dump && -f ${2:-} ]] || fail 'Expected --trust-dump /absolute/file.dump'
 archive=$(realpath "$2")
 [[ $(head -c 5 "$archive") == PGDMP ]] || fail 'Only PostgreSQL custom archives supported. Plain SQL must be reviewed separately.'
-if ! command -v initdb >/dev/null; then PATH="$(pg_config --bindir):$PATH"; fi
+if ! command -v initdb >/dev/null; then
+  for bin in /usr/lib/postgresql/*/bin; do
+    if [[ -x $bin/initdb ]]; then PATH="$bin:$PATH"; fi
+  done
+fi
 umask 077
 dir=$(mktemp -d)
 export PGHOST="$dir" PGPORT=55369 PGDATABASE=aurora_stage PGUSER=postgres

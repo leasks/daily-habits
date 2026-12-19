@@ -157,6 +157,8 @@ def correct(c, text, cfg):
     ident = re.search(r"#(\d+)|^/\w+ (\d+)", text)
     minutes = duration(text)
     target = int(ident[1] or ident[2]) if ident else None
+    if text.startswith("/") and not target:
+        return "Which record ID? See /today."
     if target and target > 2**63 - 1:
         return "Invalid record ID."
     if target:
@@ -169,7 +171,7 @@ def correct(c, text, cfg):
             (w for w in ["meeting", "football", "report", "aurora"] if w in text), ""
         )
         row = c.execute(
-            "SELECT * FROM activities WHERE NOT cancelled AND title ILIKE %s ORDER BY id DESC LIMIT 1 FOR UPDATE",
+            "SELECT * FROM activities WHERE NOT cancelled AND status<>'PLANNED' AND title ILIKE %s ORDER BY id DESC LIMIT 1 FOR UPDATE",
             ("%" + term + "%",),
         ).fetchone()
     if not row:
@@ -195,6 +197,7 @@ def correct(c, text, cfg):
             a,
             "duration",
             minutes=minutes,
+            kind="activity" if a.kind == "running" else a.kind,
             status="CONFIRMED",
             end_at=a.start_at + timedelta(minutes=minutes)
             if a.start_at and not a.all_day
@@ -285,11 +288,13 @@ def handle(c, text, now, cfg, ref, source="text"):
                 None,
             )
             timed, loose = totals(
-                [a for a in rows if not category or a.category == category],
-                day - timedelta(days=6),
+                rows,
+                day - timedelta(days=day.weekday() if "this week" in s else 6),
                 day,
                 cfg.zone,
             )
+            if category:
+                timed, loose = {category: timed[category]}, {category: loose[category]}
             return f"{category or 'All recorded'} · timed {sum(timed.values())}m · unplaced {sum(loose.values())}m (may overlap)"
         matches = [
             a for a in rows if (a.enjoyment if "enjoyed" in s else a.frustration)
@@ -304,7 +309,7 @@ def handle(c, text, now, cfg, ref, source="text"):
         )
     if cmd == "/coach" and cfg.coaching and arg:
         a = Activity(
-            title=text,
+            title="/coach " + text[7:],
             day=day,
             kind="note",
             topic="coaching",
@@ -328,6 +333,8 @@ def handle(c, text, now, cfg, ref, source="text"):
     for i, a in enumerate(items):
         a.source_type = source
         a.source_ref = f"{ref}:{i}"
+        if cmd == "/log" and a.kind == "note":
+            a.kind, a.status = "activity", "CONFIRMED"
         if cmd == "/idea":
             a.kind, a.status = "idea", "OBSERVED"
         if cmd == "/friction":

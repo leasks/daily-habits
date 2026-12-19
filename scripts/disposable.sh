@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Non-root, private socket, no listeners. Used only with throwaway synthetic data.
 set -euo pipefail
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGOPTIONS PGPASSWORD PGPASSFILE
 cd "$(dirname "$0")/.."
 if ((EUID==0)); then echo 'Run as an ordinary user' >&2; exit 1; fi
 for bin in .venv/lib/python*/site-packages/pgserver/pginstall/bin /usr/lib/postgresql/*/bin; do
-  if [[ -x $bin/initdb ]]; then PATH="$PWD/$bin:$bin:$PATH"; break; fi
+  if [[ -x $bin/initdb ]]; then PATH="$(realpath "$bin"):$PATH"; break; fi
 done
 command -v initdb >/dev/null || { echo 'Install PostgreSQL or development pgserver' >&2; exit 1; }
 umask 077

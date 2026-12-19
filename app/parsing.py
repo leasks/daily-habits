@@ -16,7 +16,7 @@ CATEGORIES = {
     "Football and coaching": "football|coaching",
     "Learning and creativity": "learn|read|study",
     "Software development": "aurora|coding|software|programming",
-    "Administration": "admin|reports?|inbox|email|paperwork",
+    "Administration": "admin|reports?|weekly figures|status numbers|inbox|email|paperwork",
     "Rest and leisure": "resting|relax|leisure|holiday",
     "Other": "(?!)",
 }
@@ -56,6 +56,8 @@ def categories(cfg):
 
 
 def duration(text):
+    if re.search(r"\bhalf an hour\b", text, re.IGNORECASE):
+        return 30
     m = re.search(
         r"\b(\d{1,5}|an?|one|half)\s*(hours?|hrs?|h|minutes?|mins?|m)\b", text.lower()
     )
@@ -81,7 +83,11 @@ def relative(text, today):
     for i, name in enumerate(day_name):
         if re.search(r"\b" + name.lower() + r"\b", text) and "every " not in text:
             delta = (i - today.weekday()) % 7
-            if "last " in text:
+            if "last " in text or (
+                delta
+                and re.search(r"\b(spent|worked|went|played)\b", text)
+                and "next " not in text
+            ):
                 delta = delta - 7
             return today + timedelta(days=delta)
     return today
@@ -171,9 +177,13 @@ def parse(text, now, cfg):
             ),
             None,
         )
-        if re.search("frustrat|wasted|annoy|complain|hate", s):
+        if re.search("frustrat|wasted|annoy|complain|hate", s) and not re.search(
+            "not frustrat|not annoy", s
+        ):
             a.frustration = True
-        if re.search("loved|enjoyed|best part", s):
+        if re.search("loved|enjoyed|best part", s) and not re.search(
+            "never enjoyed|not enjoyed", s
+        ):
             a.enjoyment = True
         if "drain" in s or "exhausted" in s:
             a.energy = "low"
@@ -219,6 +229,8 @@ def parse(text, now, cfg):
         ):
             a.kind = "commitment"
             a.status = "PLANNED"
+        elif s.endswith("?"):
+            a.kind, a.status = "question", "OBSERVED"
         elif a.automation or a.delegation or s.startswith("idea"):
             a.kind = "idea"
             a.status = "OBSERVED"

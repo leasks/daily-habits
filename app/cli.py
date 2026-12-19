@@ -81,6 +81,9 @@ def main():
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.WARNING)
+    logging.getLogger().handlers[0].addFilter(
+        lambda record: record.name.startswith("aurora")
+    )
     for name in ("caldav", "httpx", "httpcore", "urllib3"):
         logging.getLogger(name).disabled = True
     try:

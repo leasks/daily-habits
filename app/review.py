@@ -74,6 +74,15 @@ def daily(rows, day, cfg, mode="today", promises=()):
             matches = [a.title[:70] for a in items if attr(a)]
             if matches:
                 lines.append(label + " · " + " / ".join(matches[:3]))
+        if mode == "evening":
+            candidate = next(
+                (p for p in opportunities(items, day, cfg) if p["action"] != "PROTECT"),
+                None,
+            )
+            if candidate:
+                lines.append(
+                    "Consider · " + candidate["topic"] + " — " + candidate["next"]
+                )
     if planned:
         lines.append(
             "Scheduled, attendance unknown\n"
@@ -122,12 +131,15 @@ def opportunities(rows, day, cfg):
             continue
         protected = any(
             a.enjoyment
-            or a.category
-            in (
-                "Family and relationships",
-                "Rest and leisure",
-                "Health and energy",
-                "Football and coaching",
+            or (
+                a.kind != "idea"
+                and a.category
+                in (
+                    "Family and relationships",
+                    "Rest and leisure",
+                    "Health and energy",
+                    "Football and coaching",
+                )
             )
             for a in group
         )

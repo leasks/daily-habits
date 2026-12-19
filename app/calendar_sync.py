@@ -40,7 +40,7 @@ def expand(data, name, first, last, cfg):
             if e["RRULE"]["FREQ"][0] not in ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"]:
                 raise ValueError("Unsupported recurrence")
             recurring.add(str(e["UID"]))
-        if "RDATE" in e:
+        if "RDATE" in e or "RECURRENCE-ID" in e:
             recurring.add(str(e["UID"]))
         if e.get("STATUS") == "CANCELLED":
             cancellations.append(e)
@@ -95,6 +95,8 @@ def expand(data, name, first, last, cfg):
     for e in cancellations:
         a = convert(e)
         if "RECURRENCE-ID" not in e:
+            if str(e["UID"]) not in recurring:
+                result[a.source_ref] = a
             for item in result.values():
                 if json.loads(item.source_ref)[1] == str(e["UID"]):
                     item.cancelled = True
@@ -171,6 +173,6 @@ def icloud(cfg, first, last):
                     expand=False,
                 ):
                     items.extend(
-                        expand(event_obj.data, str(calendar.url), first, last, cfg)
+                        expand(event_obj.data, str(calendar.id), first, last, cfg)
                     )
     return items

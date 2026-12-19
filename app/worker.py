@@ -71,7 +71,7 @@ async def process(conn, bot):
 async def deliver(conn, bot):
     with db.transaction(conn, bot.cfg) as c:
         row = c.execute(
-            "SELECT * FROM outbox WHERE sent_at IS NULL AND attempts<5 AND retry_at<=now() ORDER BY id LIMIT 1"
+            "SELECT * FROM outbox WHERE sent_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND attempts<5 AND retry_at<=now() ORDER BY id LIMIT 1"
         ).fetchone()
         if not row:
             return False
