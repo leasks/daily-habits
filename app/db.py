@@ -1,43 +1,18 @@
-# app/db.py
-import os
-import logging
-import psycopg
 from contextlib import contextmanager
+import psycopg
+from psycopg.rows import dict_row
 
-DATABASE_URL = os.environ.get("DATABASE_URL", "")
-TEST_MODE = os.environ.get("TEST_MODE", "").lower() in ("1", "true", "yes")
-
-log = logging.getLogger("db")
-
-
-class _FakeCursor:
-    """In-memory stub cursor returned by the fake connection in test mode."""
-
-    def fetchone(self):
-        return None
-
-    def fetchall(self):
-        return []
-
-
-class _FakeConn:
-    """Minimal in-memory stub that satisfies get_conn() usage in test mode."""
-
-    def execute(self, query, params=()):  # noqa: ARG002
-        log.debug("[TEST MODE] db.execute: %s | params=%s", query.strip(), params)
-        return _FakeCursor()
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        pass
-
+def connect():
+    return psycopg.connect(host="/var/run/postgresql",user="aurora",dbname="aurora",port=5432,
+      options="-c timezone=UTC -c statement_timeout=15000",connect_timeout=5,autocommit=True,row_factory=dict_row)
 
 @contextmanager
-def get_conn():
-    if TEST_MODE:
-        yield _FakeConn()
-        return
-    with psycopg.connect(DATABASE_URL) as conn:
+def transaction(conn, cfg):
+    with conn.transaction():
+        conn.execute("SELECT set_config('aurora.telegram_id',%s,true)",(str(cfg.telegram_user_id),))
+        if not conn.execute("SELECT aurora_uid() AS uid").fetchone()["uid"]:
+            raise PermissionError("No matching owner")
         yield conn
+
+def queue(c,body):
+    c.execute("INSERT INTO outbox(user_id,body) VALUES(aurora_uid(),%s)", (body[:3500],))
