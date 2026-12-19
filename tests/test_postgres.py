@@ -247,12 +247,20 @@ async def test_voice_pipeline(conn):
         assert activities.history(c, day, cfg)[0].minutes == 55
 
 
-def test_backup_restore(conn):
+def test_backup_restore(conn, tmp_path):
     subprocess.run(["scripts/backup.sh", "--fixture"], check=True)
     backup = next(Path(os.environ["PGHOST"]).glob("aurora-*.dump"))
     assert backup.stat().st_mode & 0o077 == 0
     assert subprocess.run(["scripts/restore.sh", backup], check=False).returncode != 0
-    output = subprocess.check_output(["scripts/restore.sh", "--trust-dump", backup])
+    output = subprocess.check_output(
+        [
+            "scripts/restore.sh",
+            "--trust-dump",
+            backup,
+            "--export-data",
+            tmp_path / "transfer.dump",
+        ]
+    )
     assert b"checkins|2" in output and b"PASS" in output
 
 
@@ -362,3 +370,55 @@ def test_backup_failure_keeps_previous(conn, tmp_path):
     )
     assert result.returncode != 0
     assert files and all(f.exists() for f in files)
+
+
+async def test_estimated_cost_and_cap(conn, monkeypatch):
+    settings = Settings(
+        telegram_user_id=1001,
+        openai_api_key="fixture",
+        daily_budget=".10",
+        input_usd_per_million="1",
+        output_usd_per_million="2",
+    )
+    answer = '{"kind":"idea","category":"Other"}'
+    response = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://example.invalid"),
+        json={
+            "output": [{"content": [{"type": "output_text", "text": answer}]}],
+            "usage": {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120},
+        },
+    )
+    monkeypatch.setattr(httpx.AsyncClient, "post", AsyncMock(return_value=response))
+    await ai.request(conn, settings, "note:10", text="An idea")
+    with transaction(conn, cfg) as c:
+        assert c.execute("SELECT estimated_usd FROM ai_usage").fetchone()[
+            "estimated_usd"
+        ] == Decimal(".00014")
+    settings.input_usd_per_million = Decimal(1000)
+    with pytest.raises(ai.Deferred):
+        await ai.request(conn, settings, "note:11", text="Second idea")
+
+
+def test_legacy_transfer(conn, tmp_path):
+    archive = tmp_path / "legacy.dump"
+    subprocess.run(["createdb", "daily_habits_legacy"], check=True)
+    psql(
+        "-d",
+        "daily_habits_legacy",
+        "-f",
+        "sql/schema.sql",
+        "-c",
+        "INSERT INTO users(channel,channel_user_id) VALUES('telegram','1001')",
+    )
+    subprocess.run(["pg_dump", "-Fc", "-f", archive, "daily_habits_legacy"], check=True)
+    transfer = tmp_path / "transfer.dump"
+    output = subprocess.check_output(
+        ["scripts/restore.sh", "--trust-dump", archive, "--export-data", transfer]
+    )
+    assert b"users|1" in output and b"rehearsed" in output
+    toc = subprocess.check_output(["pg_restore", "-l", transfer])
+    assert (
+        b"SEQUENCE SET public users_id_seq" in toc
+        and b"TABLE DATA public outbox" not in toc
+    )

@@ -2,6 +2,7 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 if $dry; then echo 'Plan: custom dump, full archive read, atomic publish, prune old matching files.'; exit; fi
+if [[ $# != 0 && ${1:-} != --fixture ]]; then fail "Invalid backup flag"; fi
 umask 077
 dir=/var/backups/aurora
 db=aurora

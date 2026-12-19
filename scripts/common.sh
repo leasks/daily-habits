@@ -7,5 +7,6 @@ dry=false
 if [[ ${1:-} == --dry-run ]]; then dry=true; shift; fi
 fail(){ echo "FAIL $*" >&2; exit 1; }
 root(){ ((EUID==0)) || fail 'Run this command through sudo'; }
+if [[ ${0##*/} != restore.sh && ${0##*/} != backup.sh && $# != 0 ]]; then fail "Only --dry-run is supported"; fi
 managed(){ [[ -f /etc/aurora/.managed ]] || fail 'Run setup_ubuntu first'; }
 units=(aurora.service aurora-jobs.timer aurora-calendar-sync.timer aurora-backup.timer)

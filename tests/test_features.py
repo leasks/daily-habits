@@ -221,3 +221,42 @@ def test_voice_limit():
 )
 def test_dry_run(name):
     assert b"Plan:" in subprocess.check_output([f"scripts/{name}.sh", "--dry-run"])
+
+
+def test_selected_caldav(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import caldav
+
+    work = MagicMock()
+    work.name = "Work"
+    work.id = "fixture-work"
+    work.search.return_value = [
+        SimpleNamespace(data=Path("tests/week.ics").read_bytes())
+    ]
+    excluded = MagicMock()
+    excluded.name = "Other"
+    client = MagicMock()
+    client.return_value.__enter__.return_value.principal.return_value.calendars.return_value = [
+        work,
+        excluded,
+    ]
+    monkeypatch.setattr(caldav, "DAVClient", client)
+    settings = Settings(
+        telegram_user_id=1001,
+        icloud_username="fixture",
+        icloud_password="fixture",
+        calendar_include="Work,Other",
+        calendar_exclude="Other",
+    )
+    items = calendar_sync.icloud(settings, day - timedelta(days=7), day)
+    assert len(items) == 3
+    excluded.search.assert_not_called()
+    work.search.assert_called_once()
+    work.save.assert_not_called()
+
+
+def test_negation_and_half_hour():
+    (a,) = parse("Spent half an hour on reports. Not frustrating", now, cfg)
+    assert a.minutes == 30 and a.frustration is None

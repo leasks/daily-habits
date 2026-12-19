@@ -1,6 +1,7 @@
 """Reserve before sending. Successful responses are reused across crash recovery."""
 
 import asyncio
+from decimal import Decimal
 from typing import Literal
 
 import httpx
@@ -27,6 +28,23 @@ class Interpretation(BaseModel):
 async def request(conn, cfg, ref, *, audio=None, text=None, coach=None):
     if not cfg.openai_api_key:
         raise Deferred
+    reserve = cfg.request_reserve
+    seconds = Decimal(len(audio)) / 32000 if audio else None
+    estimate = None
+    if audio and cfg.voice_usd_per_minute is not None:
+        estimate = cfg.voice_usd_per_minute * seconds / 60
+        reserve = max(reserve, estimate)
+    priced = (
+        cfg.input_usd_per_million is not None and cfg.output_usd_per_million is not None
+    )
+    if not audio and priced:
+        # Pessimistic UTF-8 input byte count plus schema and instruction overhead.
+        input_bound = len((text + str(categories(cfg)) + (coach or "")).encode()) + 2048
+        reserve = max(
+            reserve,
+            (input_bound * cfg.input_usd_per_million + 600 * cfg.output_usd_per_million)
+            / 1000000,
+        )
     model = cfg.transcription_model if audio else cfg.llm_model
     with transaction(conn, cfg) as c:
         c.execute("SELECT pg_advisory_xact_lock(831209)")
@@ -39,12 +57,12 @@ async def request(conn, cfg, ref, *, audio=None, text=None, coach=None):
         cost = c.execute(
             "SELECT coalesce(sum(reserved_usd),0) AS cost FROM ai_usage WHERE created_at>=date_trunc('day',now())"
         ).fetchone()["cost"]
-        if len(rows) >= 3 or cost + cfg.request_reserve > cfg.daily_budget:
+        if len(rows) >= 3 or cost + reserve > cfg.daily_budget:
             raise Deferred
         key = f"{ref}/{len(rows)}"
         c.execute(
             "INSERT INTO ai_usage(user_id,ref,model,reserved_usd) VALUES(aurora_uid(),%s,%s,%s)",
-            (key, model, cfg.request_reserve),
+            (key, model, reserve),
         )
     async with httpx.AsyncClient(
         base_url="https://api.openai.com/v1/",
@@ -102,10 +120,16 @@ async def request(conn, cfg, ref, *, audio=None, text=None, coach=None):
             or "\x00" in result["text"]
         ):
             raise ValueError
+    usage = data.get("usage") or {}
+    if priced and not audio and "input_tokens" in usage and "output_tokens" in usage:
+        estimate = (
+            usage["input_tokens"] * cfg.input_usd_per_million
+            + usage["output_tokens"] * cfg.output_usd_per_million
+        ) / 1000000
     with transaction(conn, cfg) as c:
         c.execute(
-            "UPDATE ai_usage SET tokens=%s,result=%s WHERE ref=%s",
-            (data.get("usage", {}).get("total_tokens"), Jsonb(result), key),
+            "UPDATE ai_usage SET tokens=%s,result=%s,estimated_usd=%s,audio_seconds=%s WHERE ref=%s",
+            (usage.get("total_tokens"), Jsonb(result), estimate, seconds, key),
         )
     return result
 

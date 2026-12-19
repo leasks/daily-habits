@@ -233,8 +233,9 @@ def handle(c, text, now, cfg, ref, source="text"):
         )
     if cmd == "/status":
         row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue) AS waiting,
+            (SELECT sum(estimated_usd) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS estimate,
             (SELECT coalesce(sum(reserved_usd),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
-        return f"{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} reserved today (UTC)"
+        return f"{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} reserved today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
     if cmd == "/undo":
         return undo(c)
     if cmd in (

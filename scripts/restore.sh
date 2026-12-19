@@ -34,3 +34,19 @@ psql -Xq -v ON_ERROR_STOP=1 -f sql/migrate.sql >/dev/null 2>&1 || fail 'Staging 
 echo "$before"
 psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'activities',count(*) FROM activities"
 echo 'PASS isolated restore and migration. Staging cluster will be discarded.'
+# A separate, opt-in export for operator-reviewed transfer to a NEW database.
+if [[ ${3:-} == --export-data ]]; then
+ [[ ${4:-} == /* && ! -e $4 && ! -L $4 ]] || fail 'Supply a new absolute destination'
+ export_tmp=$(mktemp "$(dirname "$4")/.transfer.XXXXXXXX")
+ trap 'rm -f -- "$export_tmp"; cleanup' EXIT
+ tables=(users daily_checkins daily_reflections memories coach_outputs activities projects activity_events personal_logs commitments automation_opportunities user_preferences integration_sync_state scheduled_job_runs ai_usage interpretation_queue aurora_owner)
+ args=()
+ for t in "${tables[@]}"; do args+=(-t "public.$t"); done
+ pg_dump -Fc --data-only --no-privileges "${args[@]}" -d aurora_stage -f "$export_tmp" 2>/dev/null || fail 'Data export failed'
+ createdb aurora_verify
+ psql -Xq -d aurora_verify -v ON_ERROR_STOP=1 -f sql/migrate.sql >/dev/null 2>&1 || fail 'Fresh schema failed'
+ pg_restore -e --single-transaction -d aurora_verify "$export_tmp" 2>/dev/null || fail 'Transfer rehearsal failed'
+ [[ $(PGDATABASE=aurora_verify counts) == "$before" ]] || fail 'Transfer changed historical counts'
+ ln -- "$export_tmp" "$4"
+ echo 'PASS data-only export rehearsed against a new schema'
+fi

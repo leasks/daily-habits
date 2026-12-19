@@ -25,6 +25,9 @@ class Settings(BaseModel):
     transcription_model: str = "gpt-4o-mini-transcribe"
     daily_budget: Decimal = Field(default=Decimal(0), ge=0)
     request_reserve: Decimal = Field(default=Decimal("0.05"), gt=0)
+    input_usd_per_million: Decimal | None = Field(default=None, ge=0)
+    output_usd_per_million: Decimal | None = Field(default=None, ge=0)
+    voice_usd_per_minute: Decimal | None = Field(default=None, ge=0)
     voice_seconds: int = Field(default=180, gt=0, le=600)
     voice_bytes: int = Field(default=5000000, gt=0, le=20000000)
     raw_days: int = Field(default=30, ge=1)

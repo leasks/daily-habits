@@ -8,7 +8,7 @@ ops = doctor setup_ubuntu deploy update start stop restart status restore instal
 $(ops):
 	@scripts/$@.sh $(FLAGS)
 backup:
-	@/opt/aurora/scripts/backup.sh $(FLAGS)
+	@scripts/backup.sh $(FLAGS)
 demo:
 	@scripts/disposable.sh demo
 test:
