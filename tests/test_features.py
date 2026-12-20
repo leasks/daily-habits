@@ -260,3 +260,24 @@ def test_selected_caldav(monkeypatch):
 def test_negation_and_half_hour():
     (a,) = parse("Spent half an hour on reports. Not frustrating", now, cfg)
     assert a.minutes == 30 and a.frustration is None
+
+
+@pytest.mark.parametrize(
+    "body", ["a" * 4096, "a" * 4097, "⚽🎯" * 3000, "a" * 4095 + "🎯" + "b" * 5000]
+)
+def test_telegram_message_limit(body):
+    parts = []
+    remaining = body
+    while remaining:
+        part, remaining = telegram.next_message(remaining)
+        assert 0 < len(part.encode("utf-16-le")) <= 8192
+        parts.append(part)
+    assert "".join(parts) == body
+    if len(body) == 4096:
+        assert parts == [body]
+
+
+def test_message_prefers_paragraph_break():
+    first = "a" * 3000 + "\n\n"
+    rest = "two words " * 200
+    assert telegram.next_message(first + rest) == (first, rest)

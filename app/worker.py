@@ -79,17 +79,25 @@ async def deliver(conn, bot):
             "UPDATE outbox SET attempts=attempts+1,retry_at=now()+%s*interval '1 second' WHERE id=%s",
             (45 * 2 ** row["attempts"], row["id"]),
         )
+    part, remaining = telegram.next_message(row["body"])
     try:
-        await bot.call(
-            "sendMessage", chat_id=bot.cfg.telegram_user_id, text=row["body"]
-        )
+        await bot.call("sendMessage", chat_id=bot.cfg.telegram_user_id, text=part)
     except Exception as exc:
         log.warning("Reply deferred (%s)", type(exc).__name__)
     else:
         with db.transaction(conn, bot.cfg) as c:
-            c.execute(
-                "UPDATE outbox SET sent_at=now(),body=NULL WHERE id=%s", (row["id"],)
-            )
+            # Keep the unsent suffix durable so retries cannot overtake earlier parts.
+            if remaining.strip():
+                c.execute(
+                    """UPDATE outbox SET body=%s, attempts=0,
+                    retry_at=now()+interval '1 second' WHERE id=%s""",
+                    (remaining, row["id"]),
+                )
+            else:
+                c.execute(
+                    "UPDATE outbox SET sent_at=now(),body=NULL WHERE id=%s",
+                    (row["id"],),
+                )
     return True
 
 

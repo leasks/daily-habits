@@ -116,3 +116,22 @@ def offset(c):
         "SELECT cursor_value FROM integration_sync_state WHERE name='poll' AND updated_at>now()-interval '6 days'"
     ).fetchone()
     return row["cursor_value"] if row else 0
+
+
+def next_message(body: str) -> tuple[str, str]:
+    """Take one plain-text message, counting supplementary characters as two units."""
+    units = 0
+    for end, char in enumerate(body):
+        units += 2 if ord(char) > 0xFFFF else 1
+        if units > 4096:
+            break
+    else:
+        return body, ""
+
+    # Prefer paragraphs, lines and words without producing tiny fragments.
+    for separator in ("\n\n", "\n", " "):
+        boundary = body.rfind(separator, end // 2, end)
+        if boundary != -1:
+            end = boundary + len(separator)
+            break
+    return body[:end], body[end:]

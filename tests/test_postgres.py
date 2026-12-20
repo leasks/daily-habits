@@ -433,3 +433,37 @@ def test_offset_after_idle(conn):
         assert telegram.offset(c) == 0
         telegram.ingest(c, [update(3)], cfg)
         assert telegram.offset(c) == 4
+
+
+async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
+    settings = Settings(
+        telegram_user_id=1001, coaching=True, openai_api_key="fixture", daily_budget=1
+    )
+    answer = "First paragraph. " * 200 + "\n\n" + "Next steps. " * 500
+    response = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://example.invalid"),
+        json={"output": [{"content": [{"type": "output_text", "text": answer}]}]},
+    )
+    post = AsyncMock(return_value=response)
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    with transaction(conn, settings) as c:
+        activities.handle(
+            c, "/coach leadership How should I delegate?", now, settings, 42
+        )
+    await ai.interpret(conn, settings)
+    assert post.call_args.kwargs["json"]["max_output_tokens"] == 4096
+    bot = SimpleNamespace(
+        cfg=settings,
+        call=AsyncMock(side_effect=[True, httpx.ConnectError("offline"), True, True]),
+    )
+    assert await worker.deliver(conn, bot)
+    with fixture() as resumed:
+        for _ in range(3):
+            with transaction(resumed, settings) as c:
+                c.execute("UPDATE outbox SET retry_at=now()")
+            assert await worker.deliver(resumed, bot)
+        assert not await worker.deliver(resumed, bot)
+    chunks = [call.kwargs["text"] for call in bot.call.call_args_list]
+    assert chunks[1] == chunks[2]
+    assert chunks[0] + chunks[2] + chunks[3] == answer

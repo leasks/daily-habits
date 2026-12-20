@@ -32,5 +32,5 @@ def transaction(conn, cfg):
 def queue(c, body, expires_at=None):
     c.execute(
         "INSERT INTO outbox(user_id,body,expires_at) VALUES(aurora_uid(),%s,%s)",
-        (body[:3500], expires_at),
+        (body, expires_at),
     )
