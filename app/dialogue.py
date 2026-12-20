@@ -38,7 +38,7 @@ def label(a):
         return a.project
     return (
         re.sub(
-            r"^(?:i |just |i’ve |i've |spent |started |finished |another |working on |worked on |(?:an?|one|two|three|\d+) (?:hours?|minutes?|mins?) (?:on )?)+",
+            r"^(?:i |just |i’ve |i've |spent |started |finished |another |working on |worked on |worked from \d{1,2}:\d\d to \d{1,2}:\d\d on |(?:an?|one|two|three|\d+) (?:hours?|minutes?|mins?) (?:on )?)+",
             "",
             a.title,
             flags=re.IGNORECASE,
@@ -278,7 +278,7 @@ def follow(c, text, now, cfg, old, state):
         if mins is None or mins > 525600:
             return "What duration should I use for " + label(a) + "?"
         correct(c, f"/correct {a.id} {mins} minutes", cfg)
-        return f"Updated {label(a)} to {length(mins)}."
+        return f"Updated {label(a).removeprefix('a ')} time to {length(mins)}."
     key = old.get("opportunity")
     opp = c.execute(
         "SELECT * FROM automation_opportunities WHERE topic=%s", (key,)
@@ -351,8 +351,8 @@ def follow(c, text, now, cfg, old, state):
             else "I’d need a repeat measurement before estimating a saving."
         )
     if "expand" in s or "involve" in s:
-        return (
-            opp["details"]["next"]
-            + " Time one trial and compare it with the existing process."
-        )
+        step = opp["details"]["next"]
+        if "manual run" in step:
+            return step
+        return step + " Time one trial and compare it with the existing process."
     return "Which part of " + key + " do you mean?"

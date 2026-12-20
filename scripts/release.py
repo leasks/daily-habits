@@ -1,6 +1,7 @@
 """Release planner runs as the operator. The privileged phase never fetches code or installs packages."""
 
 import datetime
+import grp
 import hashlib
 import os
 import re
@@ -278,7 +279,11 @@ def checks(root, required_schema=None):
     )
     cfg = ETC / "aurora.env"
     require(
-        cfg.is_file() and not cfg.is_symlink() and not cfg.stat().st_mode & 0o007,
+        cfg.is_file()
+        and not cfg.is_symlink()
+        and cfg.stat().st_uid == 0
+        and cfg.stat().st_gid == grp.getgrnam("aurora").gr_gid
+        and cfg.stat().st_mode & 0o777 == 0o640,
         "Check config permissions",
     )
     for key in ("TELEGRAM_USER_ID", "TELEGRAM_BOT_TOKEN"):
@@ -368,7 +373,18 @@ def rotate(candidate, previous, enabled, migrate):
             not any(active(job) for job in JOBS),
             "A scheduled job is running. Try later.",
         )
-        run("runuser", "-u", "postgres", "--", LIVE / "scripts/backup.sh", cwd=LIVE)
+        # Scheduled backups own retention. Avoid pruning with a shorter default
+        # than an operator's systemd override during an upgrade.
+        run(
+            "runuser",
+            "-u",
+            "postgres",
+            "--",
+            "env",
+            "RETENTION_DAYS=9999",
+            LIVE / "scripts/backup.sh",
+            cwd=LIVE,
+        )
         if migrate:
             run(
                 "runuser",

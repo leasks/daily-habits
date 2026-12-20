@@ -87,7 +87,7 @@ def progress(rows, facts):
             if a.status == "CONFIRMED"
         )
         lines.append(
-            f"{f['content']} · {hits} possible matches in your logs. That alone can’t establish progress."
+            f"{f['content']} · {hits} possible match{'es' if hits != 1 else ''} in your logs. That alone can’t establish progress."
         )
     return "\n".join(lines)
 
