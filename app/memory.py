@@ -1,0 +1,231 @@
+"""Owner-scoped facts and short-lived conversational subjects."""
+
+import re
+from datetime import timedelta
+
+from psycopg.types.json import Jsonb
+
+
+def pref(c, key, default=""):
+    r = c.execute(
+        "SELECT value FROM user_preferences WHERE key=%s", (":" + key,)
+    ).fetchone()
+    return r["value"] if r else default
+
+
+def mode(c, cfg, day):
+    if pref(c, "quiet_date") == str(day):
+        return "quiet"
+    return pref(c, "mode", cfg.response_mode)
+
+
+def recent(c, now, reply=None):
+    row = c.execute(
+        """SELECT subject FROM conversation_turns WHERE occurred BETWEEN %s AND %s
+    AND (%s::bigint IS NULL OR incoming_id=%s OR %s=ANY(sent_ids))
+    ORDER BY occurred DESC, serial DESC LIMIT 1""",
+        (now - timedelta(hours=12 if reply else 2), now, reply, reply, reply),
+    ).fetchone()
+    return row["subject"] if row else {}
+
+
+def record(c, ref, now, text, response, state, incoming=None, latency=None):
+    c.execute(
+        """INSERT INTO conversation_turns(user_id,ref,occurred,message,response,subject,incoming_id,latency_ms)
+        VALUES(aurora_uid(),%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+        (str(ref), now, text[:500], response[:500], Jsonb(state), incoming, latency),
+    )
+
+
+def facts(c, day, kinds=None):
+    return c.execute(
+        """SELECT * FROM knowledge WHERE active AND (expires IS NULL OR expires>=%s)
+      AND (%s::text[] IS NULL OR kind=ANY(%s)) ORDER BY id DESC LIMIT 30""",
+        (day, kinds, kinds),
+    ).fetchall()
+
+
+def store(c, kind, value, day):
+    expiry = day + timedelta(days=6 - day.weekday()) if kind == "priority" else None
+    return c.execute(
+        """INSERT INTO knowledge(user_id,kind,content,expires) VALUES(aurora_uid(),%s,%s,%s)
+       ON CONFLICT(user_id,kind,content) DO UPDATE SET active=true, expires=excluded.expires RETURNING id""",
+        (kind, value, expiry),
+    ).fetchone()["id"]
+
+
+def manage(c, cfg, day, text, old, state):
+    from .activities import remember
+
+    s = text.lower().strip(" .!")
+    if s.startswith("/mode") or s in (
+        "be a bit less chatty",
+        "be less chatty",
+        "challenge me more",
+        "be more proactive about suggesting automations",
+        "don't ask so many questions",
+        "just log things for the rest of today",
+    ):
+        if "rest of today" in s:
+            remember(c, ":quiet_date", str(day))
+            return "Quiet until midnight. Your usual mode resumes tomorrow."
+        if s == "/mode":
+            return "Current mode · " + mode(c, cfg, day).title()
+        value = (
+            s[6:]
+            if s.startswith("/mode ")
+            else "chief"
+            if "challenge" in s or "proactive" in s
+            else "quiet"
+        )
+        if value not in ("quiet", "balanced", "chief"):
+            return "Choose quiet, balanced or chief."
+        remember(c, ":mode", value)
+        remember(c, ":quiet_date", "")
+        return f"{value.title()} mode from now on."
+    if old.get("pending") == "forget" and s in ("yes", "no", "confirm"):
+        if s == "no":
+            return "Kept that memory."
+        c.execute("DELETE FROM knowledge WHERE id=%s", (old["fact"],))
+        return "Removed that memory."
+    if s.startswith(("/forget", "forget ")):
+        arg = s.partition(" ")[2].removeprefix("that ")
+        matches = [
+            r
+            for r in facts(c, day)
+            if str(r["id"]) == arg or r["content"].lower().strip(".") == arg
+        ]
+        if len(matches) != 1:
+            return "Which memory? Use /memory then /forget with its number."
+        state.update(fact=matches[0]["id"], pending="forget")
+        return f"Remove “{matches[0]['content']}” from memory? Reply yes or no."
+    if s in (
+        "/memory",
+        "/goals",
+        "/projects",
+        "/priorities",
+        "what are my goals?",
+        "what are my priorities?",
+    ):
+        kinds = (
+            None
+            if s == "/memory"
+            else ["priority"]
+            if "priorit" in s
+            else ["project"]
+            if "project" in s
+            else ["goal", "boundary", "ambition"]
+        )
+        rows = facts(c, day, kinds)
+        lines = [f"{r['id']} · {r['kind']} · {r['content']}" for r in rows]
+        if s == "/projects":
+            lines.extend(
+                r["name"]
+                for r in c.execute(
+                    "SELECT name FROM projects WHERE NOT EXISTS(SELECT FROM knowledge WHERE kind='project' AND lower(content)=lower(name)) ORDER BY name LIMIT 20"
+                )
+            )
+            lines.extend(
+                "Paused · " + r["content"]
+                for r in c.execute(
+                    "SELECT content FROM knowledge WHERE kind='project' AND NOT active LIMIT 20"
+                )
+            )
+        if len(rows) == 1:
+            state["fact"] = rows[0]["id"]
+        return "\n".join(lines) or "Nothing active here yet."
+    if s in (
+        "pause that goal",
+        "that is no longer a priority",
+        "that's no longer a priority",
+    ):
+        kind = "goal" if "goal" in s else "priority"
+        if not c.execute(
+            "UPDATE knowledge SET active=false WHERE id=%s AND kind=%s",
+            (old.get("fact"), kind),
+        ).rowcount:
+            return "Which one? Use /memory to find it."
+        return "Paused that " + kind + "."
+    if m := re.fullmatch(
+        r"(?:put (.+) on hold|resume (.+))", text.rstrip("."), re.IGNORECASE
+    ):
+        value = m[1] or m[2]
+        c.execute(
+            "UPDATE knowledge SET active=%s WHERE kind='project' AND lower(content)=lower(%s)",
+            (bool(m[2]), value),
+        )
+        if not c.execute(
+            "SELECT 1 FROM knowledge WHERE kind='project' AND lower(content)=lower(%s)",
+            (value,),
+        ).fetchone():
+            fid = store(c, "project", value, day)
+            if m[1]:
+                c.execute("UPDATE knowledge SET active=false WHERE id=%s", (fid,))
+        return ("Paused " if m[1] else "Resumed ") + value + "."
+    if m := re.fullmatch(r"/remember (\d{1,12}) (.+)", text):
+        if len(m[2]) > 450:
+            return "Please shorten that memory."
+        if c.execute(
+            "UPDATE knowledge SET content=%s WHERE id=%s AND NOT EXISTS(SELECT FROM knowledge WHERE content=%s)",
+            (m[2], int(m[1]), m[2]),
+        ).rowcount:
+            return "Updated that memory."
+        return "Check /memory for the number or a duplicate."
+    for pattern, kind in [
+        (r"/remember |remember (?:that )?|please remember (?:that )?", "memory"),
+        (r"my (?:main )?priority this week is |/priorities ", "priority"),
+        (r"i want to protect ", "boundary"),
+        (r"my long.term (?:goal|ambition) is ", "ambition"),
+        (r"i want to |my goal is |/goals ", "goal"),
+        (r"/projects ", "project"),
+    ]:
+        if m := re.match(pattern, text, re.IGNORECASE):
+            value = text[m.end() :].strip(" .")
+            if not value or len(value) > 450:
+                return "Please give me a short, specific statement."
+            state["fact"] = store(c, kind, value, day)
+            return (
+                {
+                    "priority": "This week’s priority",
+                    "boundary": "I’ll keep this time protected in my suggestions",
+                    "memory": "I’ll remember that",
+                }.get(kind, kind.title())
+                + " · "
+                + value
+            )
+    if s in ("/remember", "/forget"):
+        return "Use /remember followed by a fact, or /forget with a memory number."
+    return None
+
+
+def context(c, cfg, now, question):
+    """Small, labelled evidence packet for explicit coaching only."""
+    import json
+
+    day = now.astimezone(cfg.zone).date()
+    terms = set(re.findall(r"\w{4,}", question.lower()))
+    evidence = {"mode": mode(c, cfg, day), "preferred_name": cfg.preferred_name}
+    for fact in facts(c, day):
+        if fact["kind"] in ("priority", "boundary") or terms.intersection(
+            fact["content"].lower().split()
+        ):
+            evidence.setdefault("confirmed", []).append(fact["content"][:120])
+    for row in c.execute(
+        """SELECT title,day,status,project,kind FROM activities
+        WHERE NOT cancelled AND source_type!='calendar' AND day BETWEEN %s AND %s
+        AND topic!='coaching' ORDER BY id DESC LIMIT 40""",
+        (day - timedelta(days=13), day),
+    ):
+        if terms.intersection(row["title"].lower().split()):
+            evidence.setdefault(row["status"], []).append(row["title"][:100])
+    for r in c.execute(
+        "SELECT message FROM conversation_turns WHERE occurred BETWEEN %s AND %s ORDER BY serial DESC LIMIT 5",
+        (now - timedelta(hours=2), now),
+    ):
+        if (
+            r["message"]
+            and not r["message"].startswith("/")
+            and terms.intersection(r["message"].lower().split())
+        ):
+            evidence.setdefault("recent", []).append(r["message"][:100])
+    return json.dumps(evidence, ensure_ascii=False)[: cfg.context_chars]

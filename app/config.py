@@ -9,6 +9,14 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 
 
 class Settings(BaseModel):
+    preferred_name: str = Field(default="Stephen", max_length=50)
+    response_mode: Literal["quiet", "balanced", "chief"] = "balanced"
+    classification_model: str = ""
+    conversational_model: str = ""
+    context_chars: int = Field(default=1800, ge=100, le=6000)
+    response_tokens: int = Field(default=4096, ge=128, le=8192)
+    ai_timeout: int = Field(default=35, ge=2, le=120)
+    monthly_budget: Decimal = Field(default=Decimal(0), ge=0)
     telegram_user_id: int = Field(gt=0)
     telegram_bot_token: SecretStr = SecretStr("")
     transport: Literal["polling", "webhook"] = "polling"

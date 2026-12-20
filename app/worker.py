@@ -42,11 +42,14 @@ async def process(conn, bot):
                     cfg,
                     ref,
                     "voice" if "voice" in payload else "text",
+                    payload.get("incoming"),
+                    payload.get("reply"),
                 )
                 if text
                 else "Send text or a shorter Telegram voice note."
             )
-            db.queue(c, reply)
+            if reply != "Coaching queued.":
+                db.queue(c, reply, turn_ref=str(ref))
             c.execute(
                 "UPDATE personal_logs SET processed=true WHERE update_id=%s", (ref,)
             )
@@ -81,11 +84,18 @@ async def deliver(conn, bot):
         )
     part, remaining = telegram.next_message(row["body"])
     try:
-        await bot.call("sendMessage", chat_id=bot.cfg.telegram_user_id, text=part)
+        sent = await bot.call(
+            "sendMessage", chat_id=bot.cfg.telegram_user_id, text=part
+        )
     except Exception as exc:
         log.warning("Reply deferred (%s)", type(exc).__name__)
     else:
         with db.transaction(conn, bot.cfg) as c:
+            if isinstance(sent, dict) and sent.get("message_id") and row["turn_ref"]:
+                c.execute(
+                    "UPDATE conversation_turns SET sent_ids=array_append(sent_ids,%s) WHERE ref=%s",
+                    (sent["message_id"], row["turn_ref"]),
+                )
             # Keep the unsent suffix durable so retries cannot overtake earlier parts.
             if remaining.strip():
                 c.execute(

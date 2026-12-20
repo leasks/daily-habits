@@ -22,3 +22,7 @@ telegram-status calendar-status remove-webhook worker:
 	@$(PY) -m app.cli $@
 preview:
 	@$(PY) -m app.cli preview $(MODE)
+
+.PHONY: conversation-demo
+conversation-demo:
+	@scripts/disposable.sh conversation_demo
