@@ -27,7 +27,7 @@ sudo -u aurora .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 
 
 - /log text, /idea text and /friction text work alongside normal messages. Separate observations with semicolons or new lines.
 - /today, /yesterday, /review, /week, /automate, /commitments, /settings, /status, /help. Try “How much time did I spend on admin this week?” or “What have I repeatedly complained about?”
-- /correct 42 30 minutes, /category 42 Administration, /confirm 42, /skip 42, /done 42, /undo. Replace 42 with an actual ID. Natural corrections target the latest matching non-planned record. Use an explicit ID when ambiguous.
+- /correct 42 30 minutes, /category 42 Administration, /confirm 42, /skip 42, /done 42, /undo. Replace 42 with an actual ID. Natural corrections use the active subject for two hours or a direct Telegram reply for twelve hours. Use an explicit ID when ambiguous.
 - /accept reporting, /defer reporting or /dismiss reporting after /week. Substitute the suggested topic.
 - With COACHING=true and AI enabled, use /coach leadership followed by your question. Other modes are morning, intraday, evening and weekly.
 

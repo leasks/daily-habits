@@ -1,0 +1,27 @@
+# Recover an upgrade
+
+If the plan fails, no service was stopped. Investigate the reported check. A backup or migration exception during rotation attempts to resume prior units. Installation, restart and health failures attempt to put back the previous files and resume those units. Read the actual result. Do not reflexively roll back twice.
+
+Inspect first from the ordinary checkout.
+```bash
+cd ~/aurora-source
+make version
+make health
+```
+Inspect the recorded snapshots and worker as administrator.
+```bash
+sudo ls -la /opt/aurora-releases
+sudo cat /opt/aurora-releases/previous
+sudo journalctl -u aurora.service -n 50 --no-pager
+```
+
+For a **completed** deployment whose previous pointer matches the intended snapshot, restore compatible application files as your login user.
+```bash
+cd ~/aurora-source
+make rollback
+make version
+make health
+```
+Review the marker and type ROLLBACK. The command requests sudo, snapshots current files, checks schema 8 and dependency compatibility, backs up again, replaces application files and managed services and resumes previously active units. Week 1 can read schema 8 but cannot use Day 2 facts, turns or /version. A manual original will show an unknown commit. Check /today and scheduled jobs. The pointer now refers to the release you just replaced.
+
+No command here restores an old database. If compatibility checks fail, the pointer is missing or stale, recovery fails or power was lost, stop. Preserve dumps, markers, ACTIVE lists and snapshots. Stop the affected worker and timers if files are inconsistent. Have an administrator compare the last known-good snapshot with installed files and the current schema, repair the code under maintenance and resume only recorded units. Do not bypass identity checks, drop tables or overwrite recent data. Rehearse database recovery on a separate host using [backup instructions](BACKUP_AND_RECOVERY.md).

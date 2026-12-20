@@ -2,9 +2,11 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Morning handover](MORNING_HANDOVER.md)** for installation and cutover. The branch is for local review. No live systems have been configured.
+**Start with [Day 2 handover](DAY_TWO_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
-Try `Spent 40 minutes chasing weekly reports. Really frustrating.` Then `/today`, `Actually that only took 30 minutes`, `/undo` or `/week`. Use `/help` for commands. A calendar event is only a plan until confirmed.
+Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
+
+Try `Spent 40 minutes chasing weekly reports. Really frustrating.` Then `Actually that only took 30 minutes`, `/today`, `/undo` or `/week`. Use `/help` for commands. A calendar event is only a plan until confirmed.
 
 ## Offline development
 
@@ -16,6 +18,7 @@ python3 -m venv .venv
 # Only if native binaries are missing on a supported development platform
 # .venv/bin/python -m pip install pgserver==0.1.4 shellcheck-py
 make doctor
+make conversation-demo
 make demo
 make test
 make lint
@@ -28,4 +31,4 @@ Demo and tests initialise their own temporary socket-only clusters and remove th
 - [Demo](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [Previous system](docs/CURRENT_STATE.md)
 - [Ubuntu](docs/UBUNTU_SERVER_SETUP.md) · [Telegram](docs/TELEGRAM_SETUP.md) · [Calendar](docs/CALENDAR_SETUP.md)
 - [Recovery from Render](docs/RENDER_MIGRATION.md) · [systemd](docs/SYSTEMD.md) · [Backups](docs/BACKUP_AND_RECOVERY.md)
-- [Privacy and costs](docs/PRIVACY.md) · [Next steps](docs/WEEK_TWO.md)
+- [Privacy and costs](docs/PRIVACY.md) · [Next steps](docs/ROADMAP.md)

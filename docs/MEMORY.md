@@ -1,0 +1,10 @@
+# Memory
+
+1. **Conversation** · conversation_turns retains message and response excerpts, subject IDs, pending answers and reply links. The latest turn expires for implicit follow-ups after two hours. A Telegram reply targets a specific turn for up to twelve hours. A subject switch cancels implicit targeting. Use explicit IDs for older edits.
+2. **Operational** · activities, plans, commitments, current sessions, correction events and outbox. Use /today, /commitments and /undo. IDs remain available for corrections.
+3. **Behavioural** · category corrections by topic, response mode and opportunity evidence. Fourteen-day comparisons and weekly review use observations. A repeated pattern does not create a confirmed preference.
+4. **Strategic** · knowledge holds explicitly supplied goals, preferences, boundaries, projects, ambitions and priorities. Weekly priorities run through Sunday. /memory shows up to 60 recent facts including paused and expired items. /remember followed by text creates a fact. /remember 3 followed by new text edits item 3. /forget 3 asks for confirmation. A different next topic cancels the implicit confirmation. Forgetting removes the knowledge entry only. Earlier logs, short-lived turns, caches and backups retain independent copies.
+
+Use /goals, /projects and /priorities alone to inspect or append text to add. Try “My main priority this week is getting Aurora working”, “I want to protect Saturday mornings for family”, “Pause that goal”, “Put Football Team Planner on hold” or “Resume Football Team Planner”. Pausing a project does not discard historical records.
+
+All new data is owner-scoped. Explicit facts take precedence over inferred labels. Week 1 legacy memories remain in place, separate from the new editable knowledge. The minute job prunes turns after the shorter of RAW_DAYS or seven days. Ordinary message and response excerpts are 500 characters each. A queued coaching prompt can retain the full input until pruning.
