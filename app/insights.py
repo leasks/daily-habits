@@ -8,7 +8,13 @@ from .review import daily, totals, window
 
 
 def brief(c, rows, day, cfg, mode, promises):
-    body = daily(rows, day, cfg, mode, promises)
+    hidden = {
+        r["topic"]
+        for r in c.execute(
+            "SELECT topic FROM automation_opportunities WHERE status IN ('DISMISSED','DEFERRED','IMPLEMENTED','VERIFIED')"
+        )
+    }
+    body = daily(rows, day, cfg, mode, promises, hidden)
     if mode not in ("morning", "evening"):
         return body
     lines = [body]
@@ -32,7 +38,7 @@ def brief(c, rows, day, cfg, mode, promises):
             end = a.end_at.astimezone(cfg.zone)
             if start >= stop or end <= datetime.combine(day, time(9), cfg.zone):
                 continue
-            if start < cursor and cursor.hour > 9:
+            if start < cursor and cursor > datetime.combine(day, time(9), cfg.zone):
                 lines.append("Possible overlap · " + a.title[:60])
             if start - cursor >= timedelta(minutes=45):
                 gaps.append((cursor, start))
@@ -128,6 +134,7 @@ def query(c, s, day, cfg, state):
             (
                 p.strip()
                 for p in cfg.projects.split(",")
+                + [r["content"] for r in memory.facts(c, day, ["project"])]
                 if p.strip() and p.strip().lower() in s
             ),
             None,
@@ -186,6 +193,22 @@ def query(c, s, day, cfg, state):
         return listed(c, day, "DELEGATE")
     if "automat" in s:
         return report(c, day, cfg, "week", True) + "\nThere’s no verified saving yet."
+    if (
+        cfg.coaching
+        and cfg.openai_api_key
+        and cfg.daily_budget
+        and s.startswith(
+            (
+                "how should",
+                "how could",
+                "should i",
+                "what would you recommend",
+                "how can i",
+            )
+        )
+    ):
+        state["advice"] = True
+        return "Advice pending."
     return "I can’t establish that from your logs. Try /today, /priorities or /coach leadership followed by your question."
 
 

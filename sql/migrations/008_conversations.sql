@@ -27,3 +27,4 @@ CREATE POLICY owner_facts ON knowledge TO aurora_app USING(user_id=aurora_uid())
 GRANT SELECT,INSERT,UPDATE,DELETE ON conversation_turns,knowledge TO aurora_app;
 GRANT USAGE ON SEQUENCE conversation_turns_serial_seq,knowledge_id_seq TO aurora_app;
 GRANT SELECT ON aurora_versions TO aurora_app;
+ALTER TABLE conversation_turns ADD COLUMN fallback boolean DEFAULT false;

@@ -1,4 +1,4 @@
-"""Release planner runs as the operator. The privileged phase never runs Git or pip."""
+"""Release planner runs as the operator. The privileged phase never fetches code or installs packages."""
 
 import datetime
 import hashlib
@@ -178,6 +178,14 @@ def plan(command, target):
                 print("Changed", key)
         if before:
             require(
+                not (before.keys() - candidate.keys())
+                or all(
+                    name in ("scripts/release.py",)
+                    for name in before.keys() - candidate.keys()
+                ),
+                "Extra deployed code. Preserve and review local files before proceeding.",
+            )
+            require(
                 before["requirements.txt"] == candidate["requirements.txt"],
                 "Dependency change needs separate reviewed venv upgrade",
             )
@@ -316,6 +324,20 @@ def health(expected):
         running = active(unit)
         print(unit, "active" if running else "inactive")
         require(unit not in expected or running, "Service failed to resume")
+    if "aurora.service" in expected and (LIVE / "app/version.py").exists():
+        import time
+
+        for _ in range(15):
+            if (
+                psql(
+                    "SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND classid=0 AND objid=481053 AND granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())"
+                )
+                == "1"
+            ):
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError("No Aurora worker session lock")
     run("systemctl", "list-timers", "--all", "aurora*", "--no-pager")
 
 
@@ -340,7 +362,8 @@ def install(root):
 
 def rotate(candidate, previous, enabled, migrate):
     try:
-        run("systemctl", "stop", *enabled) if enabled else None
+        if enabled:
+            run("systemctl", "stop", *enabled)
         require(
             not any(active(job) for job in JOBS),
             "A scheduled job is running. Try later.",
@@ -461,7 +484,14 @@ if __name__ == "__main__":
     try:
         action = sys.argv[1]
         if action == "version":
-            print(version())
+            print(
+                "Source",
+                output("git", "rev-parse", "--short", "HEAD")
+                if Path(".git").exists()
+                else "installed files",
+                "· deployed",
+                version(),
+            )
         elif action in ("upgrade", "upgrade-plan", "check-update"):
             plan(
                 action,

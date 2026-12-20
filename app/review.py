@@ -43,7 +43,7 @@ def describe(a):
     return f"#{a.id} {a.title[:120]}{length}"
 
 
-def daily(rows, day, cfg, mode="today", promises=()):
+def daily(rows, day, cfg, mode="today", promises=(), hidden=()):
     items = window(rows, day, day, cfg.zone)
     lines = [f"{mode.title()} · {day:%a %d %b}"]
     planned = [
@@ -76,7 +76,11 @@ def daily(rows, day, cfg, mode="today", promises=()):
                 lines.append(label + " · " + " / ".join(matches[:3]))
         if mode == "evening":
             candidate = next(
-                (p for p in opportunities(items, day, cfg) if p["action"] != "PROTECT"),
+                (
+                    p
+                    for p in opportunities(items, day, cfg)
+                    if p["action"] != "PROTECT" and p["topic"] not in hidden
+                ),
                 None,
             )
             if candidate:

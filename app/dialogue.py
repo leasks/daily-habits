@@ -29,7 +29,7 @@ def label(a):
     if a.category == "Family and relationships":
         return "family time"
     if "dog" in s and "walk" in s:
-        return "walking the dog"
+        return "a dog walk"
     if "prepar" in s and "meeting" in s:
         return "meeting preparation"
     if a.topic == "reporting":
@@ -66,8 +66,10 @@ def describe(a):
         if a.minutes is not None
         else "Logged " + topic
     )
+    if topic == "a dog walk" and a.minutes:
+        body = f"Logged a dog walk of {length(a.minutes)} under health and energy"
     if a.enjoyment:
-        body += ". You enjoyed this"
+        body += ". I’ve noted you enjoyed it"
     if a.frustration:
         body += ". I’ve noted the frustration"
     return body
@@ -84,7 +86,7 @@ def answer(c, items, day, cfg, state):
     a = items[0]
     state.update(topic=a.topic, project=a.project)
     priorities = memory.facts(c, day, ["priority"])
-    if a.kind == "idea" and priorities and mode == "chief":
+    if a.kind == "idea" and not a.delegation and priorities and mode == "chief":
         return (
             msg
             + " Your priority this week is “"
@@ -196,6 +198,13 @@ def follow(c, text, now, cfg, old, state):
     process = (
         old.get("pending") in ("process", "owner", "constraints")
         and len(text) < 160
+        and (
+            old.get("pending") == "owner"
+            or re.search(
+                r"email|mail|slack|teams|spreadsheet|excel|whatsapp|late|missing|inconsistent|manual|waiting|by |via |form|people|system|replies",
+                s,
+            )
+        )
         and not re.search(
             r"^(spent|worked|started|finished|i |another|/|my |just |what |how |could )|\?|\b(minutes?|hours?)\b",
             s,
@@ -222,6 +231,39 @@ def follow(c, text, now, cfg, old, state):
             return "I’ll leave it unconfirmed."
         return correct(c, f"/confirm {a.id}", cfg)
     if correction:
+        allowed = {
+            "actually",
+            "it",
+            "that",
+            "the",
+            "was",
+            "only",
+            "just",
+            "lasted",
+            "took",
+            "yesterday",
+            "meeting",
+            "football",
+            "aurora",
+            "report",
+            "dog",
+            "walk",
+            "family",
+            "a",
+            "an",
+            "one",
+            "two",
+            "hours",
+            "hour",
+            "minute",
+            "minutes",
+            "min",
+            "mins",
+            "h",
+            "m",
+        }
+        if set(re.findall(r"[^\W\d_]+", s)) - allowed:
+            return "Which entry should I change? Use /correct with its number."
         for term in ["meeting", "football", "aurora", "report", "dog", "family"]:
             if term in s and term not in (a.title + " " + label(a)).lower():
                 return "Which entry should I change? Use /correct with its number."

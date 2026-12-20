@@ -5,6 +5,7 @@ if $dry; then echo 'Plan: deploy application, approved public templates and a pr
 root
 umask 022
 managed
+[[ ! -e /etc/aurora/.database ]] || fail "Existing managed database. Use make upgrade as your ordinary user."
 target=/opt/aurora
 [[ $PWD != "$target" ]] || fail 'Deploy from reviewed checkout'
 if systemctl is-active --quiet aurora.service; then fail 'Stop Aurora first or use update.sh'; fi
@@ -13,6 +14,7 @@ install -m 0644 app/*.py "$target/app/"
 install -m 0644 sql/*.sql "$target/sql/"
 install -m 0644 sql/migrations/*.sql "$target/sql/migrations/"
 install -m 0755 scripts/*.sh "$target/scripts/"
+install -m 0644 scripts/release.py "$target/scripts/"
 install -m 0644 systemd/aurora* "$target/systemd/"
 install -m 0644 requirements.txt Makefile "$target/"
 cd "$target"

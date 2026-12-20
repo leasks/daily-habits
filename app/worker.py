@@ -20,6 +20,12 @@ async def receive(conn, bot, timeout=25):
         telegram.ingest(c, batch, bot.cfg)
 
 
+def finish_message(c, ref, reply):
+    if reply != "Coaching queued.":
+        db.queue(c, reply, turn_ref=str(ref))
+    c.execute("UPDATE personal_logs SET processed=true WHERE update_id=%s", (ref,))
+
+
 async def process(conn, bot):
     cfg = bot.cfg
     with db.transaction(conn, cfg) as c:
@@ -48,11 +54,16 @@ async def process(conn, bot):
                 if text
                 else "Send text or a shorter Telegram voice note."
             )
-            if reply != "Coaching queued.":
-                db.queue(c, reply, turn_ref=str(ref))
+            if reply != "Advice pending.":
+                finish_message(c, ref, reply)
+                return True
+        reply, fallback = await ai.advise(conn, cfg, ref, text, row["received"])
+        with db.transaction(conn, cfg) as c:
             c.execute(
-                "UPDATE personal_logs SET processed=true WHERE update_id=%s", (ref,)
+                "UPDATE conversation_turns SET response=%s,fallback=%s WHERE ref=%s",
+                (reply[:500], fallback, str(ref)),
             )
+            finish_message(c, ref, reply)
     except Exception as exc:
         log.warning("Inbound processing deferred (%s)", type(exc).__name__)
         with db.transaction(conn, cfg) as c:

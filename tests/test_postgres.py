@@ -634,3 +634,90 @@ async def test_late_result_and_monthly_budget(conn, monkeypatch):
         assert activities.history(c, day, cfg)[0].category == "Administration"
     with pytest.raises(ai.Deferred):
         await ai.request(conn, settings, "other", text="test")
+
+
+async def test_advice_contract(conn, monkeypatch):
+    settings = Settings(
+        telegram_user_id=1001, openai_api_key="fixture", daily_budget=1, coaching=True
+    )
+    msg = update()
+    msg["message"]["text"] = "How should I organise client calls?"
+    with transaction(conn, cfg) as c:
+        telegram.ingest(c, [msg], settings)
+    response = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://example.invalid"),
+        json={
+            "output": [
+                {
+                    "content": [
+                        {
+                            "type": "output_text",
+                            "text": '{"intent":"delegate","confidence":"high","response_type":"suggestion","evidence":"question","next_step":"handover"}',
+                        }
+                    ]
+                }
+            ]
+        },
+    )
+    monkeypatch.setattr(httpx.AsyncClient, "post", AsyncMock(return_value=response))
+    await worker.process(conn, SimpleNamespace(cfg=settings))
+    with transaction(conn, cfg) as c:
+        replies = c.execute("SELECT body FROM outbox").fetchall()
+        assert len(replies) == 1 and "delegate" in replies[0]["body"]
+        assert not activities.history(c, day, cfg)
+
+
+def test_week_one_upgrade(conn, tmp_path):
+    subprocess.run(["createdb", "week_one"], check=True)
+    script = Path("sql/migrate.sql").read_text()
+    previous = script.split(
+        "SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=8)"
+    )[0]
+    # Resolve the unchanged Week 1 includes relative to the fixture migration.
+    file = tmp_path / "previous.sql"
+    file.write_text(
+        previous.replace("\\ir ", "\\ir " + str(Path("sql").resolve()) + "/")
+        + "COMMIT;"
+    )
+    psql(
+        "-d",
+        "week_one",
+        "-f",
+        str(file),
+        "-v",
+        "owner_id=1001",
+        "-f",
+        "sql/bind.sql",
+        "-c",
+        "INSERT INTO integration_sync_state(user_id,name,cursor_value) VALUES(1,'poll',98)",
+    )
+    for _ in range(2):
+        psql("-d", "week_one", "-f", "sql/migrate.sql")
+    assert (
+        subprocess.check_output(
+            [
+                "psql",
+                "-XAt",
+                "-d",
+                "week_one",
+                "-c",
+                "SELECT max(version),(SELECT cursor_value FROM integration_sync_state) FROM aurora_versions",
+            ]
+        ).strip()
+        == b"8|98"
+    )
+
+
+def test_duplicate_concurrent_turn(conn):
+    from concurrent.futures import ThreadPoolExecutor
+
+    def deliver_once(_):
+        with fixture() as fresh, transaction(fresh, cfg) as c:
+            return activities.handle(c, "Spent 25 minutes on reports", now, cfg, 123)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a, b = pool.map(deliver_once, range(2))
+    assert a == b
+    with transaction(conn, cfg) as c:
+        assert len(activities.history(c, day, cfg)) == 1

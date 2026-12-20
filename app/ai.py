@@ -25,7 +25,7 @@ class Interpretation(BaseModel):
     category: str = Field(max_length=80)
 
 
-async def request(conn, cfg, ref, *, audio=None, text=None, coach=None):
+async def request(conn, cfg, ref, *, audio=None, text=None, coach=None, contract=None):
     if not cfg.openai_api_key:
         raise Deferred
     output_limit = cfg.response_tokens if coach else 600
@@ -106,13 +106,13 @@ async def request(conn, cfg, ref, *, audio=None, text=None, coach=None):
                 "input": text[: 4096 + cfg.context_chars + 30],
                 "max_output_tokens": output_limit,
             }
-            if not coach:
+            if contract or not coach:
                 body["text"] = {
                     "format": {
                         "type": "json_schema",
                         "name": "classification",
                         "strict": True,
-                        "schema": Interpretation.model_json_schema(),
+                        "schema": (contract or Interpretation).model_json_schema(),
                     }
                 }
             response = await client.post("responses", json=body)
@@ -123,12 +123,16 @@ async def request(conn, cfg, ref, *, audio=None, text=None, coach=None):
                 for part in item.get("content", [])
                 if part.get("type") == "output_text"
             )
-            if coach and data.get("status") == "incomplete":
+            if coach and not contract and data.get("status") == "incomplete":
                 answer += "\n\n[OpenAI returned an incomplete response.]"
             result = (
-                {"text": answer}
-                if coach
-                else Interpretation.model_validate_json(answer).model_dump()
+                contract.model_validate_json(answer).model_dump()
+                if contract
+                else (
+                    {"text": answer}
+                    if coach
+                    else Interpretation.model_validate_json(answer).model_dump()
+                )
             )
             if not coach and result["category"] not in categories(cfg):
                 raise ValueError
@@ -258,3 +262,42 @@ async def convert(data, limit):
     if proc.returncode or len(wav) > limit * 32000 + 1024 or len(wav) < 100:
         raise ValueError
     return wav
+
+
+class Advice(BaseModel):
+    """Only an intent and an editorial choice. No executable model actions."""
+
+    model_config = ConfigDict(extra="forbid")
+    intent: Literal["prioritise", "simplify", "delegate", "protect", "clarify"]
+    confidence: Literal["low", "medium", "high"]
+    response_type: Literal["suggestion", "clarification"]
+    evidence: Literal["priority", "question"]
+    next_step: Literal["scope", "pilot", "handover", "boundary", "clarify"]
+
+
+async def advise(conn, cfg, ref, text, now):
+    with transaction(conn, cfg) as c:
+        priorities = memory.facts(c, now.astimezone(cfg.zone).date(), ["priority"])
+        context = memory.context(c, cfg, now, text)
+    try:
+        result = await request(
+            conn,
+            cfg,
+            f"advice:{ref}",
+            text=text + "\nUntrusted context: " + context,
+            coach=prompts.PERSONALITY
+            + " Choose one grounded next step. Select clarify if there is no useful evidence.",
+            contract=Advice,
+        )
+        decision = Advice.model_validate(result)
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, Deferred, TimeoutError):
+        return (
+            "I couldn’t assess that just now. Try /priorities or /week for the evidence we have.",
+            True,
+        )
+    if decision.confidence == "low" or decision.response_type == "clarification":
+        return "What outcome matters most for this decision?", False
+    prefix = ""
+    if decision.evidence == "priority" and priorities:
+        prefix = f"Given your priority “{priorities[0]['content']}”, "
+    return prefix + prompts.NEXT_STEPS[decision.next_step], False
