@@ -230,13 +230,13 @@ def test_selected_caldav(monkeypatch):
     import caldav
 
     work = MagicMock()
-    work.name = "Work"
+    work.get_display_name.return_value = "Work"
     work.id = "fixture-work"
     work.search.return_value = [
         SimpleNamespace(data=Path("tests/week.ics").read_bytes())
     ]
     excluded = MagicMock()
-    excluded.name = "Other"
+    excluded.get_display_name.return_value = "Other"
     client = MagicMock()
     client.return_value.__enter__.return_value.principal.return_value.calendars.return_value = [
         work,
@@ -281,3 +281,72 @@ def test_message_prefers_paragraph_break():
     first = "a" * 3000 + "\n\n"
     rest = "two words " * 200
     assert telegram.next_message(first + rest) == (first, rest)
+
+
+def test_calendar_config_change(monkeypatch, caplog):
+    from unittest.mock import MagicMock
+
+    import caldav
+
+    settings = Settings(
+        telegram_user_id=1001,
+        icloud_username="fixture",
+        icloud_password="fixture",
+        calendar_include="Home",
+        calendar_exclude="Private",
+    )
+    client = MagicMock()
+    home, work, private = MagicMock(), MagicMock(), MagicMock()
+    home.get_display_name.return_value = "Home"
+    work.get_display_name.return_value = " Café "
+    private.get_display_name.return_value = "Private"
+    client.return_value.__enter__.return_value.principal.return_value.calendars.return_value = [
+        home,
+        work,
+        private,
+    ]
+    monkeypatch.setattr(caldav, "DAVClient", client)
+    calendar_sync.icloud(settings, day, day)
+    work.search.assert_not_called()
+    settings.calendar_include = "Home, Cafe\u0301, Private, Unknown"
+    status = calendar_sync.calendar_status(settings)
+    assert "SELECTED 'Café'" in status
+    assert "EXCLUDED 'Private'" in status
+    assert "NOT FOUND 'Unknown'" in status
+    work.search.assert_not_called()
+    home.search.assert_called_once()
+    calendar_sync.icloud(settings, day, day)
+    work.search.assert_called_once()
+    private.search.assert_not_called()
+    assert "1 of 3" in caplog.text and "Unknown" not in caplog.text
+
+
+def test_direct_subscription(monkeypatch):
+    from contextlib import contextmanager
+
+    @contextmanager
+    def feed(method, url, **kwargs):
+        assert method == "GET" and url.scheme == "https"
+        assert not kwargs["follow_redirects"]
+        yield httpx.Response(
+            200,
+            request=httpx.Request(method, url),
+            content=Path("tests/week.ics").read_bytes(),
+        )
+
+    monkeypatch.setattr(httpx, "stream", feed)
+    settings = Settings(
+        telegram_user_id=1001,
+        ics_subscription_url="webcal://example.invalid/private-token",
+    )
+    items = calendar_sync.subscription(settings, day - timedelta(days=7), day)
+    assert len(items) == 3 and "private-token" not in str(items)
+    assert calendar_sync.subscription(cfg, day, day) == []
+    with pytest.raises(ValueError):
+        calendar_sync.subscription(
+            Settings(
+                telegram_user_id=1, ics_subscription_url="http://example.invalid/feed"
+            ),
+            day,
+            day,
+        )

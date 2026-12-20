@@ -13,7 +13,7 @@ sudo systemctl status aurora.service --no-pager
 sudo journalctl -u aurora.service -u aurora-jobs.service -u aurora-backup.service -n 60 --no-pager
 ```
 
-Installation copies marked units and reloads systemd. Enablement is separate. The main worker uses a session lock, reconnect backoff and systemd restart on failure. Timers persist across outages. A single minute timer checks all three local briefing times, avoiding unit edits when preferences change. A job/day uniqueness constraint and transactional outbox prevent duplicate scheduling. Catch-up is limited to two local hours on the same date. Delivery also checks expiry. A 30-minute calendar timer does nothing with a blank include list. Backup uses the postgres user and a separate restricted directory.
+Installation copies marked units and reloads systemd. Enablement is separate. The main worker uses a session lock, reconnect backoff and systemd restart on failure. Timers persist across outages. A single minute timer checks all three local briefing times, avoiding unit edits when preferences change. A job/day uniqueness constraint and transactional outbox prevent duplicate scheduling. Catch-up is limited to two local hours on the same date. Delivery also checks expiry. A 30-minute calendar timer does nothing when both the include list and subscription URL are blank. Backup uses the postgres user and a separate restricted directory.
 
 ```bash
 sudo systemctl restart aurora.service

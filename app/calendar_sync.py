@@ -1,9 +1,11 @@
 """Treat calendar data strictly as planned observations. No writes to CalDAV."""
 
 import json
+import logging
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Protocol
+from unicodedata import normalize
 
 import recurring_ical_events
 from icalendar import Calendar
@@ -147,32 +149,93 @@ def store(c, items):
             update(c, row["id"], fields)
 
 
-def icloud(cfg, first, last):
+def calendar_names(value: str) -> set[str]:
+    return {normalize("NFC", name.strip()) for name in value.split(",") if name.strip()}
+
+
+def client_for(cfg):
     import caldav
 
-    names = {x.strip() for x in cfg.calendar_include.split(",") if x.strip()} - {
-        x.strip() for x in cfg.calendar_exclude.split(",")
-    }
-    if not names:
-        return []
     if not cfg.icloud_username or not cfg.icloud_password:
-        raise ValueError
-    items = []
-    with caldav.DAVClient(
+        raise ValueError("Missing iCloud credentials")
+    return caldav.DAVClient(
         url="https://caldav.icloud.com/",
         username=cfg.icloud_username.get_secret_value(),
         password=cfg.icloud_password.get_secret_value(),
         timeout=30,
-    ) as client:
-        for calendar in client.principal().calendars():
-            if str(calendar.name) in names:
-                for event_obj in calendar.search(
-                    start=bounds(first, cfg.zone),
-                    end=bounds(last + timedelta(days=1), cfg.zone),
-                    event=True,
-                    expand=False,
-                ):
-                    items.extend(
-                        expand(event_obj.data, str(calendar.id), first, last, cfg)
-                    )
+    )
+
+
+def discover(client):
+    for calendar in client.principal().calendars():
+        name = calendar.get_display_name() or ""
+        yield normalize("NFC", name.strip()), calendar
+
+
+def calendar_status(cfg):
+    """Explicit terminal diagnostic. Never call this from scheduled jobs."""
+    include = calendar_names(cfg.calendar_include)
+    exclude = calendar_names(cfg.calendar_exclude)
+    with client_for(cfg) as client:
+        available = [name for name, _ in discover(client)]
+    lines = [f"iCloud returned {len(available)} calendars"]
+    for name in sorted(set(available) | include):
+        if name in exclude:
+            state = "EXCLUDED"
+        elif name not in include:
+            state = "AVAILABLE"
+        elif name not in available:
+            state = "NOT FOUND"
+        else:
+            state = "SELECTED"
+        lines.append(f"{state} {name!r}")
+    return "\n".join(lines)
+
+
+def icloud(cfg, first, last):
+    names = calendar_names(cfg.calendar_include) - calendar_names(cfg.calendar_exclude)
+    if not names:
+        return []
+    items = []
+    matched = set()
+    with client_for(cfg) as client:
+        for name, calendar in discover(client):
+            if name not in names:
+                continue
+            matched.add(name)
+            for event_obj in calendar.search(
+                start=bounds(first, cfg.zone),
+                end=bounds(last + timedelta(days=1), cfg.zone),
+                event=True,
+                expand=False,
+            ):
+                items.extend(expand(event_obj.data, str(calendar.id), first, last, cfg))
+    if names - matched:
+        logging.getLogger("aurora.calendar").warning(
+            "%d of %d requested calendar names missing. Run calendar-status privately.",
+            len(names - matched),
+            len(names),
+        )
     return items
+
+
+def subscription(cfg, first, last):
+    """Read one operator-configured feed. Never use its secret URL as an event ID."""
+    import httpx
+
+    raw = cfg.ics_subscription_url.get_secret_value()
+    if not raw:
+        return []
+    url = httpx.URL(raw)
+    if url.scheme == "webcal":
+        url = url.copy_with(scheme="https")
+    if url.scheme != "https" or not url.host or url.userinfo:
+        raise ValueError("Expected a secure calendar feed")
+    data = bytearray()
+    with httpx.stream("GET", url, timeout=30, follow_redirects=False) as response:
+        response.raise_for_status()
+        for chunk in response.iter_bytes(65536):
+            if len(data) + len(chunk) > 5000000:
+                raise ValueError("Calendar too large")
+            data.extend(chunk)
+    return expand(bytes(data), "subscription", first, last, cfg)

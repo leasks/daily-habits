@@ -32,6 +32,7 @@ def main():
             "worker",
             "tick",
             "calendar",
+            "calendar-status",
             "import-ics",
             "telegram-status",
             "remove-webhook",
@@ -45,24 +46,50 @@ def main():
     cmd = args.command
     now = datetime.now(UTC)
     day = now.astimezone(cfg.zone).date()
+    if cmd == "calendar-status":
+        print(
+            "Direct subscription configured"
+            if cfg.ics_subscription_url
+            else "No direct subscription"
+        )
+        if cfg.icloud_username and cfg.icloud_password:
+            print(calendar_sync.calendar_status(cfg))
+        else:
+            print("iCloud credentials missing")
+        return
     if cmd == "worker":
         return asyncio.run(worker.run(cfg))
     if cmd in ("telegram-status", "remove-webhook"):
         return asyncio.run(admin(cfg, cmd))
-    if cmd in ("calendar", "import-ics"):
-        first, last = day - timedelta(days=14), day + timedelta(days=45)
-        if cmd == "calendar":
-            if not cfg.calendar_include:
-                return
-            items = calendar_sync.icloud(cfg, first, last)
-        else:
-            items = calendar_sync.expand(
-                Path(args.arg).read_bytes(), "local", first, last, cfg
-            )
+    first, last = day - timedelta(days=14), day + timedelta(days=45)
+    if cmd == "calendar":
+        failed = False
+        for label, enabled, fetch in (
+            ("iCloud", cfg.calendar_include, calendar_sync.icloud),
+            ("Subscription", cfg.ics_subscription_url, calendar_sync.subscription),
+        ):
+            if not enabled:
+                continue
+            try:
+                items = fetch(cfg, first, last)
+                with db.connect() as conn, db.transaction(conn, cfg) as c:
+                    calendar_sync.store(c, items)
+                print(f"{label} processed {len(items)} calendar entries")
+            except Exception as exc:
+                # Provider exceptions can contain private feed URLs.
+                print(f"{label} sync failed ({type(exc).__name__})")
+                failed = True
+        if failed:
+            raise SystemExit(1)
+        return
+    if cmd == "import-ics":
+        items = calendar_sync.expand(
+            Path(args.arg).read_bytes(), "local", first, last, cfg
+        )
     with db.connect() as conn, db.transaction(conn, cfg) as c:
         if cmd == "tick":
             jobs.tick(c, cfg, now)
-        if cmd in ("calendar", "import-ics"):
+        if cmd == "import-ics":
             calendar_sync.store(c, items)
             print(f"Processed {len(items)} calendar entries")
         if cmd == "preview":

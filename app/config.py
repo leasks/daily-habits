@@ -33,6 +33,7 @@ class Settings(BaseModel):
     raw_days: int = Field(default=30, ge=1)
     calendar_include: str = ""
     calendar_exclude: str = ""
+    ics_subscription_url: SecretStr = SecretStr("")
     icloud_username: SecretStr = SecretStr("")
     icloud_password: SecretStr = SecretStr("")
     categories: str = ""
