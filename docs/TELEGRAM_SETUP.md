@@ -1,5 +1,7 @@
 # Telegram
 
+> Existing polling installation? Skip the original cutover below. Follow [the Git transition](MIGRATE_TO_GIT.md).
+
 Recover your existing bot via BotFather. Verify its username and your own numeric user ID from a trusted Telegram Desktop JSON export or a verified historical private registration. Do not use a group ID, bot ID or username. Only messages with matching sender and private chat IDs are accepted. Never paste the token into a command or Shortcut. Store it via sudoedit in /etc/aurora/aurora.env.
 
 After binding, inspect from the installed directory. This contacts Telegram only when you run it.
