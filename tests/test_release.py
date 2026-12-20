@@ -50,6 +50,7 @@ def test_recovery(phase, monkeypatch):
 
     install = Mock()
     monkeypatch.setattr(release, "active", lambda _: False)
+    monkeypatch.setattr(release, "rollback_compatible", lambda: True)
     monkeypatch.setattr(release, "run", run)
     monkeypatch.setattr(release, "install", install)
     monkeypatch.setattr(release, "health", Mock(side_effect=[RuntimeError, None]))
@@ -95,3 +96,15 @@ def test_real_git_dry_run(tmp_path, monkeypatch):
     (repo / "app/worker.py").write_text("edited")
     with pytest.raises(RuntimeError, match="local changes"):
         release.pin("candidate")
+
+
+def test_incompatible_schema_stops_recovery(monkeypatch):
+    install = Mock()
+    monkeypatch.setattr(release, "active", lambda _: False)
+    monkeypatch.setattr(release, "run", Mock())
+    monkeypatch.setattr(release, "install", install)
+    monkeypatch.setattr(release, "health", Mock(side_effect=RuntimeError))
+    monkeypatch.setattr(release, "psql", lambda _: "9")
+    with pytest.raises(RuntimeError, match="Unexpected database schema"):
+        release.rotate("new", "old", ["aurora.service"], True)
+    install.assert_called_once_with("new")

@@ -96,8 +96,8 @@ def copy_release_files(source, target):
             not dest.is_symlink() and target.resolve() in dest.resolve().parents,
             "Unsafe destination",
         )
-        tmp = dest.with_name("." + dest.name + ".install")
-        with tmp.open("xb") as f:
+        with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as f:
+            tmp = Path(f.name)
             f.write((source / name).read_bytes())
         tmp.chmod(0o755 if name.endswith(".sh") else 0o644)
         tmp.replace(dest)
@@ -138,8 +138,9 @@ def pin(target):
         )
         run("git", "fetch", "--no-tags", "origin", found[0].split()[1])
     sha = output("git", "rev-parse", "FETCH_HEAD^{commit}")
+    metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
-        output("git", "show", sha + ":app/version.py").find('VERSION = "0.2.0"') >= 0,
+        'VERSION = "0.2.0"' in metadata and "SCHEMA = 8" in metadata,
         "Expected a compatible Day 2 release",
     )
     return sha
@@ -365,6 +366,10 @@ def install(root):
     run("systemctl", "daemon-reload")
 
 
+def rollback_compatible():
+    return psql("SELECT max(version) FROM aurora_versions") == "8"
+
+
 def rotate(candidate, previous, enabled, migrate):
     try:
         if enabled:
@@ -418,6 +423,10 @@ def rotate(candidate, previous, enabled, migrate):
         print("Deployment failed. Recovering previous application files.")
         if enabled:
             run("systemctl", "stop", *enabled)
+        require(
+            rollback_compatible(),
+            "Unexpected database schema. Leave units stopped for recovery.",
+        )
         install(previous)
         if enabled:
             run("systemctl", "start", *enabled)
@@ -501,7 +510,7 @@ if __name__ == "__main__":
         action = sys.argv[1]
         if action == "version":
             print(
-                "Source",
+                "Aurora 0.2.0 · source",
                 output("git", "rev-parse", "--short", "HEAD")
                 if Path(".git").exists()
                 else "installed files",
