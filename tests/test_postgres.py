@@ -467,3 +467,170 @@ async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
     chunks = [call.kwargs["text"] for call in bot.call.call_args_list]
     assert chunks[1] == chunks[2]
     assert chunks[0] + chunks[2] + chunks[3] == answer
+
+
+@pytest.mark.parametrize(
+    "message,expected",
+    [
+        ("Just spent 45 minutes walking the dog.", "45 minutes"),
+        (
+            "Spent an hour preparing tomorrow's leadership meeting.",
+            "meeting preparation",
+        ),
+        (
+            "Spent two hours watching my daughter play football. Really enjoyed it.",
+            "family",
+        ),
+        ("Started working on Aurora.", "tracking"),
+        ("Spent 20 minutes on email; Spent 35 minutes running", "35 minutes"),
+        ("I promised to call on Thursday", "promise"),
+        ("Could we use AI to compare two specifications?", "idea"),
+        ("I feel exhausted", "low"),
+        ("I completed a proposal", "achievement"),
+        ("Another 40 minutes chasing people for updates.", "updates"),
+        ("Could delegate scheduling to Alex", "handover"),
+        ("I want to protect Saturday mornings for family.", "protected"),
+        ("I want to spend less time on administration.", "goal"),
+        ("My main priority this week is Aurora.", "priority"),
+        ("My long-term ambition is building a company.", "ambition"),
+        ("Put Football Team Planner on hold.", "paused"),
+        ("Be a bit less chatty.", "quiet"),
+        ("Challenge me more.", "chief"),
+        ("Don't ask so many questions.", "quiet"),
+        ("Be more proactive about suggesting automations.", "chief"),
+        ("Just log things for the rest of today.", "midnight"),
+        ("Remember that I prefer early meetings.", "remember"),
+        ("What have I done today?", "nothing"),
+        ("How much time have I spent working on Aurora?", "timed"),
+        ("What did I do last Thursday?", "nothing"),
+        ("What is frustrating me most?", "evidence"),
+        ("How many hours have I spent in meetings this week?", "excluded"),
+        ("What should I delegate?", "opportunity"),
+        ("What work am I repeating?", "evidence"),
+        ("Where am I wasting time?", "evidence"),
+        ("How does this week compare with last week?", "week"),
+        ("What have I committed to?", "promises"),
+        ("What am I neglecting?", "priorities"),
+        ("What should I focus on tomorrow?", "morning"),
+        ("Have I made progress against my priorities?", "priorities"),
+        ("What could I automate to save five hours a week?", "verified"),
+        ("What have I enjoyed most recently?", "evidence"),
+        ("Yes.", "which"),
+        ("No.", "which"),
+        ("The second one.", "which"),
+        ("Actually yesterday.", "which"),
+        ("Can you expand on that?", "which"),
+        ("/version", "0.2.0"),
+        ("/mode", "balanced"),
+        ("/status", "configured" if cfg.daily_budget else "disabled"),
+    ],
+)
+def test_conversation_quality(conn, message, expected):
+    with transaction(conn, cfg) as c:
+        response = activities.handle(c, message, now, cfg, 1)
+        assert (
+            expected in response.lower()
+            and "Saved #" not in response
+            and len(response) < 500
+        )
+        if message.endswith("?") and not message.startswith("Could we"):
+            assert not activities.history(c, day, cfg)
+
+
+def test_followup_after_restart(conn):
+    with transaction(conn, cfg) as c:
+        assert "gather" in activities.handle(
+            c, "Spent an hour preparing the weekly report.", now, cfg, 1, incoming=61
+        )
+    with fixture() as fresh, transaction(fresh, cfg) as c:
+        response = activities.handle(c, "Gathering it. About 80%.", now, cfg, 2)
+        assert "48" in response and "12" in response
+        assert len(activities.history(c, day, cfg)) == 1
+        activities.handle(c, "Spent 20 minutes walking the dog", now, cfg, 3)
+        assert "Which" in activities.handle(
+            c, "Actually the report was 30 minutes", now, cfg, 4
+        )
+        activities.handle(c, "It was 45 minutes.", now, cfg, 5, reply=61)
+        assert [a.minutes for a in activities.history(c, day, cfg)] == [45, 20]
+        activities.handle(
+            c, "Actually it was 5 minutes", now + timedelta(hours=3), cfg, 6
+        )
+        assert [a.minutes for a in activities.history(c, day, cfg)] == [45, 20]
+
+
+def test_strategy_modes_and_memory(conn):
+    with transaction(conn, cfg) as c:
+        activities.handle(c, "/mode chief", now, cfg, 1)
+        activities.handle(c, "Just log things for the rest of today.", now, cfg, 2)
+    with fixture() as fresh, transaction(fresh, cfg) as c:
+        assert "Quiet" in activities.handle(c, "/mode", now, cfg, 3)
+        later = now + timedelta(days=1)
+        assert "Chief" in activities.handle(c, "/mode", later, cfg, 4)
+        activities.handle(c, "My main priority this week is Aurora", later, cfg, 5)
+        assert "Aurora" in activities.handle(c, "Another app idea", later, cfg, 6)
+        activities.handle(c, "/remember Like tea", later, cfg, 7)
+        assert "Remove" in activities.handle(c, "/forget Like tea", later, cfg, 8)
+        activities.handle(c, "Yes", later, cfg, 9)
+        assert "tea" not in activities.handle(c, "/memory", later, cfg, 10)
+        activities.handle(c, "I want to spend less time on admin", later, cfg, 11)
+        activities.handle(c, "Pause that goal.", later, cfg, 12)
+        assert "admin" not in activities.handle(c, "/goals", later, cfg, 13)
+
+
+def test_rejection_and_interruption(conn):
+    with transaction(conn, cfg) as c:
+
+        def say(n, s):
+            return activities.handle(c, s, now, cfg, n)
+
+        assert "?" in say(1, "Another 40 minutes chasing weekly updates for reports")
+        say(2, "By email")
+        assert "investigation" in say(3, "Missing numbers")
+        assert "won’t" in say(4, "Don't suggest that again.")
+        assert "?" not in say(5, "Another 40 minutes chasing reports")
+        assert (
+            c.execute("SELECT count(*) AS n FROM automation_opportunities").fetchone()[
+                "n"
+            ]
+            == 1
+        )
+        assert len(activities.history(c, day, cfg)) == 2
+
+
+async def test_late_result_and_monthly_budget(conn, monkeypatch):
+    settings = Settings(
+        telegram_user_id=1001,
+        openai_api_key="fixture",
+        daily_budget=1,
+        monthly_budget=".05",
+    )
+    with transaction(conn, cfg) as c:
+        activities.handle(c, "Unusual note", now, cfg, 1)
+
+    async def delayed(*args, **kwargs):
+        assert conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE
+        with fixture() as other, transaction(other, cfg) as c:
+            activities.handle(c, "/category 1 Administration", now, cfg, 2)
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", "https://example.invalid"),
+            json={
+                "output": [
+                    {
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "text": '{"kind":"idea","category":"Other"}',
+                            }
+                        ]
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", delayed)
+    await ai.interpret(conn, settings)
+    with transaction(conn, cfg) as c:
+        assert activities.history(c, day, cfg)[0].category == "Administration"
+    with pytest.raises(ai.Deferred):
+        await ai.request(conn, settings, "other", text="test")

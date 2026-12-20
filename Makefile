@@ -26,3 +26,9 @@ preview:
 .PHONY: conversation-demo
 conversation-demo:
 	@scripts/disposable.sh conversation_demo
+
+export TARGET
+release = version check-update upgrade-plan upgrade rollback health
+.PHONY: $(release)
+$(release):
+	@/usr/bin/python3 -I scripts/release.py $@
