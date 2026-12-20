@@ -12,7 +12,7 @@ from .version import version
 
 def history(c, day, cfg):
     rows = c.execute(
-        """SELECT * FROM activities WHERE NOT cancelled AND
+        """SELECT * FROM activities WHERE NOT cancelled AND topic!='coaching' AND
         (day BETWEEN %s AND %s OR end_at >= %s) ORDER BY day,id""",
         (day - timedelta(days=55), day, bounds(day - timedelta(days=55), cfg.zone)),
     ).fetchall()
@@ -293,7 +293,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             + ", ".join(categories(cfg))
         )
     if cmd == "/status":
-        row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue) AS waiting,
+        row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue)+(SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}'::jsonb) AS waiting,
             (SELECT sum(estimated_usd) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS estimate,
             (SELECT coalesce(sum(reserved_usd),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
         metrics = c.execute(
@@ -345,16 +345,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     ):
         return "Coaching is disabled. Your activity log still works."
     if cmd == "/coach" and cfg.coaching and arg:
-        a = Activity(
-            title="/coach " + text[7:],
-            day=day,
-            kind="note",
-            topic="coaching",
-            status="OBSERVED",
-            source_ref=str(ref),
-            source_type=source,
-        )
-        insert(c, a)
+        state.update(coach=True)
         return "Coaching queued."
     if cmd.startswith("/") and cmd not in ("/log", "/idea", "/friction"):
         return HELP
@@ -367,12 +358,13 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     except (ValueError, OverflowError):
         return "Stored the original. Please check the date or duration."
     logged = []
+    known_projects = memory.facts(c, day, ["project"])
     for i, a in enumerate(items):
         a.source_type = source
         a.source_ref = f"{ref}:{i}"
         if cmd == "/log" and a.kind == "note":
             a.kind, a.status = "activity", "CONFIRMED"
-        for project in memory.facts(c, day, ["project"]):
+        for project in known_projects:
             if project["content"].lower() in a.title.lower():
                 a.project = project["content"]
                 break
@@ -396,9 +388,11 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             matches = [
                 b
                 for b in running
-                if a.project
-                and a.project == b.project
-                or set(a.topic.split()) & set(b.topic.split())
+                if (
+                    a.project == b.project
+                    if a.project or b.project
+                    else a.topic.removesuffix(" now") == b.topic
+                )
             ]
             if len(matches) > 1:
                 return "Which session did you finish? Check /today."

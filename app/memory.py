@@ -33,7 +33,15 @@ def record(c, ref, now, text, response, state, incoming=None, latency=None):
     c.execute(
         """INSERT INTO conversation_turns(user_id,ref,occurred,message,response,subject,incoming_id,latency_ms)
         VALUES(aurora_uid(),%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
-        (str(ref), now, text[:500], response[:500], Jsonb(state), incoming, latency),
+        (
+            str(ref),
+            now,
+            text[:4096] if state.get("coach") else text[:500],
+            response[:500],
+            Jsonb(state),
+            incoming,
+            latency,
+        ),
     )
 
 
@@ -57,7 +65,7 @@ def store(c, kind, value, day):
 def manage(c, cfg, day, text, old, state):
     from .activities import remember
 
-    s = text.lower().strip(" .!")
+    s = text.lower().strip(" .!").replace("’", "'")
     if s.startswith("/mode") or s in (
         "be a bit less chatty",
         "be less chatty",
@@ -86,18 +94,24 @@ def manage(c, cfg, day, text, old, state):
     if old.get("pending") == "forget" and s in ("yes", "no", "confirm"):
         if s == "no":
             return "Kept that memory."
-        c.execute("DELETE FROM knowledge WHERE id=%s", (old["fact"],))
+        if not c.execute(
+            "DELETE FROM knowledge WHERE id=%s AND content=%s",
+            (old["fact"], old.get("confirm_value")),
+        ).rowcount:
+            return "That memory has changed. Check /memory first."
         return "Removed that memory."
     if s.startswith(("/forget", "forget ")):
         arg = s.partition(" ")[2].removeprefix("that ")
         matches = [
             r
-            for r in facts(c, day)
+            for r in c.execute("SELECT * FROM knowledge")
             if str(r["id"]) == arg or r["content"].lower().strip(".") == arg
         ]
         if len(matches) != 1:
             return "Which memory? Use /memory then /forget with its number."
-        state.update(fact=matches[0]["id"], pending="forget")
+        state.update(
+            fact=matches[0]["id"], pending="forget", confirm_value=matches[0]["content"]
+        )
         return f"Remove “{matches[0]['content']}” from memory? Reply yes or no."
     if s in (
         "/memory",
@@ -116,8 +130,26 @@ def manage(c, cfg, day, text, old, state):
             if "project" in s
             else ["goal", "boundary", "ambition"]
         )
-        rows = facts(c, day, kinds)
+        rows = (
+            facts(c, day, kinds)
+            if kinds
+            else c.execute(
+                "SELECT * FROM knowledge ORDER BY id DESC LIMIT 60"
+            ).fetchall()
+        )
         lines = [f"{r['id']} · {r['kind']} · {r['content']}" for r in rows]
+        if s == "/memory":
+            lines = [
+                f"{r['id']} · {r['kind']} · {r['content']}"
+                + (
+                    " (paused)"
+                    if not r["active"]
+                    else " (expired)"
+                    if r["expires"] and r["expires"] < day
+                    else ""
+                )
+                for r in rows
+            ]
         if s == "/projects":
             lines.extend(
                 r["name"]
@@ -218,8 +250,18 @@ def context(c, cfg, now, question):
     ):
         if terms.intersection(row["title"].lower().split()):
             evidence.setdefault(row["status"], []).append(row["title"][:100])
+    for promise in c.execute(
+        """SELECT title FROM commitments JOIN activities ON activity_id=activities.id WHERE NOT done AND NOT cancelled ORDER BY due NULLS LAST LIMIT 8"""
+    ):
+        if terms.intersection(promise["title"].lower().split()):
+            evidence.setdefault("open promises", []).append(promise["title"][:90])
+    for opp in c.execute(
+        "SELECT topic,status FROM automation_opportunities WHERE status IN ('INVESTIGATING','APPROVED') ORDER BY updated_at DESC LIMIT 8"
+    ):
+        if terms.intersection(opp["topic"].lower().split()):
+            evidence.setdefault("opportunities", []).append(opp)
     for r in c.execute(
-        "SELECT message FROM conversation_turns WHERE occurred BETWEEN %s AND %s ORDER BY serial DESC LIMIT 5",
+        "SELECT message FROM conversation_turns WHERE subject ? 'ids' AND occurred BETWEEN %s AND %s ORDER BY serial DESC LIMIT 5",
         (now - timedelta(hours=2), now),
     ):
         if (

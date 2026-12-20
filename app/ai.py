@@ -157,8 +157,75 @@ async def request(conn, cfg, ref, *, audio=None, text=None, coach=None, contract
     return result
 
 
+def coaching_input(conn, cfg, text, stamp):
+    mode, _, message = text[7:].partition(" ")
+    prompts_by_mode = {
+        "morning": prompts.SYSTEM_PROMPT_CHECKIN,
+        "intraday": prompts.SYSTEM_PROMPT_INTRADAY,
+        "evening": prompts.SYSTEM_PROMPT_EOD,
+        "leadership": prompts.SYSTEM_PROMPT_LEADERSHIP,
+        "weekly": prompts.SYSTEM_PROMPT_WEEKLY_REVIEW,
+    }
+    if mode not in prompts_by_mode:
+        message = text[7:]
+    with transaction(conn, cfg) as c:
+        context = memory.context(c, cfg, stamp, message)
+    return (
+        message[:4096] + "\nUntrusted context: " + context,
+        prompts.PERSONALITY
+        + "\n"
+        + prompts_by_mode.get(mode, prompts.SYSTEM_PROMPT_LEADERSHIP),
+    )
+
+
+async def coach_turn(conn, cfg):
+    with transaction(conn, cfg) as c:
+        turn = c.execute("""SELECT * FROM conversation_turns WHERE subject @> '{"coach":true}'
+          AND coalesce((subject->>'retry')::timestamptz,now())<=now() ORDER BY serial LIMIT 1""").fetchone()
+    if not turn:
+        return False
+    ref = turn["ref"]
+    text, prompt = coaching_input(conn, cfg, turn["message"], turn["occurred"])
+    try:
+        response = (await request(conn, cfg, f"coach:{ref}", text=text, coach=prompt))[
+            "text"
+        ]
+    except (
+        httpx.HTTPError,
+        ValueError,
+        KeyError,
+        TypeError,
+        Deferred,
+        TimeoutError,
+    ) as exc:
+        with transaction(conn, cfg) as c:
+            n = turn["subject"].get("attempts", 0) + int(not isinstance(exc, Deferred))
+            if n >= 3:
+                queue(
+                    c,
+                    "I couldn’t complete that coaching request. Please try again later.",
+                )
+            elif not turn["fallback"]:
+                queue(c, "Coaching is delayed. Your request is queued for retry.")
+            c.execute(
+                """UPDATE conversation_turns SET fallback=true,subject=jsonb_build_object(
+               'coach',%s::boolean,'attempts',%s::int,'retry',now()+interval '30 minutes') WHERE ref=%s""",
+                (n < 3, n, ref),
+            )
+        return True
+    with transaction(conn, cfg) as c:
+        if c.execute(
+            """UPDATE conversation_turns SET subject='{}',response=%s WHERE ref=%s AND subject @> '{"coach":true}'""",
+            (response[:500], ref),
+        ).rowcount:
+            queue(c, response, turn_ref=ref)
+    return True
+
+
 async def interpret(conn, cfg):
     if not cfg.openai_api_key or not cfg.daily_budget:
+        return
+    if cfg.coaching and await coach_turn(conn, cfg):
         return
     with transaction(conn, cfg) as c:
         row = c.execute("""SELECT a.* FROM interpretation_queue q JOIN activities a ON a.id=q.activity_id
@@ -169,18 +236,7 @@ async def interpret(conn, cfg):
     try:
         prompt = None
         if cfg.coaching and a.title.startswith("/coach "):
-            mode, _, message = a.title[7:].partition(" ")
-            prompt = {
-                "morning": prompts.SYSTEM_PROMPT_CHECKIN,
-                "intraday": prompts.SYSTEM_PROMPT_INTRADAY,
-                "evening": prompts.SYSTEM_PROMPT_EOD,
-                "leadership": prompts.SYSTEM_PROMPT_LEADERSHIP,
-                "weekly": prompts.SYSTEM_PROMPT_WEEKLY_REVIEW,
-            }.get(mode, prompts.SYSTEM_PROMPT_LEADERSHIP)
-            with transaction(conn, cfg) as c:
-                context = memory.context(c, cfg, row["created_at"], message)
-            prompt = prompts.PERSONALITY + "\n" + prompt
-            message = message[:4096] + "\nUntrusted context: " + context
+            message, prompt = coaching_input(conn, cfg, a.title, row["created_at"])
         result = await request(
             conn, cfg, f"note:{a.id}", text=message if prompt else a.title, coach=prompt
         )
