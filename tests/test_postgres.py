@@ -721,3 +721,23 @@ def test_duplicate_concurrent_turn(conn):
     assert a == b
     with transaction(conn, cfg) as c:
         assert len(activities.history(c, day, cfg)) == 1
+
+
+def test_repeated_research_available_immediately(conn):
+    with transaction(conn, cfg) as c:
+        for ref in (101, 102):
+            activities.handle(
+                c, "Spent 20 minutes researching suppliers", now, cfg, ref
+            )
+        response = activities.handle(c, "/delegate", now, cfg, 103)
+        assert "research" in response.lower()
+
+
+def test_skip_repeated_empty_briefing(conn):
+    morning = datetime(2026, 1, 1, 7, tzinfo=UTC)
+    with transaction(conn, cfg) as c:
+        jobs.tick(c, cfg, morning)
+        jobs.tick(c, cfg, morning + timedelta(days=1))
+        assert (
+            c.execute("SELECT count(*) n FROM conversation_turns").fetchone()["n"] == 1
+        )

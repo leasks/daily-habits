@@ -115,6 +115,7 @@ def answer(c, items, day, cfg, state):
         from .activities import update
 
         update(c, a.id, {"delegation": a.delegation, "automation": a.automation})
+        rows = [a if item.id == a.id else item for item in rows]
     proposal = next(
         (p for p in opportunities(rows, day, cfg) if p["topic"] == a.topic), None
     )

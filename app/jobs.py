@@ -34,6 +34,19 @@ def tick(c, cfg, now):
             expires = (target + timedelta(hours=2)).astimezone(UTC)
             response = report(c, day, cfg, name, True)
             ref = f"job:{name}:{day}"
+            # Avoid repeating an empty daily digest on consecutive days.
+            if name in ("morning", "evening") and response.splitlines()[1:] == [
+                "Nothing recorded here yet."
+            ]:
+                prior = c.execute(
+                    "SELECT response FROM conversation_turns WHERE ref=%s",
+                    (f"job:{name}:{day - timedelta(days=1)}",),
+                ).fetchone()
+                if (
+                    prior
+                    and prior["response"].splitlines()[1:] == response.splitlines()[1:]
+                ):
+                    continue
             subject = {}
             if name == "evening":
                 plans = [
