@@ -10,7 +10,7 @@ make version
 make health
 ```
 
-Health uses sudo locally. It checks the marked database, server version, schema, owner binding, configuration and backup capacity. It reports queue size, latest dump filename, service and timer states, and checks the active Day 2 worker’s advisory lock. Confirm the expected timers yourself. A filename cannot establish recoverability. Use [backup and recovery](BACKUP_AND_RECOVERY.md) for a rehearsal.
+Health uses sudo locally. It checks the marked database, server version, schema, owner binding, configuration and backup capacity. It reports queue size, latest dump filename, service and timer states, and checks the active worker’s advisory lock. Confirm the expected timers yourself. A filename cannot establish recoverability. Use [backup and recovery](BACKUP_AND_RECOVERY.md) for a rehearsal.
 
 ```bash
 sudo systemctl list-timers --all 'aurora*'
@@ -29,3 +29,17 @@ sudo -u aurora .venv/bin/python -m app.cli calendar-status
 ```
 
 Do not launch a second worker. Avoid sharing logs, feeds or configuration. Review [privacy](PRIVACY.md), [calendar selection](CALENDAR_SETUP.md) and [rollback](ROLLBACK.md).
+
+## Optional Day 3 checks
+
+From the checkout run make passive-capture-demo and make workday-preview offline. Health reports local switches, SDK presence and selected count without contacting Mailopoly. The installed commands below contact Mailopoly when configured. Review [operator gates](MAILOPOLY.md) first. Only run accounts in a private session.
+
+```bash
+sudo -u aurora make -C /opt/aurora email-status
+sudo -u aurora make -C /opt/aurora email-accounts
+sudo -u aurora make -C /opt/aurora email-preview
+sudo -u aurora make -C /opt/aurora email-sync
+sudo journalctl -u aurora-jobs.service -n 30 --no-pager
+```
+
+The existing jobs timer handles workday prompts and optional sync. Preview reports counts and writes no progress. Manual sync bypasses the schedule and retry delay. A tick logs counts or failure class only. Investigate incomplete counts, stale /emailstatus, repeated failures or a missing SDK before trusting any summary. The usual calendar and backup timers are unchanged.

@@ -69,3 +69,15 @@ Aurora  › getting Aurora working · 1 possible match in your logs. That alone 
 | Unknown saving | Ask for a timed comparison | Promise five hours back |
 
 Review factual support, relevance, natural wording, brevity and question frequency. The automated suite tests selected behaviours and prohibited claims. Human review remains important for tone.
+
+## Optional Day 3 examples
+
+Run make passive-capture-demo for a synthetic inbox, simulated transcript and combined review. With the relevant input enabled, try the following separately.
+
+- /workday Around five hours of meetings, two hours really useful, one hour reporting, 45 minutes of interruptions and half an hour strategy.
+- Actually the reporting was part of the meetings.
+- How does this week compare with last week?
+- /inbox → Tell me more about the second one → Remind me tomorrow.
+- /waiting → /email E12 → That's done. Replace E12 with the displayed number.
+
+The first example records approximately 7h 15m. The correction excludes an overlapping hour. The reminder and completion change local records only.

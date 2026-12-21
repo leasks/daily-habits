@@ -2,11 +2,15 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 2 handover](DAY_TWO_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 3 handover](DAY_THREE_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 
 Try `Spent 40 minutes chasing weekly reports. Really frustrating.` Then `Actually that only took 30 minutes`, `/today`, `/undo` or `/week`. Use `/help` for commands. A calendar event is only a plan until confirmed.
+
+## Optional capture in 0.3.0
+
+[Workday](docs/WORKDAY_DEBRIEF.md) supports high-level text, existing voice transcription and quick buttons. [Personal correspondence](docs/EMAIL_INTELLIGENCE.md) uses selected Mailopoly accounts. Both default off. [Provider checks](docs/MAILOPOLY.md) are required before live use. Only synthetic MCP traffic was tested. The Ubuntu connection is independent of ChatGPT.
 
 ## Offline development
 
@@ -18,6 +22,8 @@ python3 -m venv .venv
 # Only if native binaries are missing on a supported development platform
 # .venv/bin/python -m pip install pgserver==0.1.4 shellcheck-py
 make doctor
+make passive-capture-demo
+make workday-preview
 make conversation-demo
 make demo
 make test

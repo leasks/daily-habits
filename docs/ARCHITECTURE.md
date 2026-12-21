@@ -60,3 +60,22 @@ sequenceDiagram
 ```
 
 A transaction advisory lock serialises owner turns. Delivery uses a separate session lock. Message IDs connect replies to previously sent chunks or incoming messages. Calendar plans are retrieved locally for summaries. They never go into AI context. Structured advice is limited to approved response choices. Explicit /coach produces free text and should be treated as advice. See [memory](MEMORY.md) and [response policy](CONVERSATIONAL_INTELLIGENCE.md).
+
+## Day 3 inputs
+
+```mermaid
+flowchart LR
+  Tick[Minute timer] --> Brief[Local summaries and optional prompt]
+  Tick -->|after commit, opt in| Sync[Mailopoly session lock]
+  Sync -->|account list and indexed search| MCP[Python MCP client]
+  MCP --> Filter[Validate scope and coverage]
+  Filter -->|one transaction per page| DB[(Sources, follow-ups and offset)]
+  DB --> Brief
+  Calendar[Calendar plans] --> Brief
+  Inbox[Private Telegram inbox] -->|text, transcript or callback| Work[Local debrief parser and check-in state]
+  Work --> Activities[(Observed activities)]
+  Activities --> Brief
+  Brief --> Outbox[Durable Telegram outbox]
+```
+
+Migration 009 adds forced owner policies on work_checkins, email_sources, email_progress and follow_ups, plus nullable work attributes and an outbox keyboard. Existing IDs and data remain in place. The sync lock is distinct from calendar, conversation and polling locks. Provider calls happen outside transactions. A failed search cannot roll back scheduled summaries. Follow-ups are separate from manual commitments and share a review surface. No mailbox text enters model prompts. No external action follows from an observation.

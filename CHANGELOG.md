@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 · Day 3 review candidate
+
+- Optional workday summaries, authenticated button check-ins, explicit overlap corrections, separate meeting totals and combined reviews.
+- Gated Mailopoly indexed search, per-account checkpoints, retention, local reminders and tentative calendar links. Live compatibility remains unverified.
+- Additive schema 9, Day 2 upgrade and compatible code rollback, optional SDK and disposable passive capture demo.
+
 ## 0.2.0 · Day 2 review candidate
 
 - Repeated calendar imports, schedule updates and replayed messages no longer consume activity IDs. Existing numbers are preserved.
