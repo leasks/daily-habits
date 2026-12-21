@@ -2,6 +2,7 @@
 
 ## 0.2.0 · Day 2 review candidate
 
+- Repeated calendar imports, schedule updates and replayed messages no longer consume activity IDs. Existing numbers are preserved.
 - Meaningful acknowledgements, dialogue subjects, reply targeting, selectable modes, priorities, editable facts and investigation follow-ups.
 - Bounded contextual advice, model and budget settings, local metrics, activity questions and briefing improvements.
 - Schema 8, Git release planning, protected upgrades and code rollback. Operator guides and synthetic conversation evaluation.

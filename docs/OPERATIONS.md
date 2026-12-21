@@ -17,7 +17,7 @@ sudo systemctl list-timers --all 'aurora*'
 sudo journalctl -u aurora.service -u aurora-jobs.service -u aurora-calendar-sync.service -u aurora-backup.service -n 60 --no-pager
 ```
 
-Use /status privately for AI reservations, processing metrics and queue state. A growing queue can mean unavailable credentials, exhausted budget or provider failures. Check the log error class before retrying. An active service says nothing about remote API availability. The next timed calendar import should report counts. Repeated upserts can advance IDs without duplicating events. Check source counts before inferring duplication.
+Use /status privately for AI reservations, processing metrics and queue state. A growing queue can mean unavailable credentials, exhausted budget or provider failures. Check the log error class before retrying. An active service says nothing about remote API availability. The next timed calendar import should report counts. Previously each calendar insert attempt could consume an activity ID even on conflict. Repeat imports now update existing occurrences in place. New calendar occurrences and explicit cancellation records still share the activity sequence with manual logs. PostgreSQL bigserial is a 64-bit identifier. Rollbacks and crashes can leave gaps. Never reset or renumber IDs. Check source counts to measure actual records.
 
 ## Optional external diagnostics
 

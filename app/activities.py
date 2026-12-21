@@ -64,14 +64,20 @@ def event(c, aid, action, previous=None):
 
 
 def insert(c, a):
+    # ON CONFLICT alone consumes a bigserial value even for a replay.
+    # Filter before evaluating defaults. Keep the unique constraint as a backstop.
     values = a.model_dump(exclude={"id"})
     row = c.execute(
-        sql.SQL("""INSERT INTO activities(user_id,{}) VALUES(aurora_uid(),{})
+        sql.SQL("""INSERT INTO activities(user_id,{})
+      SELECT aurora_uid(),{} WHERE NOT EXISTS (
+        SELECT 1 FROM activities
+        WHERE user_id=aurora_uid() AND source_type=%s AND source_ref=%s
+      )
       ON CONFLICT(user_id,source_type,source_ref) DO NOTHING RETURNING id""").format(
             sql.SQL(",").join(map(sql.Identifier, values)),
             sql.SQL(",").join(sql.Placeholder() for _ in values),
         ),
-        list(values.values()),
+        [*values.values(), a.source_type, a.source_ref],
     ).fetchone()
     if not row:
         return None

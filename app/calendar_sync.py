@@ -108,13 +108,17 @@ def expand(data, name, first, last, cfg):
 
 
 def store(c, items):
+    # Serialise calendar writers only. A row lock cannot protect a missing
+    # occurrence when a scheduled import overlaps a manual one.
+    c.execute("SELECT pg_advisory_xact_lock(817362)")
     for a in items:
-        if insert(c, a):
-            continue
         row = c.execute(
-            """SELECT * FROM activities WHERE source_type='calendar' AND source_ref=%s FOR UPDATE""",
+            """SELECT * FROM activities WHERE user_id=aurora_uid() AND source_type='calendar' AND source_ref=%s FOR UPDATE""",
             (a.source_ref,),
         ).fetchone()
+        if row is None:
+            insert(c, a)
+            continue
         if row["status"] != "PLANNED" or (
             row["modified"] and (not a.modified or a.modified < row["modified"])
         ):

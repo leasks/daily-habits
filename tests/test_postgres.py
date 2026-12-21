@@ -741,3 +741,58 @@ def test_skip_repeated_empty_briefing(conn):
         assert (
             c.execute("SELECT count(*) n FROM conversation_turns").fetchone()["n"] == 1
         )
+
+
+def test_sync_and_replays_preserve_activity_numbers(conn):
+    data = Path("tests/week.ics").read_bytes()
+    items = calendar_sync.expand(data, "work", day - timedelta(days=7), day, cfg)
+    with transaction(conn, cfg) as c:
+        calendar_sync.store(c, items)
+        # Count explicit cancellations as well as visible instances.
+        before = c.execute("SELECT count(*) n FROM activities").fetchone()["n"]
+        assert before == len(items)
+        for _ in range(5):
+            calendar_sync.store(c, items)
+        moved = next(a for a in items if not a.cancelled)
+        moved.title = "Rescheduled planning session"
+        calendar_sync.store(c, [moved])
+        assert (
+            c.execute(
+                "SELECT title FROM activities WHERE id=%s", (moved.id,)
+            ).fetchone()["title"]
+            == moved.title
+        )
+        activities.handle(c, "Spent 20 minutes writing", now, cfg, 101)
+        # Simulate a replay after short-lived conversation history has expired.
+        c.execute("DELETE FROM conversation_turns")
+        activities.handle(c, "Spent 20 minutes writing", now, cfg, 101)
+        activities.handle(c, "Spent 30 minutes reading", now, cfg, 102)
+        assert [
+            r["id"]
+            for r in c.execute(
+                "SELECT id FROM activities WHERE source_type='text' ORDER BY id"
+            )
+        ] == [before + 1, before + 2]
+
+
+def test_concurrent_calendar_import_allocates_once(conn):
+    from concurrent.futures import ThreadPoolExecutor
+
+    data = Path("tests/week.ics").read_bytes()
+
+    def sync(_):
+        items = calendar_sync.expand(data, "work", day - timedelta(days=7), day, cfg)
+        with fixture() as fresh, transaction(fresh, cfg) as c:
+            calendar_sync.store(c, items)
+        return len(items)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        count, _ = pool.map(sync, range(2))
+    with transaction(conn, cfg) as c:
+        activities.handle(c, "Spent 30 minutes reading", now, cfg, 103)
+        assert (
+            c.execute("SELECT id FROM activities WHERE source_type='text'").fetchone()[
+                "id"
+            ]
+            == count + 1
+        )
