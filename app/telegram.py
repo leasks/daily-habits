@@ -93,6 +93,18 @@ def ingest(c, updates, cfg, poll=True):
         uid = u["update_id"]
         payload = allowed(u, cfg)
         if payload:
+            msg = u["message"]
+            for key, value in [
+                ("incoming", msg.get("message_id")),
+                (
+                    "reply",
+                    (msg.get("reply_to_message") or {}).get("message_id")
+                    if isinstance(msg.get("reply_to_message"), dict)
+                    else None,
+                ),
+            ]:
+                if type(value) is int and 0 < value < 2**63:
+                    payload[key] = value
             try:
                 stamp = datetime.fromtimestamp(u["message"]["date"], UTC)
             except (ValueError, OverflowError, KeyError, TypeError, OSError):

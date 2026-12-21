@@ -4,13 +4,15 @@ from datetime import timedelta
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
+from . import dialogue, insights, memory
 from .parsing import Activity, categories, duration, parse
-from .review import bounds, daily, describe, opportunities, weekly, window
+from .review import bounds, describe, opportunities, weekly
+from .version import version
 
 
 def history(c, day, cfg):
     rows = c.execute(
-        """SELECT * FROM activities WHERE NOT cancelled AND
+        """SELECT * FROM activities WHERE NOT cancelled AND topic!='coaching' AND
         (day BETWEEN %s AND %s OR end_at >= %s) ORDER BY day,id""",
         (day - timedelta(days=55), day, bounds(day - timedelta(days=55), cfg.zone)),
     ).fetchall()
@@ -27,8 +29,11 @@ def promises(c):
 
 def report(c, day, cfg, mode, save=False):
     rows = history(c, day, cfg)
+    if save:
+        insights.listed(c, day)
     if mode not in ("week", "weekly", "automate"):
-        return daily(
+        return insights.brief(
+            c,
             rows,
             day,
             cfg,
@@ -59,14 +64,20 @@ def event(c, aid, action, previous=None):
 
 
 def insert(c, a):
+    # ON CONFLICT alone consumes a bigserial value even for a replay.
+    # Filter before evaluating defaults. Keep the unique constraint as a backstop.
     values = a.model_dump(exclude={"id"})
     row = c.execute(
-        sql.SQL("""INSERT INTO activities(user_id,{}) VALUES(aurora_uid(),{})
+        sql.SQL("""INSERT INTO activities(user_id,{})
+      SELECT aurora_uid(),{} WHERE NOT EXISTS (
+        SELECT 1 FROM activities
+        WHERE user_id=aurora_uid() AND source_type=%s AND source_ref=%s
+      )
       ON CONFLICT(user_id,source_type,source_ref) DO NOTHING RETURNING id""").format(
             sql.SQL(",").join(map(sql.Identifier, values)),
             sql.SQL(",").join(sql.Placeholder() for _ in values),
         ),
-        list(values.values()),
+        [*values.values(), a.source_type, a.source_ref],
     ).fetchone()
     if not row:
         return None
@@ -212,18 +223,74 @@ def correct(c, text, cfg):
     return f"Updated #{a.id}. /undo to reverse."
 
 
-HELP = """/log text · /idea text · /friction text
+HELP = """/mode quiet|balanced|chief · /memory · /remember · /forget
+/goals · /projects · /priorities · /opportunities · /delegate · /version
+/log text · /idea text · /friction text
 /today · /yesterday · /review · /week · /automate
 /commitments · /done ID · /confirm ID · /skip ID
 /correct ID 30 minutes · /category ID Administration · /undo
 /settings · /status · /help"""
 
 
-def handle(c, text, now, cfg, ref, source="text"):
+def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
+    from time import monotonic
+
+    started = monotonic()
+    c.execute("SELECT pg_advisory_xact_lock(817361)")
+    cached = c.execute(
+        "SELECT response FROM conversation_turns WHERE ref=%s", (str(ref),)
+    ).fetchone()
+    if cached:
+        return cached["response"]
+    state = {}
+    response = respond(c, text, now, cfg, ref, source, state, reply)
+    memory.record(
+        c,
+        ref,
+        now,
+        text,
+        response,
+        state,
+        incoming,
+        round(1000 * (monotonic() - started)),
+    )
+    return response
+
+
+def respond(c, text, now, cfg, ref, source, state, reply):
     text = text.strip()
     s = text.lower()
     cmd, _, arg = s.partition(" ")
     day = now.astimezone(cfg.zone).date()
+    old = memory.recent(c, now, reply)
+    if cmd == "/version":
+        return version()
+    if cmd in ("/opportunities", "/delegate"):
+        return insights.listed(c, day, "DELEGATE" if cmd == "/delegate" else None)
+    if cmd == "/revisit":
+        if c.execute(
+            "UPDATE automation_opportunities SET status='IDENTIFIED',suggested=NULL,revisit=NULL WHERE topic=%s",
+            (arg,),
+        ).rowcount:
+            return "Back on the review list."
+        return "Which topic?"
+    if msg := memory.manage(c, cfg, day, text, old, state):
+        return msg
+    if not cmd.startswith("/"):
+        if msg := dialogue.follow(c, text, now, cfg, old, state):
+            return msg
+        if msg := insights.query(c, s, day, cfg, state):
+            return msg
+    if cmd == "/review":
+        from .review import window
+
+        plans = [
+            a.id
+            for a in window(history(c, day, cfg), day, day, cfg.zone)
+            if a.source_type == "calendar" and a.status == "PLANNED"
+        ]
+        if plans:
+            state.update(ids=plans[:1], pending="calendar")
     if cmd in ("/help", "/start"):
         return HELP
     if cmd == "/settings":
@@ -232,10 +299,19 @@ def handle(c, text, now, cfg, ref, source="text"):
             + ", ".join(categories(cfg))
         )
     if cmd == "/status":
-        row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue) AS waiting,
+        row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue)+(SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}'::jsonb) AS waiting,
             (SELECT sum(estimated_usd) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS estimate,
             (SELECT coalesce(sum(reserved_usd),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
-        return f"{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} reserved today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
+        metrics = c.execute(
+            """SELECT count(*) calls,count(*) FILTER(WHERE NOT completed) incomplete FROM ai_usage WHERE created_at>=date_trunc('day',now())"""
+        ).fetchone()
+        fallbacks = c.execute(
+            "SELECT count(*) n FROM conversation_turns WHERE fallback AND occurred>=date_trunc('day',now())"
+        ).fetchone()["n"]
+        latency = c.execute(
+            "SELECT round(avg(latency_ms)) ms FROM conversation_turns WHERE occurred>now()-interval '24 hours'"
+        ).fetchone()["ms"]
+        return f"{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} reserved today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
     if cmd == "/undo":
         return undo(c)
     if cmd in (
@@ -249,14 +325,14 @@ def handle(c, text, now, cfg, ref, source="text"):
     ):
         return correct(c, s, cfg)
     if cmd in ("/accept", "/dismiss", "/defer"):
-        state = {"/accept": "APPROVED", "/dismiss": "DISMISSED", "/defer": "DEFERRED"}[
+        status = {"/accept": "APPROVED", "/dismiss": "DISMISSED", "/defer": "DEFERRED"}[
             cmd
         ]
         if c.execute(
             "UPDATE automation_opportunities SET status=%s,updated_at=now() WHERE topic=%s",
-            (state, arg),
+            (status, arg),
         ).rowcount:
-            return state
+            return status
         return "Unknown topic. Check /week."
     if cmd == "/commitments" or "what have i promised" in s:
         return "\n".join(describe(a) for a in promises(c)) or "No open promises."
@@ -270,55 +346,12 @@ def handle(c, text, now, cfg, ref, source="text"):
             cfg,
             "yesterday" if yesterday else "evening" if cmd == "/review" else "today",
         )
-    if s.startswith(("how much time", "what have i enjoyed", "what have i repeatedly")):
-        rows = window(
-            history(c, day, cfg),
-            day - timedelta(days=day.weekday() if "this week" in s else 6),
-            day,
-            cfg.zone,
-        )
-        if s.startswith("how much"):
-            from .review import totals
-
-            category = next(
-                (
-                    k
-                    for k in categories(cfg)
-                    if k.lower() in s or (k == "Administration" and "admin" in s)
-                ),
-                None,
-            )
-            timed, loose = totals(
-                rows,
-                day - timedelta(days=day.weekday() if "this week" in s else 6),
-                day,
-                cfg.zone,
-            )
-            if category:
-                timed, loose = {category: timed[category]}, {category: loose[category]}
-            return f"{category or 'All recorded'} · timed {sum(timed.values())}m · unplaced {sum(loose.values())}m (may overlap)"
-        matches = [
-            a for a in rows if (a.enjoyment if "enjoyed" in s else a.frustration)
-        ]
-        return (
-            "\n".join(
-                describe(a)
-                for a in matches[-10:]
-                if "enjoyed" in s or sum(b.topic == a.topic for b in matches) > 1
-            )
-            or "No matching pattern yet."
-        )
+    if cmd == "/coach" and (
+        not cfg.coaching or not cfg.openai_api_key or not cfg.daily_budget
+    ):
+        return "Coaching is disabled. Your activity log still works."
     if cmd == "/coach" and cfg.coaching and arg:
-        a = Activity(
-            title="/coach " + text[7:],
-            day=day,
-            kind="note",
-            topic="coaching",
-            status="OBSERVED",
-            source_ref=str(ref),
-            source_type=source,
-        )
-        insert(c, a)
+        state.update(coach=True)
         return "Coaching queued."
     if cmd.startswith("/") and cmd not in ("/log", "/idea", "/friction"):
         return HELP
@@ -330,12 +363,17 @@ def handle(c, text, now, cfg, ref, source="text"):
         items = parse(text, now, cfg)
     except (ValueError, OverflowError):
         return "Stored the original. Please check the date or duration."
-    ids = []
+    logged = []
+    known_projects = memory.facts(c, day, ["project"])
     for i, a in enumerate(items):
         a.source_type = source
         a.source_ref = f"{ref}:{i}"
         if cmd == "/log" and a.kind == "note":
             a.kind, a.status = "activity", "CONFIRMED"
+        for project in known_projects:
+            if project["content"].lower() in a.title.lower():
+                a.project = project["content"]
+                break
         if cmd == "/idea":
             a.kind, a.status = "idea", "OBSERVED"
         if cmd == "/friction":
@@ -353,16 +391,19 @@ def handle(c, text, now, cfg, ref, source="text"):
                     (now,),
                 )
             ]
-            match = next(
-                (
-                    b
-                    for b in running
-                    if (a.project and a.project == b.project)
-                    or (set(a.topic.split()) & set(b.topic.split()))
-                ),
-                None,
-            )
-            if match:
+            matches = [
+                b
+                for b in running
+                if (
+                    a.project == b.project
+                    if a.project or b.project
+                    else a.topic.removesuffix(" now") == b.topic
+                )
+            ]
+            if len(matches) > 1:
+                return "Which session did you finish? Check /today."
+            if matches:
+                match = matches[0]
                 change(
                     c,
                     match,
@@ -372,14 +413,16 @@ def handle(c, text, now, cfg, ref, source="text"):
                     minutes=int((now - match.start_at).total_seconds() / 60),
                     status="CONFIRMED",
                 )
-                ids.append(match.id)
+                logged.append(
+                    Activity.model_validate(
+                        c.execute(
+                            "SELECT * FROM activities WHERE id=%s", (match.id,)
+                        ).fetchone()
+                    )
+                )
                 continue
         if insert(c, a):
-            ids.append(a.id)
-    if not ids:
+            logged.append(a)
+    if not logged:
         return "Try /log followed by your observation."
-    return (
-        "Saved "
-        + ", ".join(f"#{i}" for i in ids)
-        + (". Interpretation queued." if any(a.kind == "note" for a in items) else ".")
-    )
+    return dialogue.answer(c, logged, day, cfg, state)

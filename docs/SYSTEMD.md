@@ -24,6 +24,6 @@ sudo scripts/status.sh
 
 The convenience scripts start, stop, restart and status address **all** four units, including the optional calendar timer. Status can exit nonzero for disabled units. Use systemctl for selected units. Preview without enqueueing using sudo -u aurora make -C /opt/aurora preview MODE=weekly. Running the jobs service outside preview can send a due briefing.
 
-For updates inspect the new source, run tests, ensure no backup or sync is currently running, then run sudo scripts/update.sh from that checkout. This stops the worker and timers, backs up, installs, migrates, checks the binding, reloads units and starts those previously active. A failure leaves stopped units for inspection. Restore a compatible reviewed source revision or recover onto a fresh host if necessary. This is an in-place deployment. No git fetch, automatic downgrade or destructive migration runs.
+For existing installations follow [the Git transition](MIGRATE_TO_GIT.md).
 
 To remove managed units, use sudo scripts/uninstall_systemd.sh. State, config, backups and database remain. Always verify on the actual target. User-mode unit verification in a container cannot validate system accounts or boot.

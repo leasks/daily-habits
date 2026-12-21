@@ -1,3 +1,5 @@
+> Week 1 reference and fresh installation only. For an existing server start with [Day 2](DAY_TWO_HANDOVER.md).
+
 # Aurora · morning handover
 
 **Ready for a supervised Ubuntu installation. No production changes have been made.** Start with the offline demo. Keep AI and calendar sync disabled for the first private text exchange. If historical data exists, decide on recovery **before binding the Telegram account**.
@@ -158,7 +160,7 @@ sudo systemctl enable --now aurora-calendar-sync.timer
 
 ## 8 · Updates and limitations
 
-From a new reviewed checkout with its development venv prepared, run `make test` and `scripts/update.sh --dry-run`. Then, as administrator, run `sudo scripts/update.sh` and `sudo make doctor`. The updater backs up before migrating and restores previously active units. It does not fetch code or automatically roll back.
+For existing installations follow [the Git transition](docs/MIGRATE_TO_GIT.md).
 
 - Natural language and topic matching use rules plus optional inferred labels. Expect ambiguous dates and unusual phrasing to need an explicit ID or correction. Only timed intervals can be deduplicated reliably. Historical rows remain available but are not automatically reinterpreted. Original coaching prompts are opt-in. The old questionnaire and weekly memory-writing pipeline have been retired.
 - Delivery retries can duplicate a Telegram reply after an ambiguous network failure. Long provider calls can delay processing. Failed voice messages eventually require resending. RAW_DAYS clears temporary data, not permanent activity titles or audit history. See [privacy](docs/PRIVACY.md).

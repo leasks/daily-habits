@@ -97,7 +97,18 @@ def main():
                 parser.error("Use morning, evening or weekly")
             print(report(c, day, cfg, args.arg))
         if cmd == "check":
+            if not cfg.telegram_bot_token:
+                raise ValueError("Missing bot token")
             print("Database owner verified. Mode", cfg.transport)
+            print(
+                "Calendar configuration ·",
+                "iCloud" if cfg.calendar_include else "no iCloud selection",
+                "with subscription" if cfg.ics_subscription_url else "",
+            )
+            if cfg.calendar_include and not (
+                cfg.icloud_username and cfg.icloud_password
+            ):
+                raise ValueError("Missing calendar credential")
             print(
                 "Undelivered",
                 c.execute(

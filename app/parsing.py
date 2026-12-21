@@ -24,6 +24,7 @@ CATEGORIES = {
 
 class Activity(BaseModel):
     id: int = 0
+    description: str | None = None
     source_type: str = "text"
     source_ref: str = ""
     title: str = Field(min_length=1, max_length=4096)
@@ -56,6 +57,11 @@ def categories(cfg):
 
 
 def duration(text):
+    text = re.sub(
+        r"\b(two|three|four|five)\b",
+        lambda m: str(["two", "three", "four", "five"].index(m[0]) + 2),
+        text.lower(),
+    )
     if re.search(r"\bhalf an hour\b", text, re.IGNORECASE):
         return 30
     m = re.search(
@@ -102,7 +108,11 @@ def local_time(day, h, m, zone):
 
 def topic(s):
     for group, pattern in {
-        "reporting": "report|weekly figures|status numbers",
+        "reporting": "report|weekly figures|status numbers|chasing .*updates",
+        "coordination": "scheduling|coordinating|arranging meetings",
+        "data entry": "copying|manual data|retyping",
+        "research": "research|looking for",
+        "document preparation": "drafting|preparing .*document",
         "availability": "availability|who can play",
         "finding information": "finding information|looking up|searching for",
         "email": "inbox|emails?",
@@ -160,6 +170,8 @@ def parse(text, now, cfg):
             title = result.pop().title + ". " + title
             s = title.lower()
         day = relative(s, local.date())
+        if "tomorrow" in s and re.search(r"spent|worked|prepared", s):
+            day = local.date()
         a = Activity(title=title[:4096], day=day, topic=topic(s), minutes=duration(s))
         a.category = next(
             (
@@ -261,5 +273,13 @@ def parse(text, now, cfg):
         ):
             a.kind = "note"
             a.status = "OBSERVED"
+        if re.search(r"daughter|son\b|family", s):
+            a.category = "Family and relationships"
+        if "idea" in s or s.startswith(("could we ", "what if ")):
+            a.kind, a.status = "idea", "PLANNED" if day > local.date() else "OBSERVED"
+        if a.topic == "reporting":
+            a.category = "Administration"
+        if "another " in s and a.minutes and a.topic == "reporting":
+            a.kind = "activity"
         result.append(a)
     return result

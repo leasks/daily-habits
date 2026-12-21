@@ -1,3 +1,5 @@
+> Week 1 reference and fresh installation only. For an existing server start with [Day 2](../DAY_TWO_HANDOVER.md).
+
 # Next priorities
 
 1. Observe a real Ubuntu boot, forced network interruption, private Telegram exchange and off-machine recovery drill. Record the actual release, CPU and verified package versions.

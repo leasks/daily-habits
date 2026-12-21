@@ -1,3 +1,5 @@
+> Week 1 reference and fresh installation only. For an existing server start with [Day 2](../DAY_TWO_HANDOVER.md).
+
 # Native Ubuntu Server
 
 Use an ordinary SSH administrator account and a reviewed local checkout. Target Ubuntu 24.04 LTS or newer with Python 3.11+, native systemd and a PostgreSQL 14+ cluster on port 5432. Check the actual release and architecture before proceeding. Unsupported Python or wheel availability on old hardware may require a newer supported Ubuntu release. Never install Python dependencies globally.
