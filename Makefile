@@ -1,0 +1,24 @@
+SHELL := /bin/bash
+export PATH := $(CURDIR)/.venv/bin:$(PATH)
+PY := .venv/bin/python
+FLAGS ?=
+.DEFAULT_GOAL := doctor
+ops = doctor setup_ubuntu deploy update start stop restart status restore install_systemd uninstall_systemd bind
+.PHONY: $(ops) demo test lint backup telegram-status calendar-status remove-webhook preview worker
+$(ops):
+	@scripts/$@.sh $(FLAGS)
+backup:
+	@scripts/backup.sh $(FLAGS)
+demo:
+	@scripts/disposable.sh demo
+test:
+	@scripts/disposable.sh
+lint:
+	@$(PY) -m ruff check app tests
+	@$(PY) -m ruff format --check app tests
+	@for f in scripts/*.sh; do bash -n "$$f" || exit; done
+	@shellcheck -x -P scripts scripts/*.sh
+telegram-status calendar-status remove-webhook worker:
+	@$(PY) -m app.cli $@
+preview:
+	@$(PY) -m app.cli preview $(MODE)

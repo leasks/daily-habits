@@ -10,8 +10,8 @@ Unsupported constructs are approximated:
   - Pipe tables              → <pre> (preformatted ASCII)
 """
 
-import re
 import html as _html
+import re
 
 
 def markdown_to_html(text: str) -> str:

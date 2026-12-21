@@ -1,0 +1,11 @@
+# Aurora managed
+[Unit]
+Description=Schedule Aurora calendar
+
+[Timer]
+OnCalendar=*-*-* *:00/30:00 Europe/London
+Persistent=true
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

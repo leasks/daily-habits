@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Verification ONLY. Trusted custom archives can run arbitrary code.
+set -euo pipefail
+source "$(dirname "$0")/common.sh"
+if $dry; then echo 'Plan: verify trusted custom dump in a throwaway PostgreSQL cluster; report counts and discard.'; exit; fi
+if [[ $# != 2 && $# != 4 ]]; then fail "Expected --trust-dump FILE [--export-data DEST]"; fi
+if [[ $# == 4 && $3 != --export-data ]]; then fail "Expected --export-data"; fi
+((EUID!=0)) || fail 'Use a disposable non-root account'
+[[ ${1:-} == --trust-dump && -f ${2:-} ]] || fail 'Expected --trust-dump /absolute/file.dump'
+archive=$(realpath "$2")
+[[ $(head -c 5 "$archive") == PGDMP ]] || fail 'Only PostgreSQL custom archives supported. Plain SQL must be reviewed separately.'
+if ! command -v initdb >/dev/null; then
+  for bin in /usr/lib/postgresql/*/bin; do
+    if [[ -x $bin/initdb ]]; then PATH="$bin:$PATH"; fi
+  done
+fi
+umask 077
+dir=$(mktemp -d)
+export PGHOST="$dir" PGPORT=55369 PGDATABASE=aurora_stage PGUSER=postgres
+cleanup(){
+ pg_ctl -D "$dir/db" -m fast -w stop >/dev/null || return
+ rm -rf -- "$dir"
+}
+initdb -U postgres -D "$dir/db" --auth-local=trust --auth-host=reject -E UTF8 --no-locale >/dev/null
+trap cleanup EXIT
+pg_ctl -D "$dir/db" -l "$dir/log" -o "-k $dir -h '' -p $PGPORT" -w start >/dev/null
+createdb aurora_stage
+psql -Xq -v ON_ERROR_STOP=1 -c 'CREATE ROLE app; CREATE ROLE aurora_app; CREATE ROLE aurora LOGIN IN ROLE aurora_app'
+pg_restore --exit-on-error --no-owner --no-privileges -d aurora_stage "$archive" 2>/dev/null || fail 'Restore failed. Check dump and client versions.'
+counts(){
+ psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'users',count(*) FROM users UNION ALL SELECT 'checkins',count(*) FROM daily_checkins UNION ALL SELECT 'reflections',count(*) FROM daily_reflections UNION ALL SELECT 'memories',count(*) FROM memories;"
+}
+before=$(counts)
+psql -Xq -v ON_ERROR_STOP=1 -f sql/migrate.sql >/dev/null 2>&1 || fail 'Staging migration failed'
+[[ $(counts) == "$before" ]] || fail 'Row counts changed'
+echo "$before"
+psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'activities',count(*) FROM activities"
+echo 'PASS isolated restore and migration. Staging cluster will be discarded.'
+# A separate, opt-in export for operator-reviewed transfer to a NEW database.
+if [[ ${3:-} == --export-data ]]; then
+ [[ ${4:-} == /* && ! -e $4 && ! -L $4 ]] || fail 'Supply a new absolute destination'
+ export_tmp=$(mktemp "$(dirname "$4")/.transfer.XXXXXXXX")
+ trap 'rm -f -- "$export_tmp"; cleanup' EXIT
+ tables=(users daily_checkins daily_reflections memories coach_outputs activities projects activity_events personal_logs commitments automation_opportunities user_preferences integration_sync_state scheduled_job_runs ai_usage interpretation_queue aurora_owner)
+ args=()
+ for t in "${tables[@]}"; do args+=(-t "public.$t"); done
+ pg_dump -Fc --data-only --no-privileges "${args[@]}" -d aurora_stage -f "$export_tmp" 2>/dev/null || fail 'Data export failed'
+ createdb aurora_verify
+ psql -Xq -d aurora_verify -v ON_ERROR_STOP=1 -f sql/migrate.sql >/dev/null 2>&1 || fail 'Fresh schema failed'
+ pg_restore -e --single-transaction -d aurora_verify "$export_tmp" 2>/dev/null || fail 'Transfer rehearsal failed'
+ [[ $(PGDATABASE=aurora_verify counts) == "$before" ]] || fail 'Transfer changed historical counts'
+ ln -- "$export_tmp" "$4"
+ echo 'PASS data-only export rehearsed against a new schema'
+fi

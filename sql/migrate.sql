@@ -1,0 +1,26 @@
+\set ON_ERROR_STOP on
+BEGIN;
+SELECT pg_advisory_xact_lock(871144);
+SET LOCAL TIME ZONE 'UTC';
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS aurora_versions(version int PRIMARY KEY, applied_at timestamptz DEFAULT now());
+\ir base.sql
+\ir migrations/001_add_pending_reply_type.sql
+\ir migrations/002_add_telegram_from_id.sql
+\ir migrations/004_add_goal_updates_column.sql
+SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=5) AS pending \gset
+\if :pending
+\ir migrations/005_aurora.sql
+INSERT INTO aurora_versions VALUES (5);
+\endif
+SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=6) AS pending \gset
+\if :pending
+\ir migrations/006_delivery.sql
+INSERT INTO aurora_versions VALUES (6);
+\endif
+SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=7) AS pending \gset
+\if :pending
+\ir migrations/007_cost.sql
+INSERT INTO aurora_versions VALUES (7);
+\endif
+COMMIT;

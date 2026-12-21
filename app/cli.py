@@ -1,0 +1,121 @@
+import argparse
+import asyncio
+import logging
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import httpx
+
+from . import calendar_sync, db, jobs, worker
+from .activities import report
+from .config import Settings
+from .telegram import Bot
+
+
+async def admin(cfg, command):
+    async with httpx.AsyncClient() as client:
+        bot = Bot(cfg, client)
+        if command == "telegram-status":
+            print(await bot.status())
+        elif cfg.transport == "polling":
+            await bot.call("deleteWebhook", drop_pending_updates=False)
+            print("Webhook removed. Pending updates retained.")
+        else:
+            raise ValueError
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "command",
+        choices=[
+            "worker",
+            "tick",
+            "calendar",
+            "calendar-status",
+            "import-ics",
+            "telegram-status",
+            "remove-webhook",
+            "preview",
+            "check",
+        ],
+    )
+    parser.add_argument("arg", nargs="?")
+    args = parser.parse_args()
+    cfg = Settings.load()
+    cmd = args.command
+    now = datetime.now(UTC)
+    day = now.astimezone(cfg.zone).date()
+    if cmd == "calendar-status":
+        print(
+            "Direct subscription configured"
+            if cfg.ics_subscription_url
+            else "No direct subscription"
+        )
+        if cfg.icloud_username and cfg.icloud_password:
+            print(calendar_sync.calendar_status(cfg))
+        else:
+            print("iCloud credentials missing")
+        return
+    if cmd == "worker":
+        return asyncio.run(worker.run(cfg))
+    if cmd in ("telegram-status", "remove-webhook"):
+        return asyncio.run(admin(cfg, cmd))
+    first, last = day - timedelta(days=14), day + timedelta(days=45)
+    if cmd == "calendar":
+        failed = False
+        for label, enabled, fetch in (
+            ("iCloud", cfg.calendar_include, calendar_sync.icloud),
+            ("Subscription", cfg.ics_subscription_url, calendar_sync.subscription),
+        ):
+            if not enabled:
+                continue
+            try:
+                items = fetch(cfg, first, last)
+                with db.connect() as conn, db.transaction(conn, cfg) as c:
+                    calendar_sync.store(c, items)
+                print(f"{label} processed {len(items)} calendar entries")
+            except Exception as exc:
+                # Provider exceptions can contain private feed URLs.
+                print(f"{label} sync failed ({type(exc).__name__})")
+                failed = True
+        if failed:
+            raise SystemExit(1)
+        return
+    if cmd == "import-ics":
+        items = calendar_sync.expand(
+            Path(args.arg).read_bytes(), "local", first, last, cfg
+        )
+    with db.connect() as conn, db.transaction(conn, cfg) as c:
+        if cmd == "tick":
+            jobs.tick(c, cfg, now)
+        if cmd == "import-ics":
+            calendar_sync.store(c, items)
+            print(f"Processed {len(items)} calendar entries")
+        if cmd == "preview":
+            if args.arg not in ["morning", "evening", "weekly"]:
+                parser.error("Use morning, evening or weekly")
+            print(report(c, day, cfg, args.arg))
+        if cmd == "check":
+            print("Database owner verified. Mode", cfg.transport)
+            print(
+                "Undelivered",
+                c.execute(
+                    "SELECT count(*) AS n FROM outbox WHERE sent_at IS NULL"
+                ).fetchone()["n"],
+            )
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.WARNING)
+    logging.getLogger().handlers[0].addFilter(
+        lambda record: record.name.startswith("aurora")
+    )
+    for name in ("caldav", "httpx", "httpcore", "urllib3"):
+        logging.getLogger(name).disabled = True
+    try:
+        main()
+    except Exception as exc:
+        raise SystemExit(
+            f"Aurora failed ({type(exc).__name__}). Check credentials, database, transport and permissions."
+        ) from None
