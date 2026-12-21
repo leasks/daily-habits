@@ -104,7 +104,7 @@ def test_incompatible_schema_stops_recovery(monkeypatch):
     monkeypatch.setattr(release, "run", Mock())
     monkeypatch.setattr(release, "install", install)
     monkeypatch.setattr(release, "health", Mock(side_effect=RuntimeError))
-    monkeypatch.setattr(release, "psql", lambda _: "9")
+    monkeypatch.setattr(release, "psql", lambda _: "10")
     with pytest.raises(RuntimeError, match="Unexpected database schema"):
         release.rotate("new", "old", ["aurora.service"], True)
     install.assert_called_once_with("new")

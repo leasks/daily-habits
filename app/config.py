@@ -47,7 +47,38 @@ class Settings(BaseModel):
     categories: str = ""
     projects: str = "Aurora"
 
-    @field_validator("morning", "evening", "weekly")
+    workday_enabled: bool = False
+    workday_prompt: str = "17:30"
+    workday_start: time = time(9)
+    workday_end: time = time(17)
+    workday_days: str = "0,1,2,3,4"
+    workday_exclude: str = ""
+    workday_include: str = ""
+    workday_categories: str = ""
+    quiet_start: str = "off"
+    quiet_end: str = "off"
+    daily_notification_limit: int = Field(default=4, ge=0, le=10)
+    mailopoly_enabled: bool = False
+    mailopoly_api_key: SecretStr = SecretStr("")
+    mailopoly_mcp_url: Literal[
+        "https://mcp.mailopoly.com", "https://mcp.mailopoly.com/"
+    ] = "https://mcp.mailopoly.com"
+    mailopoly_allowed_accounts: str = ""
+    mailopoly_search_verified: bool = False
+    mailopoly_scheduled: bool = False
+    mailopoly_sync_interval_minutes: int = Field(default=60, ge=15, le=1440)
+    mailopoly_initial_lookback_days: int = Field(default=7, ge=1, le=30)
+    mailopoly_max_messages_per_sync: int = Field(default=50, ge=1, le=500)
+    mailopoly_content_mode: Literal["metadata", "snippet"] = "metadata"
+    mailopoly_retention_days: int = Field(default=30, ge=1, le=365)
+    mailopoly_exclude_senders: str = ""
+    mailopoly_exclude_domains: str = ""
+    mailopoly_exclude_categories: str = ""
+    mailopoly_include_bulk: bool = False
+
+    @field_validator(
+        "morning", "evening", "weekly", "workday_prompt", "quiet_start", "quiet_end"
+    )
     @classmethod
     def schedule(cls, v):
         if v != "off" and time.fromisoformat(v).strftime("%H:%M") != v:

@@ -520,7 +520,7 @@ async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
         ("The second one.", "which"),
         ("Actually yesterday.", "which"),
         ("Can you expand on that?", "which"),
-        ("/version", "0.2.0"),
+        ("/version", "0.3.0"),
         ("/mode", "balanced"),
         ("/status", "configured" if cfg.daily_budget else "disabled"),
     ],
@@ -705,7 +705,7 @@ def test_week_one_upgrade(conn, tmp_path):
                 "SELECT max(version),(SELECT cursor_value FROM integration_sync_state) FROM aurora_versions",
             ]
         ).strip()
-        == b"8|98"
+        == b"9|98"
     )
 
 

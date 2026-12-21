@@ -47,6 +47,10 @@ class Activity(BaseModel):
     confidence: str = "reported"
     all_day: bool = False
     cancelled: bool = False
+    work_format: str | None = None
+    work_band: str | None = None
+    work_subset: str | None = None
+    useful_minutes: int | None = None
     modified: AwareDatetime | None = None
 
 
