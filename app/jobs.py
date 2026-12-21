@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, time, timedelta
 
-from . import memory, workday
+from . import email_sync, memory, workday
 from .activities import history, report
 from .db import queue
 from .review import window
@@ -40,6 +40,7 @@ def tick(c, cfg, now):
         (now, min(7, cfg.raw_days)),
     )
     c.execute("SELECT pg_advisory_xact_lock(817361)")
+    email_sync.prune(c, cfg, now)
     for name in due(cfg, now):
         if (
             c.execute(

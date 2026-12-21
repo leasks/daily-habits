@@ -4,7 +4,7 @@ from datetime import timedelta
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from . import dialogue, insights, memory, workday
+from . import correspondence, dialogue, insights, memory, workday
 from .parsing import Activity, categories, duration, parse
 from .review import bounds, describe, opportunities, weekly
 from .version import version
@@ -46,7 +46,11 @@ def report(c, day, cfg, mode, save=False):
             section := workday.summary([a for a in work if a.day == day])
         ):
             body = body.replace("\nNothing recorded here yet.", "") + "\n" + section
-        return body
+        return body + (
+            correspondence.digest(c, cfg, day)
+            if mode in ("morning", "evening", "today")
+            else ""
+        )
     proposals = opportunities(
         rows
         + [a for a in work if a.delegation or a.automation or a.topic == "reporting"],
@@ -69,7 +73,11 @@ def report(c, day, cfg, mode, save=False):
     section = workday.summary(
         [a for a in work if a.day >= day - timedelta(days=6)], True
     )
-    return body + ("\n" + section if section else "")
+    return (
+        body
+        + ("\n" + section if section else "")
+        + correspondence.digest(c, cfg, day, True)
+    )
 
 
 def event(c, aid, action, previous=None):
@@ -300,6 +308,8 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     cmd, _, arg = s.partition(" ")
     day = now.astimezone(cfg.zone).date()
     old = memory.recent(c, now, reply)
+    if msg := correspondence.respond(c, s, day, cfg, old, state):
+        return msg
     if msg := workday.respond(c, s, day, cfg, ref, old, state):
         return msg
     if cmd == "/version":
