@@ -6,13 +6,18 @@ from .db import queue
 from .review import window
 
 
+def quiet(cfg, now):
+    if "off" in (cfg.quiet_start, cfg.quiet_end):
+        return False
+    clock = now.astimezone(cfg.zone).strftime("%H:%M")
+    start, end = cfg.quiet_start, cfg.quiet_end
+    return start <= clock < end if start < end else clock >= start or clock < end
+
+
 def due(cfg, now):
     local = now.astimezone(cfg.zone)
-    if "off" not in (cfg.quiet_start, cfg.quiet_end):
-        clock = local.strftime("%H:%M")
-        start, end = cfg.quiet_start, cfg.quiet_end
-        if start <= clock < end if start < end else clock >= start or clock < end:
-            return
+    if quiet(cfg, now):
+        return
     for name in ("morning", "evening", "weekly", "workday_prompt"):
         if name == "workday_prompt":
             day = local.date()

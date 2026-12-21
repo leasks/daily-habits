@@ -178,16 +178,16 @@ class Mailopoly:
             raise ValueError
         return await self._read(
             SEARCH,
-            dict(
-                query="",
-                account=account,
-                start_date=str(first),
-                end_date=str(last),
-                limit=limit,
-                offset=offset,
-                sort_order="oldest",
-                timezone="UTC",
-            ),
+            {
+                "query": "",
+                "account": account,
+                "start_date": str(first),
+                "end_date": str(last),
+                "limit": limit,
+                "offset": offset,
+                "sort_order": "oldest",
+                "timezone": "UTC",
+            },
         )
 
 
@@ -213,12 +213,14 @@ async def connect(cfg):
             timeout=20,
             event_hooks={"request": [restrict]},
         ) as client,
+        streamable_http_client(
+            cfg.mailopoly_mcp_url.rstrip("/"),
+            http_client=client,
+            terminate_on_close=False,
+        ) as (reader, writer, _),
+        ClientSession(reader, writer) as session,
     ):
-        async with streamable_http_client(
-            cfg.mailopoly_mcp_url, http_client=client, terminate_on_close=False
-        ) as (reader, writer, _):
-            async with ClientSession(reader, writer) as session:
-                await session.initialize()
-                provider = Mailopoly(cfg, session)
-                await provider.discover()
-                yield provider
+        await session.initialize()
+        provider = Mailopoly(cfg, session)
+        await provider.discover()
+        yield provider

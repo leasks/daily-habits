@@ -189,3 +189,62 @@ async def test_voice_and_review(conn):
         assert "No reports" in activities.handle(
             c, "How does this week compare with last week?", now, cfg, 3
         )
+
+
+def test_unplaced_overlap(conn):
+    with db.transaction(conn, cfg) as c:
+        result = activities.handle(
+            c,
+            "/workday a two-hour strategy meeting, including 30 minutes reporting",
+            now,
+            cfg,
+            1,
+        )
+        assert "· 2h\n" in result and "included elsewhere" in result
+        assert "Meetings within total · 2h" in activities.report(c, day, cfg, "week")
+        assert "2h 30m" not in activities.report(c, day, cfg, "week")
+
+
+def test_reporting_reply(conn):
+    with db.transaction(conn, cfg) as c:
+        activities.handle(c, example, now, cfg, 1)
+        assert "shared input" in activities.handle(
+            c, "Gathering information.", now, cfg, 2
+        )
+        assert not c.execute("SELECT * FROM interpretation_queue").fetchall()
+        assert not c.execute(
+            "SELECT * FROM conversation_turns WHERE message<>''"
+        ).fetchall()
+
+
+def test_loose_range():
+    (a,) = workday.parse_work("under 2 hours of meetings", day, cfg)
+    assert a.minutes is None and a.work_band == "under 2 hours"
+
+
+async def test_quiet_delivery(conn):
+    silent = cfg.model_copy(update={"quiet_start": "00:00", "quiet_end": "00:00"})
+    with db.transaction(conn, cfg) as c:
+        db.queue(c, "scheduled", turn_ref="job:evening:fixture")
+        db.queue(c, "ordinary")
+    bot = SimpleNamespace(cfg=silent, call=AsyncMock(return_value={}))
+    assert await worker.deliver(conn, bot)
+    assert bot.call.call_args.kwargs["text"] == "ordinary"
+    assert not await worker.deliver(conn, bot)
+
+
+def test_custom_holiday_and_areas():
+    from pydantic import ValidationError
+
+    options = Settings(
+        telegram_user_id=1001,
+        workday_enabled=True,
+        workday_exclude="2026-06-11, 2026-06-12",
+        workday_categories="Vision,People,Stakeholders,Delivery,Operations,Control,Reports,Admin,Study,Other",
+    )
+    assert "workday_prompt" not in jobs.due(options, now)
+    assert (
+        workday.parse_work("1.5 hours strategy", day, options)[0].category == "Vision"
+    )
+    with pytest.raises(ValidationError):
+        Settings(telegram_user_id=1001, workday_days="1,8")

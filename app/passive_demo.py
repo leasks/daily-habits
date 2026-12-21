@@ -17,33 +17,30 @@ EXCLUDED = "excluded@example.invalid"
 def settings(**options):
     return Settings(
         **(
-            dict(
-                telegram_user_id=1001,
-                workday_enabled=True,
-                mailopoly_enabled=True,
-                mailopoly_api_key="offline-fixture",
-                mailopoly_search_verified=True,
-                mailopoly_allowed_accounts=",".join(PERSONAL),
-                mailopoly_content_mode="snippet",
-            )
+            {
+                "telegram_user_id": 1001,
+                "workday_enabled": True,
+                "mailopoly_enabled": True,
+                "mailopoly_api_key": "offline-fixture",
+                "mailopoly_search_verified": True,
+                "mailopoly_allowed_accounts": ",".join(PERSONAL),
+                "mailopoly_content_mode": "snippet",
+            }
             | options
         )
     )
 
 
 def message(account, ref, subject, **extra):
-    return (
-        dict(
-            account=account,
-            email_id=str(ref),
-            subject=subject,
-            sender_email="contact@example.invalid",
-            date=NOW.isoformat(),
-            source="email",
-            sent_by_user=False,
-        )
-        | extra
-    )
+    return {
+        "account": account,
+        "email_id": str(ref),
+        "subject": subject,
+        "sender_email": "contact@example.invalid",
+        "date": NOW.isoformat(),
+        "source": "email",
+        "sent_by_user": False,
+    } | extra
 
 
 class Index:
@@ -98,7 +95,7 @@ async def demo():
     with fixture() as conn:
         result = await email_sync.sync(conn, cfg, NOW, fixture=index)
         print(
-            f"Selected {len(set(r[0] for r in index.calls))} personal accounts · excluded mailbox searched {any(r[0] == EXCLUDED for r in index.calls)}"
+            f"Selected {len({r[0] for r in index.calls})} personal accounts · excluded mailbox searched {any(r[0] == EXCLUDED for r in index.calls)}"
         )
         print(result)
         with db.transaction(conn, cfg) as c:

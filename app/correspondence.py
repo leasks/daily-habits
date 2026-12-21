@@ -72,8 +72,7 @@ class Finding:
 def classify(msg, cfg):
     sender = msg.sender_email.casefold()
     if sender in csv(cfg.mailopoly_exclude_senders) or any(
-        sender.endswith("@" + d) or sender.endswith("." + d)
-        for d in csv(cfg.mailopoly_exclude_domains)
+        sender.endswith(("@" + d, "." + d)) for d in csv(cfg.mailopoly_exclude_domains)
     ):
         return
     cats = {s.casefold() for s in msg.categories}
@@ -135,7 +134,9 @@ def store(c, msg, cfg, now):
     sender = key(msg.sender_email.casefold())
     thread = key(msg.thread_id) if msg.thread_id else None
     if c.execute(
-        "SELECT 1 FROM follow_ups WHERE mailbox=%s AND source_key=%s", (mailbox, source)
+        """SELECT 1 FROM follow_ups WHERE mailbox=%s AND (source_key=%s OR evidence_key=%s)
+        UNION ALL SELECT 1 FROM email_sources WHERE mailbox=%s AND source_key=%s""",
+        (mailbox, source, source, mailbox, source),
     ).fetchone():
         return 0
     if c.execute(
@@ -298,6 +299,10 @@ def items(c, cfg, day, mode="email"):
 def line(c, r, details=False):
     when = r["remind"] or r["due"]
     msg = f"E{r['id']} · {r['kind']} · {r['status'].lower().replace('_', ' ')}"
+    if r["evidence"] == "Changed arrangement":
+        msg += " · change or cancellation"
+    if r["remind"]:
+        msg += " · reminder"
     if when:
         msg += f" · {when:%a %d %b}"
     if details:
@@ -368,6 +373,18 @@ def respond(c, s, day, cfg, old, state):
                 break
     if mode == "status":
         return status(c, cfg, day)
+    if mode == "next":
+        start = day + timedelta(days=7 - day.weekday())
+        matches = c.execute(
+            """SELECT day,title FROM activities WHERE day BETWEEN %s AND %s AND NOT cancelled
+            AND status='PLANNED' AND source_type='calendar' ORDER BY day,start_at LIMIT 4""",
+            (start, start + timedelta(days=6)),
+        ).fetchall()
+        plans = "".join(
+            f"Plan · {r['day']:%a %d %b} · {r['title'][:60]}\n" for r in matches
+        )
+        if not mailboxes(cfg):
+            return plans + status(c, cfg, day)
     if mode == "commitments" and not mailboxes(cfg):
         return None
     if mode:
@@ -379,12 +396,16 @@ def respond(c, s, day, cfg, old, state):
                 or "No repeated administration found in the partial index."
             )
         rows = items(c, cfg, day, mode)[:5]
-        prefix = ""
+        prefix = plans if mode == "next" else ""
         if mode == "commitments":
             from .activities import promises
             from .review import describe
 
-            prefix = "".join(describe(a) + "\n" for a in promises(c))
+            prefix = (
+                plans
+                if mode == "next"
+                else "".join(describe(a) + "\n" for a in promises(c))
+            )
         if rows:
             state["mail_ids"] = [r["id"] for r in rows]
         return (
@@ -446,6 +467,8 @@ def respond(c, s, day, cfg, old, state):
     due = relevant_date(s, day) if reminder else None
     if reminder and not due:
         return "Which day? Try ‘Remind me tomorrow’."
+    if s == "ignore emails like that" and not row["sender_key"]:
+        return "The source has expired. Use ‘Ignore that’ for this item."
     if s == "ignore emails like that" and row["sender_key"]:
         from .activities import remember
 

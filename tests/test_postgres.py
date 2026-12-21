@@ -218,6 +218,13 @@ async def test_voice_pipeline(conn):
 
 
 def test_backup_restore(conn, tmp_path):
+    from app.correspondence import store
+    from app.mailopoly import Message
+    from app.passive_demo import NOW, inbox, settings
+
+    with transaction(conn, cfg) as c:
+        store(c, Message(**inbox().rows[0]), settings(), NOW)
+        activities.handle(c, "/workday two hours strategy", now, settings(), 1)
     subprocess.run(["scripts/backup.sh", "--fixture"], check=True)
     backup = next(Path(os.environ["PGHOST"]).glob("aurora-*.dump"))
     assert backup.stat().st_mode & 0o077 == 0
@@ -231,7 +238,12 @@ def test_backup_restore(conn, tmp_path):
             tmp_path / "transfer.dump",
         ]
     )
-    assert b"checkins|2" in output and b"PASS" in output
+    assert (
+        b"follow_ups|1" in output
+        and b"work_checkins|1" in output
+        and b"checkins|2" in output
+        and b"PASS" in output
+    )
 
 
 async def test_expired_briefing(conn):
@@ -765,4 +777,73 @@ def test_concurrent_calendar_import_allocates_once(conn):
                 "id"
             ]
             == count + 1
+        )
+
+
+def test_day_two_upgrade(conn, tmp_path):
+    subprocess.run(["createdb", "day_two"], check=True)
+    script = (
+        Path("sql/migrate.sql")
+        .read_text()
+        .split("SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=9)")[0]
+    )
+    previous = tmp_path / "daytwo.sql"
+    previous.write_text(
+        script.replace("\\ir ", "\\ir " + str(Path("sql").resolve()) + "/") + "COMMIT;"
+    )
+    psql(
+        "-d",
+        "day_two",
+        "-f",
+        str(previous),
+        "-v",
+        "owner_id=1001",
+        "-f",
+        "sql/bind.sql",
+        "-c",
+        """
+        INSERT INTO knowledge(user_id,kind,content) VALUES(1,'priority','Earlier');
+        INSERT INTO activities(user_id,source_type,source_ref,title,day,category,status,kind,topic)
+        VALUES (1,'text','old','Keep',current_date,'Other','CONFIRMED','commitment','old');
+        INSERT INTO commitments(user_id,activity_id) VALUES (1,1);
+        INSERT INTO integration_sync_state(user_id,name,cursor_value) VALUES (1,'poll',123);
+        INSERT INTO outbox(user_id,body) VALUES (1,'Unsent');
+        INSERT INTO conversation_turns(user_id,ref,occurred,subject) VALUES (1,'turn',now(),'{}');""",
+    )
+    for _ in range(2):
+        psql("-d", "day_two", "-f", "sql/migrate.sql")
+    assert (
+        subprocess.check_output(
+            [
+                "psql",
+                "-XAt",
+                "-d",
+                "day_two",
+                "-c",
+                """SELECT
+        (SELECT max(version) FROM aurora_versions),telegram_id,title,done,content,ref,cursor_value,body,keyboard IS NULL,
+        (SELECT count(*) FROM work_checkins),(SELECT count(*) FROM email_progress)
+        FROM aurora_owner,activities,commitments,knowledge,conversation_turns,integration_sync_state,outbox""",
+            ]
+        ).strip()
+        == b"9|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
+    )
+
+
+@pytest.mark.parametrize(
+    "table", ["work_checkins", "email_sources", "follow_ups", "email_progress"]
+)
+def test_passive_rls(conn, table):
+    with transaction(conn, cfg) as c:
+        row = c.execute(
+            "SELECT relrowsecurity,relforcerowsecurity FROM pg_class WHERE relname=%s",
+            (table,),
+        ).fetchone()
+        assert all(row.values())
+    with (
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+        transaction(conn, cfg) as c,
+    ):
+        c.execute(
+            "INSERT INTO work_checkins(user_id,day,step,nonce) VALUES(2,current_date,'test','test')"
         )

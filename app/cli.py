@@ -48,15 +48,15 @@ def main():
     )
     parser.add_argument("arg", nargs="?")
     args = parser.parse_args()
-    cfg = Settings.load()
     cmd = args.command
     now = datetime.now(UTC)
-    day = now.astimezone(cfg.zone).date()
     if cmd == "workday-preview":
         print(workday.PROMPT)
         for step, (_, labels) in workday.STEPS.items():
             print(step, " · ".join(labels))
         return
+    cfg = Settings.load()
+    day = now.astimezone(cfg.zone).date()
     if cmd.startswith("email-"):
         if cmd == "email-purge" and args.arg != "DELETE":
             parser.error("Confirm with DELETE")

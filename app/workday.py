@@ -80,7 +80,7 @@ def classify(s):
 
 def component(day, purpose, form, cfg, **kwargs):
     title = labels(cfg)[purpose]
-    if form:
+    if form and title != form:
         title = form if purpose == "Other" else title + " · " + form
     return Activity(
         day=day,
@@ -96,6 +96,18 @@ def component(day, purpose, form, cfg, **kwargs):
 
 def parse_work(text, day, cfg):
     s = text.lower().replace("another hour", "one hour").replace("’", "'")
+    s = re.sub(
+        r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|one)[- ]hour\b",
+        r"\1 hour",
+        s,
+    )
+    s = re.sub(r"\b(\d+)[- ](hour|minute)\b", r"\1 \2", s)
+    s = re.sub(
+        r"\b(\d{1,2})\.(\d{1,2})\s*(?:hrs?|hours?)\b",
+        lambda m: f"{round(float(m[1] + '.' + m[2]) * 60)} minutes",
+        s,
+    )
+    s = re.sub(r"\b(including|of which)\b", r", \1", s)
     for n, word in enumerate(
         ("six", "seven", "eight", "nine", "ten", "eleven", "twelve"), 6
     ):
@@ -112,19 +124,22 @@ def parse_work(text, day, cfg):
         minutes = duration(part)
         if minutes is not None and minutes > 1440:
             minutes = None
-        band = re.search(r"\b(\d+)\s*[-–]\s*(\d+) hours?\b", part)
+        band = re.search(
+            r"\b(?:(?:under|over|less than|more than) |\d+\s*(?:[-–]|to)\s*)\d+ (?:hours?|minutes?)\b",
+            part,
+        )
         if band:
             minutes = None
         if (
             rows
-            and re.search("useful|worthwhile|of (?:those|which)", part)
+            and re.search("useful|worthwhile", part)
+            and purpose == "Other"
+            and not form
             and minutes is not None
         ):
             parent = rows[-1]
             if parent.minutes is not None and minutes <= parent.minutes:
-                parent.useful_minutes = (
-                    minutes if re.search("useful|worthwhile", part) else None
-                )
+                parent.useful_minutes = minutes
             continue
         flags = {}
         if re.search("too much|delegat|hand over", part):
@@ -135,10 +150,15 @@ def parse_work(text, day, cfg):
             r"\b(no|not|nothing)\b", part
         ):
             flags["frustration"] = True
-        if "drain" in part:
-            flags["energy"] = "Drained"
+        if not re.search(r"\b(no|not|nothing)\b", part):
+            if "drain" in part or "low energy" in part:
+                flags["energy"] = "Drained"
+            elif "high energy" in part or "energised" in part:
+                flags["energy"] = "High"
+            elif "normal energy" in part:
+                flags["energy"] = "Normal"
         if "useful" in part:
-            flags["perceived_value"] = "Useful"
+            flags["perceived_value"] = "Limited" if "not useful" in part else "Useful"
         if re.search("achieved|finished|completed|delivered", part):
             flags["kind"] = "achievement"
         if (
@@ -170,7 +190,10 @@ def parse_work(text, day, cfg):
         ):
             rows.remove(prior)
         subset = None
-        if re.search("part of|during|within|overlap|included in", part):
+        if re.search(
+            "part of|during|within|overlap|included in|including|of which|of those",
+            part,
+        ):
             subset = (
                 "possible overlap"
                 if re.search("maybe|possible|might", part)
@@ -193,6 +216,9 @@ def parse_work(text, day, cfg):
                 **flags,
             )
         )
+    if sum(a.minutes or 0 for a in rows if not a.work_subset) > 1440:
+        for a in rows:
+            a.work_subset = "possible overlap"
     return rows or [component(day, "Other", None, cfg)]
 
 
@@ -217,6 +243,8 @@ def summary(rows, weekly=False):
         return ""
     counted = [a for a in rows if not a.work_subset and a.minutes is not None]
     total = sum(a.minutes for a in counted)
+    if total == 0 and any(a.minutes is None for a in rows):
+        counted = []
     estimate = any(a.confidence == "estimated" for a in counted)
     days = len({a.day for a in rows})
     header = (
@@ -253,6 +281,18 @@ def summary(rows, weekly=False):
         amounts = Counter()
         for a in counted:
             amounts[a.category] += a.minutes
+        interruptions = sum(
+            a.minutes for a in counted if a.work_format == "Unplanned interruption"
+        )
+        if interruptions:
+            lines.append("Unplanned within total · " + fmt(interruptions))
+        if estimate:
+            lines.append(
+                "Reported "
+                + fmt(sum(a.minutes for a in counted if a.confidence != "estimated"))
+                + " + estimated "
+                + fmt(sum(a.minutes for a in counted if a.confidence == "estimated"))
+            )
         if amounts:
             lines.append(
                 "Purpose · " + ", ".join(f"{k} {fmt(v)}" for k, v in amounts.items())
@@ -262,6 +302,9 @@ def summary(rows, weekly=False):
             lines.append(
                 "Meetings within total · " + fmt(sum(a.minutes for a in meetings))
             )
+        useful = sum(a.useful_minutes or 0 for a in meetings)
+        if useful:
+            lines.append("Reported useful within meetings · " + fmt(useful))
         ranges = [a.work_band for a in rows if a.work_band]
         if ranges:
             lines.append("Meeting/work ranges excluded · " + ", ".join(ranges[:7]))
@@ -515,9 +558,40 @@ def respond(c, s, day, cfg, ref, old, state):
                 )
                 or "No reports."
             )
+        if "delegat" in s:
+            candidates = [a for a in current if a.delegation]
+            if candidates:
+                msg += f"\nTrial a handover for #{candidates[0].id}. Agree the outcome and review one run."
+            else:
+                msg += "\nNo explicit handover candidate in these observations."
+        if "reporting" in s:
+            n = len({a.day for a in current if a.topic == "reporting"})
+            if n >= 2:
+                msg += f"\nReporting on {n} days. Test one shared template and compare preparation time."
+            else:
+                msg += "\nToo little repeated reporting to judge the burden."
         if "three hours" in s or "stopping" in s:
             msg += "\nNo proven saving or cause. Trial one change and measure it."
         return msg
+    if old.get("work_question") and re.match(
+        r"^(gather|collect|produc|writ|compil)", s
+    ):
+        stage = "gathering" if s.startswith(("gather", "collect")) else "writing"
+        c.execute(
+            """UPDATE work_checkins SET answers=answers||%s WHERE day=%s""",
+            (Jsonb({"reporting": stage}), date.fromisoformat(old["work_day"])),
+        )
+        state["work_day"] = old["work_day"]
+        return (
+            "Reporting · "
+            + stage
+            + " recorded. "
+            + (
+                "Try a shared input template."
+                if stage == "gathering"
+                else "Try a reusable report outline."
+            )
+        )
     if old.get("work_day") and not s.startswith("/"):
         msg = correction(c, s, day, date.fromisoformat(old["work_day"]), state, cfg)
         if msg:
@@ -535,7 +609,7 @@ def respond(c, s, day, cfg, ref, old, state):
     if not (
         old.get("work_input") == str(day)
         or re.search(
-            r"^(/workday |workday\b|work day\b|work debrief\b|my working day|pretty meeting.heavy)|hours? of meetings.*report",
+            r"^(/workday |workday\b|work day\b|work debrief\b|my working day|pretty meeting.heavy|today at work|at work today)|hours? of meetings.*report",
             s,
         )
         or (
@@ -550,5 +624,6 @@ def respond(c, s, day, cfg, ref, old, state):
     if state.get("work_day") and any(
         a.topic == "reporting" and a.delegation for a in rows
     ):
+        state["work_question"] = True
         result += "\nIs the main difficulty gathering information or producing the final report?"
     return result

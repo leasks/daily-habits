@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import date, time
 from decimal import Decimal
 from os import environ
 from typing import Literal
@@ -84,6 +84,30 @@ class Settings(BaseModel):
         if v != "off" and time.fromisoformat(v).strftime("%H:%M") != v:
             raise ValueError("Expected HH:MM or off")
         return v
+
+    @field_validator("workday_days", "workday_include", "workday_exclude")
+    @classmethod
+    def work_schedule(cls, value, info):
+        parts = [x.strip() for x in value.split(",") if x.strip()]
+        if info.field_name == "workday_days":
+            if any(x not in set("0123456") for x in parts):
+                raise ValueError("Use weekdays 0 to 6")
+        else:
+            parts = [date.fromisoformat(x).isoformat() for x in parts]
+        return ",".join(parts)
+
+    @field_validator("workday_categories")
+    @classmethod
+    def work_labels(cls, value):
+        if value:
+            names = [x.strip() for x in value.split(",")]
+            if (
+                len(names) != 10
+                or len(set(names)) != 10
+                or not all(0 < len(x) <= 50 and x.isprintable() for x in names)
+            ):
+                raise ValueError("Supply ten unique short labels")
+        return value
 
     @property
     def zone(self):

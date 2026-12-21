@@ -33,6 +33,11 @@ counts(){
 before=$(counts)
 psql -Xq -v ON_ERROR_STOP=1 -f sql/migrate.sql >/dev/null 2>&1 || fail 'Staging migration failed'
 [[ $(counts) == "$before" ]] || fail 'Row counts changed'
+passive_counts(){
+ psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'follow_ups',count(*) FROM follow_ups UNION ALL SELECT 'work_checkins',count(*) FROM work_checkins UNION ALL SELECT 'email_sources',count(*) FROM email_sources UNION ALL SELECT 'email_progress',count(*) FROM email_progress"
+}
+passive=$(passive_counts)
+echo "$passive"
 echo "$before"
 psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'activities',count(*) FROM activities"
 echo 'PASS isolated restore and migration. Staging cluster will be discarded.'
@@ -49,6 +54,7 @@ if [[ ${3:-} == --export-data ]]; then
  psql -Xq -d aurora_verify -v ON_ERROR_STOP=1 -f sql/migrate.sql >/dev/null 2>&1 || fail 'Fresh schema failed'
  pg_restore -e --single-transaction -d aurora_verify "$export_tmp" 2>/dev/null || fail 'Transfer rehearsal failed'
  [[ $(PGDATABASE=aurora_verify counts) == "$before" ]] || fail 'Transfer changed historical counts'
+ [[ $(PGDATABASE=aurora_verify passive_counts) == "$passive" ]] || fail 'Transfer changed passive record counts'
  ln -- "$export_tmp" "$4"
  echo 'PASS data-only export rehearsed against a new schema'
 fi

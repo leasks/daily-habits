@@ -377,3 +377,62 @@ async def test_calendar(conn):
         assert "Possible calendar match" in activities.handle(c, "/email", NOW, conf, 2)
         assert len(activities.history(c, a.day, conf)) == 1
         assert activities.history(c, a.day, conf)[0].status == "PLANNED"
+
+
+async def test_thread_replay(conn):
+    idx = Index(
+        [
+            message(A, i, "Please send details", thread_id="t", sent_by_user=True)
+            for i in (1, 2)
+        ]
+    )
+    idx.rows.append(
+        message(
+            A,
+            3,
+            "Re: details",
+            thread_id="t",
+            date=(NOW + timedelta(minutes=2)).isoformat(),
+        )
+    )
+    for _ in range(2):
+        await email_sync.sync(conn, cfg, NOW + timedelta(minutes=5), fixture=idx)
+    with db.transaction(conn, cfg) as c:
+        assert len(mail.items(c, cfg, day, "waiting")) == 1
+
+
+async def test_attachments_and_purge(conn):
+    idx = Index(
+        [
+            message(
+                A,
+                1,
+                "School trip",
+                body="private email",
+                attachments=[{"text": "private attachment"}],
+                snippet="private snippet",
+            )
+        ]
+    )
+    await email_sync.sync(conn, cfg, NOW, fixture=idx)
+    with db.transaction(conn, cfg) as c:
+        rows = c.execute("SELECT * FROM email_sources").fetchall()
+        assert len(rows) == 1 and "private" not in str(rows)
+        email_sync.prune(c, cfg, NOW, True)
+        assert not c.execute("SELECT * FROM email_sources").fetchall()
+        assert not email_sync.progress(c, A)
+
+
+async def test_inactive_account(conn):
+    idx = inbox()
+    idx.accounts = AsyncMock(return_value={A: "reauthorization_required"})
+    assert "incomplete 1" in await email_sync.sync(conn, cfg, NOW, fixture=idx)
+    assert not idx.calls
+
+
+async def test_changed_arrangement(conn):
+    idx = Index([message(A, 1, "Football training cancelled 13/06/2026")])
+    await email_sync.sync(conn, cfg, NOW, fixture=idx)
+    with db.transaction(conn, cfg) as c:
+        assert "cancellation" in activities.handle(c, "/email", NOW, cfg, 1)
+        assert not c.execute("SELECT * FROM activities").fetchall()
