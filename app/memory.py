@@ -244,7 +244,7 @@ def context(c, cfg, now, question):
             evidence.setdefault("confirmed", []).append(fact["content"][:120])
     for row in c.execute(
         """SELECT title,day,status,project,kind FROM activities
-        WHERE NOT cancelled AND source_type!='calendar' AND day BETWEEN %s AND %s
+        WHERE NOT cancelled AND source_type NOT IN ('calendar','workday') AND day BETWEEN %s AND %s
         AND topic!='coaching' ORDER BY id DESC LIMIT 40""",
         (day - timedelta(days=13), day),
     ):

@@ -4,7 +4,7 @@ from datetime import timedelta
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from . import dialogue, insights, memory
+from . import dialogue, insights, memory, workday
 from .parsing import Activity, categories, duration, parse
 from .review import bounds, describe, opportunities, weekly
 from .version import version
@@ -29,10 +29,12 @@ def promises(c):
 
 def report(c, day, cfg, mode, save=False):
     rows = history(c, day, cfg)
+    work = [a for a in rows if a.source_type == "workday"]
+    rows = [a for a in rows if a.source_type != "workday"]
     if save:
         insights.listed(c, day)
     if mode not in ("week", "weekly", "automate"):
-        return insights.brief(
+        body = insights.brief(
             c,
             rows,
             day,
@@ -40,7 +42,17 @@ def report(c, day, cfg, mode, save=False):
             mode,
             promises(c) if mode in ("evening", "morning", "today") else [],
         )
-    proposals = opportunities(rows, day, cfg)
+        if mode != "morning" and (
+            section := workday.summary([a for a in work if a.day == day])
+        ):
+            body = body.replace("\nNothing recorded here yet.", "") + "\n" + section
+        return body
+    proposals = opportunities(
+        rows
+        + [a for a in work if a.delegation or a.automation or a.topic == "reporting"],
+        day,
+        cfg,
+    )
     statuses = {
         r["topic"]: r["status"]
         for r in c.execute("SELECT topic,status FROM automation_opportunities")
@@ -53,7 +65,11 @@ def report(c, day, cfg, mode, save=False):
             ON CONFLICT(user_id,topic) DO UPDATE SET details=excluded.details,updated_at=now()""",
                 (p["topic"], Jsonb(p)),
             )
-    return weekly(rows, day, cfg, proposals)
+    body = weekly(rows, day, cfg, proposals)
+    section = workday.summary(
+        [a for a in work if a.day >= day - timedelta(days=6)], True
+    )
+    return body + ("\n" + section if section else "")
 
 
 def event(c, aid, action, previous=None):
@@ -189,6 +205,26 @@ def correct(c, text, cfg):
         return "Which record? Try /today for IDs."
     a = Activity.model_validate(row)
     category = next((k for k in categories(cfg) if k.lower() in text), None)
+    if (
+        a.source_type == "workday"
+        and minutes is not None
+        and 0 <= minutes <= 1440
+        and text.startswith("/correct")
+    ):
+        change(
+            c,
+            a,
+            "work minutes",
+            minutes=minutes,
+            confidence="reported",
+            work_band=None,
+            useful_minutes=a.useful_minutes
+            if (a.useful_minutes or 0) <= minutes
+            else None,
+        )
+        return f"Updated #{a.id}. /undo to reverse."
+    if a.source_type == "workday" and not text.startswith("/skip"):
+        return "Use /correct ID 30 minutes or /skip ID for a work entry."
     if text.startswith("/done"):
         if not c.execute(
             "UPDATE commitments SET done=true WHERE activity_id=%s AND NOT done",
@@ -223,7 +259,8 @@ def correct(c, text, cfg):
     return f"Updated #{a.id}. /undo to reverse."
 
 
-HELP = """/mode quiet|balanced|chief · /memory · /remember · /forget
+HELP = """/workday · /email · /emailstatus · /followups · /waiting
+/mode quiet|balanced|chief · /memory · /remember · /forget
 /goals · /projects · /priorities · /opportunities · /delegate · /version
 /log text · /idea text · /friction text
 /today · /yesterday · /review · /week · /automate
@@ -263,6 +300,8 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     cmd, _, arg = s.partition(" ")
     day = now.astimezone(cfg.zone).date()
     old = memory.recent(c, now, reply)
+    if msg := workday.respond(c, s, day, cfg, ref, old, state):
+        return msg
     if cmd == "/version":
         return version()
     if cmd in ("/opportunities", "/delegate"):

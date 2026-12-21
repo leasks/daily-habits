@@ -51,10 +51,13 @@ class Bot:
 
 
 def allowed(update, cfg):
-    msg = update.get("message")
+    cb = update.get("callback_query")
+    if cb is not None and (not cfg.workday_enabled or not isinstance(cb, dict)):
+        return None
+    msg = cb.get("message") if cb is not None else update.get("message")
     if not isinstance(msg, dict):
         return None
-    chat, sender = msg.get("chat"), msg.get("from")
+    chat, sender = msg.get("chat"), (cb if cb is not None else msg).get("from")
     if not isinstance(chat, dict) or not isinstance(sender, dict):
         return None
     if (
@@ -65,6 +68,15 @@ def allowed(update, cfg):
             for x in (chat.get("id"), sender.get("id"))
         )
     ):
+        return None
+    if cb is not None:
+        if (
+            isinstance(cb.get("data"), str)
+            and re.fullmatch(r"wd:\d{4}-\d\d-\d\d:[a-f0-9]{16}:\d{1,2}", cb["data"])
+            and isinstance(cb.get("id"), str)
+            and re.fullmatch(r"[\w-]{1,128}", cb["id"])
+        ):
+            return {"callback": cb["data"], "callback_id": cb["id"]}
         return None
     if (
         isinstance(msg.get("text"), str)
@@ -93,7 +105,7 @@ def ingest(c, updates, cfg, poll=True):
         uid = u["update_id"]
         payload = allowed(u, cfg)
         if payload:
-            msg = u["message"]
+            msg = u.get("message", {}) if "callback" not in payload else {}
             for key, value in [
                 ("incoming", msg.get("message_id")),
                 (
@@ -106,7 +118,7 @@ def ingest(c, updates, cfg, poll=True):
                 if type(value) is int and 0 < value < 2**63:
                     payload[key] = value
             try:
-                stamp = datetime.fromtimestamp(u["message"]["date"], UTC)
+                stamp = datetime.fromtimestamp(msg["date"], UTC)
             except (ValueError, OverflowError, KeyError, TypeError, OSError):
                 stamp = datetime.now(UTC)
             c.execute(
