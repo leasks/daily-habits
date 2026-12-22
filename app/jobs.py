@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, time, timedelta
 
-from . import email_sync, memory, workday
+from . import email_sync, memory, personal, workday
 from .activities import history, report
 from .db import queue
 from .review import window
@@ -76,6 +76,8 @@ def tick(c, cfg, now):
                 queue(c, prompt, expires, ref, state["keyboard"])
                 continue
             response = report(c, day, cfg, name, True)
+            if name in ("evening", "weekly"):
+                response += personal.due(c, day)
             # Avoid repeating an empty daily digest on consecutive days.
             if name in ("morning", "evening") and response.splitlines()[1:] == [
                 "Nothing recorded here yet."

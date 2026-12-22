@@ -1,4 +1,5 @@
 -- Day 3 writers may still insert rows using their old column lists.
+ALTER TABLE activities ADD COLUMN ai_excluded boolean NOT NULL DEFAULT false;
 ALTER TABLE knowledge ADD COLUMN provenance text NOT NULL DEFAULT 'owner',
  ADD COLUMN verified_at timestamptz, ADD COLUMN shareable boolean NOT NULL DEFAULT false,
  ADD COLUMN revision integer NOT NULL DEFAULT 1, ADD COLUMN confidence text NOT NULL DEFAULT 'confirmed';

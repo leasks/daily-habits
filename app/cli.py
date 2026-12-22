@@ -29,6 +29,8 @@ def main():
     parser.add_argument(
         "command",
         choices=[
+            "intelligence",
+            "email-verify",
             "email-status",
             "email-accounts",
             "email-preview",
@@ -57,6 +59,16 @@ def main():
         return
     cfg = Settings.load()
     day = now.astimezone(cfg.zone).date()
+    if cmd == "intelligence":
+        from .intelligence import report as diagnostic
+
+        with db.connect() as conn, db.transaction(conn, cfg) as c:
+            print(diagnostic(c, cfg, now, args.arg or "today"))
+        return
+    if cmd == "email-verify":
+        from .email_verify import run
+
+        return asyncio.run(run(cfg, args.arg or "local", now))
     if cmd.startswith("email-"):
         if cmd == "email-purge" and args.arg != "DELETE":
             parser.error("Confirm with DELETE")

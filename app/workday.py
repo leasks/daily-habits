@@ -108,6 +108,8 @@ def parse_work(text, day, cfg):
         s,
     )
     s = re.sub(r"\b(including|of which)\b", r", \1", s)
+    s = re.sub(r"\b(?:half a day|half day|half-day)\b", "partial day", s)
+    s = re.sub(r"\b(?:nearly|roughly|circa|about)\b", "around", s)
     for n, word in enumerate(
         ("six", "seven", "eight", "nine", "ten", "eleven", "twelve"), 6
     ):
@@ -465,15 +467,31 @@ def correction(c, s, day, when, state, cfg):
     rows = entries(c, when, when)
     if not rows:
         return None
-    if re.fullmatch(r"(?:actually[ ,]+)?that was yesterday[.!]?", s):
-        dest = day - timedelta(days=1)
+    if re.fullmatch(r"(?:actually[ ,]+)?that was (yesterday|today)[.!]?", s):
+        dest = day - timedelta(days=int("yesterday" in s))
+        if dest == when:
+            return "That debrief is already on that date."
         if entries(c, dest, dest):
-            return "There is already a debrief for yesterday."
+            return (
+                "There is already a debrief for yesterday."
+                if dest != day
+                else "There is already a debrief for today."
+            )
         for a in rows:
             change(c, a, "work date", day=dest)
         save_step(c, dest, "complete")
         c.execute("DELETE FROM work_checkins WHERE day=%s", (when,))
         when = dest
+    elif "useful" in s and "meeting" in s and (n := duration(s)) is not None:
+        meetings = [a for a in rows if a.work_format == "Meeting" and not a.work_subset]
+        if (
+            len(meetings) != 1
+            or meetings[0].minutes is None
+            or n > meetings[0].minutes
+            or "not useful" in s
+        ):
+            return "Check the meeting total and specify useful minutes within it."
+        change(c, meetings[0], "work usefulness", useful_minutes=n)
     elif "nothing particularly frustrating" in s:
         for a in rows:
             if a.frustration:
@@ -528,6 +546,12 @@ def correction(c, s, day, when, state, cfg):
 def respond(c, s, day, cfg, ref, old, state):
     if not cfg.workday_enabled:
         return "Workday capture is disabled." if s.startswith("/workday") else None
+    if s.startswith(("/workday correct yesterday ", "/workday correct today ")):
+        when = day - timedelta(days=int(s.startswith("/workday correct yesterday ")))
+        return (
+            correction(c, "actually " + s.split(" ", 3)[3], day, when, state, cfg)
+            or "No matching work entry. Check the day and category."
+        )
     if s == "/workday":
         rows = entries(c, day, day)
         if rows:

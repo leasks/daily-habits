@@ -2,10 +2,11 @@ import asyncio
 import logging
 import signal
 from datetime import UTC, datetime
+from time import monotonic
 
 import httpx
 
-from . import ai, db, jobs, memory, telegram, workday
+from . import ai, db, intelligence, jobs, memory, reasoning, telegram, workday
 from .activities import handle
 
 log = logging.getLogger("aurora")
@@ -47,6 +48,7 @@ async def process(conn, bot):
           ORDER BY update_id LIMIT 1""").fetchone()
     if not row:
         return False
+    started = monotonic()
     ref = row["update_id"]
     payload = row["payload"]
     try:
@@ -58,6 +60,7 @@ async def process(conn, bot):
                 result = workday.callback(
                     c, payload["callback"], stamp, cfg, ref, state
                 )
+                intelligence.mark(c, ref, stamp, "control", "deterministic")
                 memory.record(c, ref, stamp, "", result, state)
                 finish_message(c, ref, result)
             try:
@@ -85,14 +88,37 @@ async def process(conn, bot):
                 if text
                 else "Send text or a shorter Telegram voice note."
             )
-            if reply != "Advice pending.":
+            metric = c.execute(
+                "SELECT * FROM reply_metrics WHERE ref=%s", (str(ref),)
+            ).fetchone()
+            role = metric["route"] if metric else "local"
+            if role not in ("chat", "ask", "work", "advice"):
+                if not metric:
+                    intelligence.mark(c, ref, row["received"], "local", "deterministic")
+                c.execute(
+                    "UPDATE reply_metrics SET latency_ms=%s WHERE ref=%s",
+                    (round(1000 * (monotonic() - started)), str(ref)),
+                )
                 finish_message(c, ref, reply)
                 return True
-        reply, fallback = await ai.advise(conn, cfg, ref, text, row["received"])
+        if role == "advice":
+            reply, fallback = await ai.advise(conn, cfg, ref, text, row["received"])
+            reason = "provider_error" if fallback else "selection"
+            counts, output = {}, None
+        else:
+            reply, reason, counts, output = await reasoning.complete(
+                conn, cfg, ref, row["received"], text, reply, role, payload.get("reply")
+            )
         with db.transaction(conn, cfg) as c:
-            c.execute(
-                "UPDATE conversation_turns SET response=%s,fallback=%s WHERE ref=%s",
-                (reply[:500], fallback, str(ref)),
+            reasoning.persist(
+                c,
+                ref,
+                reply,
+                reason,
+                counts,
+                role,
+                round(1000 * (monotonic() - started)),
+                output,
             )
             finish_message(c, ref, reply)
     except Exception as exc:
@@ -113,6 +139,36 @@ async def process(conn, bot):
     return True
 
 
+async def synthesise(conn, cfg, row):
+    ref = row["turn_ref"]
+    name = ref.split(":")[1]
+    if not cfg.briefing_ai_enabled or name not in ("morning", "evening", "weekly"):
+        return
+    now = datetime.now(UTC)
+    with db.transaction(conn, cfg) as c:
+        if intelligence.mode(c, cfg) not in ("smart", "ai_first"):
+            return
+        intelligence.mark(c, ref, now, "review", "pending", True)
+    start = monotonic()
+    # Never send the local digest, which may contain email or calendar material.
+    body, reason, counts, output = await reasoning.complete(
+        conn, cfg, ref, now, name + " briefing", row["body"], "review"
+    )
+    with db.transaction(conn, cfg) as c:
+        reasoning.persist(
+            c,
+            ref,
+            body,
+            reason,
+            counts,
+            "review",
+            round(1000 * (monotonic() - start)),
+            output,
+        )
+        c.execute("UPDATE outbox SET body=%s WHERE id=%s", (body, row["id"]))
+    row["body"] = body
+
+
 async def deliver(conn, bot):
     with db.transaction(conn, bot.cfg) as c:
         row = c.execute(
@@ -125,6 +181,8 @@ async def deliver(conn, bot):
             "UPDATE outbox SET attempts=attempts+1,retry_at=now()+%s*interval '1 second' WHERE id=%s",
             (45 * 2 ** row["attempts"], row["id"]),
         )
+    if (row["turn_ref"] or "").startswith("job:") and not row["attempts"]:
+        await synthesise(conn, bot.cfg, row)
     part, remaining = telegram.next_message(row["body"])
     try:
         sent = await bot.call(
@@ -154,6 +212,10 @@ async def deliver(conn, bot):
                     (remaining, row["id"]),
                 )
             else:
+                c.execute(
+                    "UPDATE reply_metrics SET delivered=now() WHERE ref=%s",
+                    (row["turn_ref"],),
+                )
                 c.execute(
                     "UPDATE outbox SET sent_at=now(),body=NULL WHERE id=%s",
                     (row["id"],),

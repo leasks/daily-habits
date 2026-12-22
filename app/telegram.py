@@ -32,6 +32,8 @@ class Bot:
         return f"Webhook active={bool(data.get('url'))} hostname={host or '-'} pending={int(data.get('pending_update_count', 0))} error_recorded={bool(data.get('last_error_date'))}"
 
     async def voice(self, conn, ref, file_id):
+        if not self.cfg.voice_enabled:
+            return None
         info = await self.call("getFile", file_id=file_id)
         path = info["file_path"]
         if (

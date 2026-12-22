@@ -56,8 +56,8 @@ def facts(c, day, kinds=None):
 def store(c, kind, value, day):
     expiry = day + timedelta(days=6 - day.weekday()) if kind == "priority" else None
     return c.execute(
-        """INSERT INTO knowledge(user_id,kind,content,expires) VALUES(aurora_uid(),%s,%s,%s)
-       ON CONFLICT(user_id,kind,content) DO UPDATE SET active=true, expires=excluded.expires RETURNING id""",
+        """INSERT INTO knowledge(user_id,kind,content,expires,verified_at) VALUES(aurora_uid(),%s,%s,%s,now())
+       ON CONFLICT(user_id,kind,content) DO UPDATE SET active=true, verified_at=now(),expires=excluded.expires RETURNING id""",
         (kind, value, expiry),
     ).fetchone()["id"]
 
@@ -99,6 +99,10 @@ def manage(c, cfg, day, text, old, state):
             (old["fact"], old.get("confirm_value")),
         ).rowcount:
             return "That memory has changed. Check /memory first."
+        c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
+        c.execute(
+            "UPDATE conversation_turns SET subject=subject-'confirm_value' WHERE subject ? 'confirm_value'"
+        )
         return "Removed that memory."
     if s.startswith(("/forget", "forget ")):
         arg = s.partition(" ")[2].removeprefix("that ")
@@ -177,6 +181,7 @@ def manage(c, cfg, day, text, old, state):
             (old.get("fact"), kind),
         ).rowcount:
             return "Which one? Use /memory to find it."
+        c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
         return "Paused that " + kind + "."
     if m := re.fullmatch(
         r"(?:put (.+) on hold|resume (.+))", text.rstrip("."), re.IGNORECASE
@@ -193,17 +198,21 @@ def manage(c, cfg, day, text, old, state):
             fid = store(c, "project", value, day)
             if m[1]:
                 c.execute("UPDATE knowledge SET active=false WHERE id=%s", (fid,))
+        c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
         return ("Paused " if m[1] else "Resumed ") + value + "."
     if m := re.fullmatch(r"/remember (\d{1,12}) (.+)", text):
         if len(m[2]) > 450:
             return "Please shorten that memory."
         if c.execute(
-            "UPDATE knowledge SET content=%s WHERE id=%s AND NOT EXISTS(SELECT FROM knowledge WHERE content=%s)",
+            "UPDATE knowledge SET content=%s,verified_at=now(),shareable=false,revision=revision+1 WHERE id=%s AND NOT EXISTS(SELECT FROM knowledge WHERE content=%s)",
             (m[2], int(m[1]), m[2]),
         ).rowcount:
-            return "Updated that memory."
+            c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
+            state["fact"] = int(m[1])
+            return "Updated that memory. Private until shared."
         return "Check /memory for the number or a duplicate."
     for pattern, kind in [
+        (r"(?:remember (?:that )?)?i prefer ", "preference"),
         (r"/remember |remember (?:that )?|please remember (?:that )?", "memory"),
         (r"my (?:main )?priority this week is |/priorities ", "priority"),
         (r"i want to protect ", "boundary"),
@@ -221,6 +230,7 @@ def manage(c, cfg, day, text, old, state):
                     "priority": "This week’s priority",
                     "boundary": "I’ll keep this time protected in my suggestions",
                     "memory": "I’ll remember that",
+                    "preference": "I’ll remember your preference",
                 }.get(kind, kind.title())
                 + " · "
                 + value
@@ -235,39 +245,34 @@ def context(c, cfg, now, question):
     import json
 
     day = now.astimezone(cfg.zone).date()
+    from .reasoning import PRIVATE
+
     terms = set(re.findall(r"\w{4,}", question.lower()))
-    evidence = {"mode": mode(c, cfg, day), "preferred_name": cfg.preferred_name}
-    for fact in facts(c, day):
-        if fact["kind"] in ("priority", "boundary") or terms.intersection(
-            fact["content"].lower().split()
-        ):
-            evidence.setdefault("confirmed", []).append(fact["content"][:120])
-    for row in c.execute(
-        """SELECT title,day,status,project,kind FROM activities
-        WHERE NOT cancelled AND source_type NOT IN ('calendar','workday') AND day BETWEEN %s AND %s
-        AND topic!='coaching' ORDER BY id DESC LIMIT 40""",
+    facts_allowed = [
+        f["content"][:120]
+        for f in facts(c, day)
+        if f["shareable"]
+        and f["kind"] not in ("person", "relationship", "privacy")
+        and not PRIVATE.search(f["content"])
+        and (
+            f["kind"] in ("priority", "boundary")
+            or terms.intersection(f["content"].lower().split())
+        )
+    ]
+    rows = c.execute(
+        """SELECT title,status FROM activities WHERE NOT cancelled AND NOT ai_excluded AND source_type IN ('text','voice')
+            AND day BETWEEN %s AND %s AND topic!='coaching' ORDER BY id DESC LIMIT 40""",
         (day - timedelta(days=13), day),
-    ):
-        if terms.intersection(row["title"].lower().split()):
-            evidence.setdefault(row["status"], []).append(row["title"][:100])
-    for promise in c.execute(
-        """SELECT title FROM commitments JOIN activities ON activity_id=activities.id WHERE NOT done AND NOT cancelled ORDER BY due NULLS LAST LIMIT 8"""
-    ):
-        if terms.intersection(promise["title"].lower().split()):
-            evidence.setdefault("open promises", []).append(promise["title"][:90])
-    for opp in c.execute(
-        "SELECT topic,status FROM automation_opportunities WHERE status IN ('INVESTIGATING','APPROVED') ORDER BY updated_at DESC LIMIT 8"
-    ):
-        if terms.intersection(opp["topic"].lower().split()):
-            evidence.setdefault("opportunities", []).append(opp)
-    for r in c.execute(
-        "SELECT message FROM conversation_turns WHERE subject ? 'ids' AND occurred BETWEEN %s AND %s ORDER BY serial DESC LIMIT 5",
-        (now - timedelta(hours=2), now),
-    ):
-        if (
-            r["message"]
-            and not r["message"].startswith("/")
-            and terms.intersection(r["message"].lower().split())
-        ):
-            evidence.setdefault("recent", []).append(r["message"][:100])
+    )
+    evidence = {
+        "mode": mode(c, cfg, day),
+        "preferred_name": cfg.preferred_name,
+        "confirmed": facts_allowed,
+        "activities": [
+            [r["status"], r["title"][:100]]
+            for r in rows
+            if not PRIVATE.search(r["title"])
+            and terms.intersection(r["title"].lower().split())
+        ],
+    }
     return json.dumps(evidence, ensure_ascii=False)[: cfg.context_chars]
