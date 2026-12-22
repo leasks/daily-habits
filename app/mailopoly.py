@@ -4,7 +4,7 @@ import asyncio
 import json
 import re
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from typing import Protocol
 
 import httpx
@@ -94,10 +94,29 @@ def schema_ok(tool, arguments):
     ):
         return False
     from jsonschema import validate
+    from jsonschema.exceptions import SchemaError, ValidationError
     from referencing import Registry
 
-    validate(arguments, schema, registry=Registry())
+    try:
+        validate(arguments, schema, registry=Registry())
+    except (ValidationError, SchemaError):
+        return False
     return True
+
+
+def search_args(account, first, last, offset, limit):
+    if not 1 <= limit <= 50 or offset < 0 or last < first:
+        raise ValueError
+    return {
+        "query": "",
+        "account": account,
+        "start_date": str(first),
+        "end_date": str(last),
+        "limit": limit,
+        "offset": offset,
+        "sort_order": "oldest",
+        "timezone": "UTC",
+    }
 
 
 class Mailopoly:
@@ -151,7 +170,7 @@ class Mailopoly:
         data = await self._read(ACCOUNTS, {})
         accounts = {}
         for row in data["accounts"]:
-            if row.get("kind") == "app" or not address(row.get("email")):
+            if row.get("kind") != "mailbox" or not address(row.get("email")):
                 continue
             status = row.get("status")
             if status not in (
@@ -170,24 +189,33 @@ class Mailopoly:
                 or row.get("is_syncing") is False
             ):
                 status = "unavailable"
-            accounts[row["email"].casefold()] = status
+            name = row["email"].casefold()
+            if name in accounts:
+                raise CoverageError
+            accounts[name] = status
         return accounts
 
+    def search_check(self, health, today):
+        """Validate the planned arguments locally, before enabling mailbox reads."""
+        if SEARCH not in self.tools:
+            return "unavailable"
+        if not self.cfg.mailopoly_allowed_accounts.strip():
+            return "awaiting account selection"
+        accounts = selected(self.cfg)
+        if any(health.get(a) not in ("active", "connected") for a in accounts):
+            return "selected mailbox unavailable"
+        first = today - timedelta(days=self.cfg.mailopoly_initial_lookback_days - 1)
+        limit = min(50, self.cfg.mailopoly_max_messages_per_sync)
+        for account in accounts:
+            for offset in (0, limit):
+                args = search_args(account, first, today, offset, limit)
+                if not schema_ok(self.tools[SEARCH], args):
+                    return "incompatible"
+        return "compatible inputs only"
+
     async def page(self, account, first, last, offset, limit):
-        if not 1 <= limit <= 50 or offset < 0 or last < first:
-            raise ValueError
         return await self._read(
-            SEARCH,
-            {
-                "query": "",
-                "account": account,
-                "start_date": str(first),
-                "end_date": str(last),
-                "limit": limit,
-                "offset": offset,
-                "sort_order": "oldest",
-                "timezone": "UTC",
-            },
+            SEARCH, search_args(account, first, last, offset, limit)
         )
 
 

@@ -53,7 +53,8 @@ def validate(data, account, first, last, offset, limit, cfg):
             not isinstance(row, dict)
             or not isinstance(row.get("account"), str)
             or row["account"].casefold() != account
-            or row.get("source", "email") != "email"
+            or row.get("source") != "email"
+            or row.get("app_context") is not None
             or row.get("result_source", "local") != "local"
             or row.get("untrusted")
             or row.get("folder") in ("spam", "deleted")
@@ -271,6 +272,10 @@ async def command(conn, cfg, now, cmd):
             else:
                 with db.transaction(conn, cfg) as c:
                     print(mail.status(c, cfg, now.astimezone(cfg.zone).date()))
+                print(
+                    "Local search check ·",
+                    provider.search_check(health, now.astimezone(UTC).date()),
+                )
                 print(
                     "Active mailboxes",
                     sum(v in ("active", "connected") for v in health.values()),

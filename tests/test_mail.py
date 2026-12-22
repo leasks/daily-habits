@@ -82,7 +82,7 @@ async def test_schema_drift():
     api.session.call_tool.assert_not_called()
 
 
-async def test_sdk_over_mock_http(monkeypatch):
+async def test_sdk_over_mock_http(monkeypatch, conn, capsys):
     pytest.importorskip("mcp")
     from mcp.client import streamable_http
 
@@ -118,10 +118,39 @@ async def test_sdk_over_mock_http(monkeypatch):
         else:
             assert method == "tools/call"
             calls.append(body["params"]["name"])
+            if calls[-1] == mailopoly.SEARCH:
+                assert body["params"]["arguments"] == {
+                    "account": A,
+                    "query": "",
+                    "offset": 0,
+                    "limit": 50,
+                    "start_date": str(day - timedelta(days=6)),
+                    "end_date": str(day),
+                    "timezone": "UTC",
+                    "sort_order": "oldest",
+                }
             content = (
-                {"accounts": [{"email": A, "status": "active"}]}
+                {
+                    "accounts": [
+                        {"email": A, "kind": "mailbox", "status": "active"},
+                        {"email": B, "kind": "app", "status": "connected"},
+                    ]
+                }
                 if calls[-1] == mailopoly.ACCOUNTS
-                else {"results": []}
+                else {
+                    "results": [
+                        message(
+                            A,
+                            "sdk-result",
+                            "Please confirm school arrangements",
+                            body="private",
+                            attachments=[{"text": "secret"}],
+                        )
+                    ],
+                    "total_count": 1,
+                    "offset": 0,
+                    "indexed_history_start": "2025-01-01",
+                }
             )
             data = {"content": [{"type": "text", "text": json.dumps(content)}]}
         return httpx.Response(
@@ -135,10 +164,24 @@ async def test_sdk_over_mock_http(monkeypatch):
         lambda **kw: client(transport=httpx.MockTransport(answer), **kw),
     )
     assert streamable_http
-    async with mailopoly.connect(cfg) as api:
-        assert await api.accounts() == {A: "active"}
-        assert await api.page(A, day, day, 0, 50) == {"results": []}
+    # An operator can validate inputs before granting permission to search.
+    locked = cfg.model_copy(update={"mailopoly_search_verified": False})
+    await email_sync.command(conn, locked, NOW, "email-status")
+    output = capsys.readouterr().out
+    assert "compatible inputs only" in output
+    assert not any(x in output for x in (A, B, "offline-fixture"))
+    assert calls == [mailopoly.ACCOUNTS]
+    await email_sync.command(conn, cfg, NOW, "email-accounts")
+    listing = capsys.readouterr().out
+    assert A in listing and B not in listing
+    calls.clear()
+    assert "new observations 1" in await email_sync.sync(conn, cfg, NOW)
     assert calls == [mailopoly.ACCOUNTS, mailopoly.SEARCH]
+    with db.transaction(conn, cfg) as c:
+        (row,) = mail.items(c, cfg, day)
+        assert row["status"] == "REQUEST_RECEIVED"
+        assert "private" not in str(row) and "secret" not in str(row)
+        assert email_sync.progress(c, A)["checkpoint"] == NOW
 
 
 @pytest.mark.parametrize(
@@ -171,6 +214,8 @@ async def test_incomplete_page(conn, changes):
         {"account": EXCLUDED},
         {"account": None},
         {"source": "slack"},
+        {"source": None},
+        {"app_context": {"channel": "test"}},
         {"result_source": "provider"},
         {"date": "2026-05-02T12:00:00Z"},
     ],
@@ -436,3 +481,58 @@ async def test_changed_arrangement(conn):
     with db.transaction(conn, cfg) as c:
         assert "cancellation" in activities.handle(c, "/email", NOW, cfg, 1)
         assert not c.execute("SELECT * FROM activities").fetchall()
+
+
+async def test_missing_source_is_not_assumed_to_be_email(conn):
+    idx = inbox()
+    idx.rows[0].pop("source")
+    with pytest.raises(CoverageError):
+        await email_sync.sync(conn, cfg, NOW, fixture=idx)
+    with db.transaction(conn, cfg) as c:
+        assert not email_sync.progress(c, A)["checkpoint"]
+        assert not c.execute("SELECT * FROM email_sources").fetchall()
+
+
+@pytest.mark.parametrize("kind", [None, "app", "channel", "agent", "unknown"])
+async def test_only_explicit_mailboxes_qualify(kind):
+    api = mailopoly.Mailopoly(cfg, AsyncMock())
+    api._read = AsyncMock(
+        return_value={"accounts": [{"email": A, "kind": kind, "status": "active"}]}
+    )
+    assert await api.accounts() == {}
+
+
+@pytest.mark.parametrize("bad_input", ["query", "offset", "sort_order"])
+async def test_preflight_blocks_incompatible_search_without_reading(bad_input):
+    pytest.importorskip("mcp")
+    props = {k: {} for k in mailopoly.FIELDS}
+    props[bad_input] = {
+        "query": {"minLength": 1},
+        "offset": {"maximum": 0},
+        "sort_order": {"enum": ["newest"]},
+    }[bad_input]
+    api = mailopoly.Mailopoly(settings(mailopoly_search_verified=False), AsyncMock())
+    api.tools[mailopoly.SEARCH] = SimpleNamespace(
+        name=mailopoly.SEARCH,
+        annotations=None,
+        inputSchema={"type": "object", "properties": props},
+    )
+    assert api.search_check({A: "active"}, day) == "selected mailbox unavailable"
+    assert api.search_check(dict.fromkeys(PERSONAL, "active"), day) == "incompatible"
+    with pytest.raises(PermissionError):
+        await api.page(A, day, day, 0, 50)
+    api.session.call_tool.assert_not_called()
+
+
+async def test_refuse_conflicting_mailbox_health():
+    api = mailopoly.Mailopoly(cfg, AsyncMock())
+    api._read = AsyncMock(
+        return_value={
+            "accounts": [
+                {"kind": "mailbox", "email": A, "status": "inactive"},
+                {"kind": "mailbox", "email": A.upper(), "status": "active"},
+            ]
+        }
+    )
+    with pytest.raises(CoverageError):
+        await api.accounts()
