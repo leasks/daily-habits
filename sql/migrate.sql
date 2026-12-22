@@ -33,4 +33,9 @@ SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=9) AS pending \gset
 \ir migrations/009_passive.sql
 INSERT INTO aurora_versions VALUES (9);
 \endif
+SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=10) AS pending \gset
+\if :pending
+\ir migrations/010_intelligence.sql
+INSERT INTO aurora_versions VALUES (10);
+\endif
 COMMIT;

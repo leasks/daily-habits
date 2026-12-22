@@ -502,7 +502,7 @@ async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
         ("The second one.", "which"),
         ("Actually yesterday.", "which"),
         ("Can you expand on that?", "which"),
-        ("/version", "0.3.0"),
+        ("/version", "0.4.0"),
         ("/mode", "balanced"),
         ("/status", "configured" if cfg.daily_budget else "disabled"),
     ],
@@ -687,7 +687,7 @@ def test_week_one_upgrade(conn, tmp_path):
                 "SELECT max(version),(SELECT cursor_value FROM integration_sync_state) FROM aurora_versions",
             ]
         ).strip()
-        == b"9|98"
+        == b"10|98"
     )
 
 
@@ -826,12 +826,20 @@ def test_day_two_upgrade(conn, tmp_path):
         FROM aurora_owner,activities,commitments,knowledge,conversation_turns,integration_sync_state,outbox""",
             ]
         ).strip()
-        == b"9|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
+        == b"10|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
     )
 
 
 @pytest.mark.parametrize(
-    "table", ["work_checkins", "email_sources", "follow_ups", "email_progress"]
+    "table",
+    [
+        "reply_metrics",
+        "experiments",
+        "work_checkins",
+        "email_sources",
+        "follow_ups",
+        "email_progress",
+    ],
 )
 def test_passive_rls(conn, table):
     with transaction(conn, cfg) as c:
@@ -847,3 +855,52 @@ def test_passive_rls(conn, table):
         c.execute(
             "INSERT INTO work_checkins(user_id,day,step,nonce) VALUES(2,current_date,'test','test')"
         )
+
+
+def test_day_three_upgrade(conn, tmp_path):
+    subprocess.run(["createdb", "day_three"], check=True)
+    base = (
+        Path("sql/migrate.sql")
+        .read_text()
+        .split("SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=10)")[0]
+    )
+    old = tmp_path / "daythree.sql"
+    old.write_text(
+        base.replace("\\ir ", "\\ir " + str(Path("sql").resolve()) + "/") + "COMMIT;"
+    )
+    psql(
+        "-d",
+        "day_three",
+        "-f",
+        str(old),
+        "-v",
+        "owner_id=1001",
+        "-f",
+        "sql/bind.sql",
+        "-c",
+        """
+    INSERT INTO knowledge(user_id,kind,content) VALUES(1,'goal','Old');
+    INSERT INTO work_checkins(user_id,day,step,nonce) VALUES(1,current_date,'complete','prior');
+    INSERT INTO email_progress(user_id,mailbox,checkpoint,page_offset,outcome) VALUES(1,'hash',now(),17,'partial');
+    INSERT INTO ai_usage(user_id,ref,model,reserved_usd) VALUES(1,'voice:9/0','old',.05);
+    INSERT INTO integration_sync_state(user_id,name,cursor_value) VALUES(1,'poll',321);
+    """,
+    )
+    for _ in range(2):
+        psql("-d", "day_three", "-f", "sql/migrate.sql")
+    assert (
+        subprocess.check_output(
+            [
+                "psql",
+                "-XAt",
+                "-d",
+                "day_three",
+                "-c",
+                """SELECT
+    (SELECT max(version) FROM aurora_versions),telegram_id,content,shareable,nonce,page_offset,
+    checkpoint IS NOT NULL,reserved_usd,cursor_value FROM aurora_owner,knowledge,work_checkins,
+    email_progress,ai_usage,integration_sync_state""",
+            ]
+        ).strip()
+        == b"10|1001|Old|f|prior|17|t|0.05|321"
+    )
