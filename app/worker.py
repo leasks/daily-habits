@@ -183,7 +183,15 @@ async def process(conn, bot):
 async def synthesise(conn, cfg, row):
     ref = row["turn_ref"]
     name = ref.split(":")[1]
-    if not cfg.briefing_ai_enabled or name not in ("morning", "evening", "weekly"):
+    role = "proactive" if name == "attention" else "review"
+    if role == "proactive" and not cfg.proactive_daily_cap:
+        return
+    if not cfg.briefing_ai_enabled or name not in (
+        "morning",
+        "evening",
+        "weekly",
+        "attention",
+    ):
         return
     now = datetime.now(UTC)
     with db.transaction(conn, cfg) as c:
@@ -191,11 +199,11 @@ async def synthesise(conn, cfg, row):
             return
         if c.execute("SELECT 1 FROM reply_metrics WHERE ref=%s", (ref,)).fetchone():
             return
-        intelligence.mark(c, ref, now, "review", "pending", True)
+        intelligence.mark(c, ref, now, role, "pending", True)
     start = monotonic()
     # Never send the local digest, which may contain email or calendar material.
     body, reason, counts, output = await reasoning.complete(
-        conn, cfg, ref, now, name + " briefing", row["body"], "review"
+        conn, cfg, ref, now, name + " briefing", row["body"], role
     )
     with db.transaction(conn, cfg) as c:
         reasoning.persist(
@@ -204,7 +212,7 @@ async def synthesise(conn, cfg, row):
             body,
             reason,
             counts,
-            "review",
+            role,
             round(1000 * (monotonic() - start)),
             output,
         )

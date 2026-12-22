@@ -34,7 +34,11 @@ def key(value):
 
 def mailboxes(cfg):
     try:
-        return [key(a) for a in selected(cfg)] if authorised(cfg) else []
+        return (
+            [key(a) for a in selected(cfg)]
+            if authorised(cfg) and cfg.mailopoly_search_verified
+            else []
+        )
     except PermissionError:
         return []
 
@@ -240,10 +244,10 @@ def status(c, cfg, day):
         return "Email disabled."
     if not cfg.mailopoly_api_key:
         return "Email credential missing."
-    if not mailboxes(cfg):
-        return "Select personal accounts."
     if not cfg.mailopoly_search_verified:
         return "Email search awaits the operator read-state check."
+    if not mailboxes(cfg):
+        return "Select personal accounts."
     progress = c.execute(
         "SELECT outcome,checkpoint FROM email_progress WHERE mailbox=ANY(%s)",
         (mailboxes(cfg),),

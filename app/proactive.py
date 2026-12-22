@@ -154,6 +154,20 @@ def valid(c, cfg, row, now):
     if not turn or turn["occurred"].astimezone(cfg.zone).date() != day:
         return False
     state = turn["subject"]
+    if "packet" in state:
+        from . import intelligence, reasoning
+
+        role = "proactive" if name == "attention" else "review"
+        if (
+            not cfg.briefing_ai_enabled
+            or intelligence.mode(c, cfg) not in ("smart", "ai_first")
+            or (role == "proactive" and not cfg.proactive_daily_cap)
+            or reasoning.digest(
+                reasoning.packet(c, cfg, now, name + " briefing", role, ref)
+            )
+            != state["packet"]
+        ):
+            return False
     if name == "attention":
         attention.refresh(c, cfg, now)
         current = [[r["id"], r["revision"]] for r in eligible(c, cfg, now)]
