@@ -232,3 +232,28 @@ async def test_schema_consent(monkeypatch, stage, consent):
     calls = mock_index(monkeypatch, cfg)
     await email_verify.verify(cfg, stage, NOW, answers("READ ONLY", consent))
     assert calls == [mailopoly.ACCOUNTS]
+
+
+async def test_assumption_visible_in_full_verification(monkeypatch):
+    cfg = settings(
+        mailopoly_allowed_accounts=a,
+        mailopoly_search_verified=False,
+        mailopoly_email_only_account=a,
+    )
+
+    def adapt(row):
+        row["timestamp_received"] = row.pop("date")
+        del row["source"]
+
+    calls = mock_index(monkeypatch, cfg, adapt)
+    report = await email_verify.verify(
+        cfg,
+        "search",
+        NOW,
+        answers("READ ONLY", "SEARCH SYNTHETIC", "MATCH", "UNCHANGED"),
+    )
+    assert len(calls) == 4
+    assert report["Email channel identity"] == "ASSUMED"
+    assert "timestamp_received" in report["Time basis"]
+    assert report["Message schema"] == "PASS"
+    assert report["Scheduled sync"] == "WARN"

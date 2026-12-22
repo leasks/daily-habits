@@ -8,6 +8,26 @@ from . import correspondence as mail
 from . import db, mailopoly
 from .mailopoly import CoverageError, Message, Provider, address, authorised, selected
 
+# An unlabelled row with other channel metadata needs separate review.
+AMBIGUOUS_CHANNEL_FIELDS = frozenset(
+    {
+        "kind",
+        "type",
+        "message_type",
+        "provider",
+        "app",
+        "metadata",
+        "app_id",
+        "app_name",
+        "channel_id",
+        "account_type",
+        "mailbox_type",
+        "chat_id",
+        "conversation_id",
+        "platform",
+    }
+)
+
 
 def normalise(row, account, first, last, cfg, report=None):
     """Independent evidence checks, then one conversion for both verification and sync."""
@@ -17,10 +37,27 @@ def normalise(row, account, first, last, cfg, report=None):
 
     if not isinstance(row, dict) or account not in selected(cfg):
         raise CoverageError
-    stamp, format_info = timestamp(row.get("date"))
+    time_key = "date" if "date" in row else "timestamp_received"
+    stamp, format_info = timestamp(row.get(time_key))
+    if (
+        "date" in row
+        and "timestamp_received" in row
+        and timestamp(row["timestamp_received"])[0] != stamp
+    ):
+        stamp, format_info = None, "conflicting timestamps"
+    matched = (
+        isinstance(row.get("account"), str) and row["account"].casefold() == account
+    )
+    assumed = (
+        matched
+        and "source" not in row
+        and cfg.mailopoly_email_only_account.strip().casefold() == account
+    )
+
     identifier = row.get("email_id")
     channel = (
-        row.get("source") == "email"
+        (row.get("source") == "email" or assumed)
+        and (not assumed or AMBIGUOUS_CHANNEL_FIELDS.isdisjoint(row))
         and row.get("app_context") is None
         and row.get("result_source", "local") == "local"
         and all(
@@ -30,8 +67,7 @@ def normalise(row, account, first, last, cfg, report=None):
         and row.get("is_email", True) is True
     )
     checks = {
-        "Account filtering": isinstance(row.get("account"), str)
-        and row["account"].casefold() == account,
+        "Account filtering": matched,
         "Message identifier": isinstance(identifier, str)
         and bool(identifier.strip())
         and len(identifier) <= 512,
@@ -42,6 +78,12 @@ def normalise(row, account, first, last, cfg, report=None):
         for name, passed in checks.items():
             if report.get(name) != "FAIL":
                 report[name] = "PASS" if passed else "FAIL"
+        if assumed and channel:
+            report["Channel basis"] = "ASSUMED (email-only account)"
+        if channel and "Channel basis" in report:
+            report["Email channel identity"] = "ASSUMED"
+        if time_key == "timestamp_received" and time_key in row:
+            report["Time basis"] = "ASSUMED (timestamp_received)"
         if report.get("Unread indicator present") != "ABSENT":
             report["Unread indicator present"] = (
                 "PASS"
@@ -50,12 +92,12 @@ def normalise(row, account, first, last, cfg, report=None):
             )
         if not checks["Timestamp mapping"]:
             print(
-                "Require date with explicit zone in the requested UTC window ·",
-                format_info if "date" in row else "missing",
+                "Require date or timestamp_received with explicit zone in the requested UTC window ·",
+                format_info if time_key in row else "missing",
             )
         if not channel:
             print(
-                "Require explicit source=email and no conflicting channel or provider context."
+                "Check source, email-only account selection and conflicting channel or app metadata."
             )
         if not checks["Account filtering"]:
             print("Require a matching explicit account on each row.")
@@ -71,6 +113,8 @@ def normalise(row, account, first, last, cfg, report=None):
         if k in row and row[k] is not None and k != "snippet"
     }
     fields["date"] = stamp
+    if assumed:
+        fields["source"] = "assumed_email"
     if cfg.mailopoly_content_mode == "snippet" and isinstance(row.get("snippet"), str):
         fields["snippet"] = row["snippet"][:400]
     try:
@@ -100,9 +144,6 @@ def validate(data, account, first, last, offset, limit, cfg, *, report=None):
     if any(
         data.get(k)
         for k in (
-            "coverage",
-            "coverage_note",
-            "next_call",
             "ignored_operators",
             "ignored_filters",
             "partial",
@@ -112,6 +153,13 @@ def validate(data, account, first, last, offset, limit, cfg, *, report=None):
             "provider_error",
             "truncated",
         )
+    ):
+        raise CoverageError
+    # The indexed search normally includes a human-readable coverage note.
+    # Only structured evidence establishes whether the window is complete.
+    if any(data.get(k) is not None for k in ("coverage", "next_call")) or (
+        data.get("coverage_note") is not None
+        and not isinstance(data["coverage_note"], str)
     ):
         raise CoverageError
     if data.get("complete") is False or data.get("coverage_complete") is False:

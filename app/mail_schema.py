@@ -11,7 +11,7 @@ def vocabulary(words: str) -> frozenset[str]:
 
 
 DATES = vocabulary(
-    """date received_at received received_date received_datetime received_time sent_at sent
+    """date timestamp_received received_at received received_date received_datetime received_time sent_at sent
 sent_date sent_datetime message_date email_date created_at updated_at date_time
 datetime timestamp internal_date internalDate date_received date_sent time
 timestamp_ms sent_time receivedAt sentAt dateTime receivedDateTime sentDateTime"""
@@ -174,12 +174,15 @@ def describe(data, extra=False, *, advertised=False):
                 ", ".join(sorted(group.intersection(data.keys() | row.keys())))
                 or "absent",
             )
+        if "timestamp_received" in row or "source" not in row:
+            print("Fallback fields are assessed separately during message validation.")
         print(
             "Missing required row fields ·",
             ", ".join(
                 sorted(
                     {"email_id", "account", "source", "date", "subject", "sender_email"}
                     - row.keys()
+                    - ({"date"} if "timestamp_received" in row else set())
                 )
             )
             or "none",
@@ -198,6 +201,22 @@ def advertised_schema(schema, extra=False):
     print("Advertised outputSchema ·", "present" if schema is not None else "absent")
     if schema is not None:
         describe(schema, extra, advertised=True)
+
+
+def comparable(data):
+    """Only these optional search envelope properties may be omitted when null."""
+    if not isinstance(data, dict) or "results" not in data:
+        return data
+    return {
+        k: v
+        for k, v in data.items()
+        if v is not None or k not in ("coverage", "next_call")
+    }
+
+
+def conflict(left, right):
+    left, right = comparable(left), comparable(right)
+    return left != right or shape(left) != shape(right)
 
 
 def inspect_result(schema, structured, texts, extra=False):
@@ -231,7 +250,7 @@ def inspect_result(schema, structured, texts, extra=False):
         print("Schemas differ ·", any(shape(v) != shape(structured) for v in texts))
         print(
             "Representations conflict ·",
-            any(v != structured or shape(v) != shape(structured) for v in texts),
+            any(conflict(v, structured) for v in texts),
         )
     else:
         print("Schema comparison · unavailable")
@@ -262,11 +281,7 @@ def decode(result, observer=None):
         observer(structured, texts)
     if len(texts) > 1 or (structured is None and (len(blocks) != 1 or not texts)):
         raise CoverageError
-    if (
-        structured is not None
-        and texts
-        and (structured != texts[0] or shape(structured) != shape(texts[0]))
-    ):
+    if structured is not None and texts and (conflict(structured, texts[0])):
         raise CoverageError
     data = structured if structured is not None else texts[0]
     if not isinstance(data, dict) or data.get("error") or data.get("error_code"):

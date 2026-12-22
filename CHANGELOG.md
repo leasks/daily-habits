@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3 · Day 4.3 review candidate
+
+- Support timestamp_received and a per-address opt-in for missing email source. Report both assumptions during verification.
+- Allow null or omitted optional coverage and next_call fields and informational coverage notes. Continue rejecting conflicting responses and incomplete windows.
+- See [the upgrade and verification guide](MAILOPOLY_SCHEMA_FIX.md). No schema or SDK change.
+
+
 ## 0.4.2 · Day 4.2 review candidate
 
 - Add consent-gated Mailopoly schema probes, filtered field names and separate checks for account, ID, time, email channel and unread flags.

@@ -79,6 +79,7 @@ class Settings(BaseModel):
         "https://mcp.mailopoly.com", "https://mcp.mailopoly.com/"
     ] = "https://mcp.mailopoly.com"
     mailopoly_allowed_accounts: str = ""
+    mailopoly_email_only_account: str = ""
     mailopoly_search_verified: bool = False
     mailopoly_scheduled: bool = False
     mailopoly_sync_interval_minutes: int = Field(default=60, ge=15, le=1440)

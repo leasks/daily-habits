@@ -1,18 +1,22 @@
-# Mailopoly schema investigation · Aurora 0.4.2
+# Mailopoly schema investigation · Aurora 0.4.3
 
 **Keep search verification and scheduling off.** The Ubuntu trace establishes that the SDK authenticated, found the selected mailbox and returned a row. Keep the working key, Bearer header, endpoint, SDK and selected test address. Changing login addresses cannot supply missing response properties.
 
-## What failed
+## What changed in Day 4.3
 
-The trace showed account, answered, email_id, folder, read, sender_email, sender_name, subject and to. Four names were hidden. The earlier validator stopped at the missing source and the verifier suggested checking credentials. The row also lacked date. Neither the four names nor the actual MCP representations can be recovered from that output. The regression fixture uses four invented placeholders. No live mailbox was accessed during development.
+The second operator trace identified a zoned ISO 8601 timestamp_received on both representations, with no date or source. Aurora now uses timestamp_received when date is absent. Both must agree when present. The meaning for sent mail remains an operator assumption. Check the order and UTC day against sent and received examples.
 
-The earlier client preferred structuredContent and only tried textual JSON when structured content was absent. The new probe shows both shapes and any advertised outputSchema. A single JSON object can stand alone. If both forms exist they must agree in fields, types and values. Conflicting or multiple JSON results are rejected without joining records. The SDK can reject a response before Aurora sees it. In that case review the advertised schema and seek a provider clarification.
+**An omitted source defaults to rejection.** To accept it for one email-only mailbox, set MAILOPOLY_EMAIL_ONLY_ACCOUNT to that exact address after upgrade. The address must independently appear in MAILOPOLY_ALLOWED_ACCOUNTS and on the row. An explicit null, empty or non-email source still fails, as do conflicting channel fields, app context or ambiguous metadata. The normalised message marks the channel as assumed_email. No additional field is stored in the database.
 
-Verification and runtime now share one conversion in app/email_sync.py. It preserves the original message ID, checks the selected account on each row, requires source=email and rejects conflicting channel evidence. Sender, subject, email_id, mailbox selection and a local index result cannot prove email origin. A rejected page cannot advance its checkpoint. Runtime may still record failure backoff. The verifier opens no database and stores no mail or progress.
+This exception depends on the operator keeping the connection email-only. Unlabelled app messages could be misclassified. Clear the setting, disable scheduling and restart any active worker before connecting another channel. Repeat verification after changes.
 
-## Upgrade a managed Ubuntu Day 4.1 installation
+The structured response showed null coverage and next_call where textual JSON omitted both. Aurora accepts that difference only at the search envelope. The raw schemas may differ while Representations conflict is False. Other differences still block the page, including different values under redacted labels. The connector describes coverage_note as explanatory text. Aurora accepts that string and still rejects any non-null coverage or next_call, ignored filters, gaps in indexed history and incomplete results.
 
-Use a private terminal as the normal deployment user. Run each block separately in the same shell. Stop on any error, unexpected files, divergent history, unhealthy installation or mismatch. Start from a clean Day 4.1 checkout with the development venv. For an unmanaged installation see [Git migration](docs/MIGRATE_TO_GIT.md).
+Verification and runtime use the same normaliser. A rejected page cannot advance its checkpoint. The verifier opens no database and stores no mail or progress. Development tests used synthetic messages only.
+
+## Upgrade a managed Ubuntu Day 4.2 installation
+
+Use a private terminal as the normal deployment user. Run each block separately in the same shell. Stop on any error, unexpected files, divergent history, unhealthy installation or mismatch. Start from a clean Day 4.2 checkout with the development venv. For an unmanaged installation see [Git migration](docs/MIGRATE_TO_GIT.md).
 
 ```bash
 cd ~/aurora-source
@@ -28,7 +32,7 @@ git log --oneline HEAD.."$pin"
 git diff HEAD "$pin" -- Makefile scripts app tests requirements.txt requirements-mailopoly.txt sql systemd
 ```
 
-Check the origin is leasks/daily-habits. Compare the full SHA with the reviewed 0.4.2 commit on [PR 20](https://github.com/leasks/daily-habits/pull/20). Stop if the branch has moved beyond the reviewed candidate. Fast-forward the local checkout and inspect the plan.
+Check the origin is leasks/daily-habits. Compare the full SHA with the reviewed 0.4.3 commit on [PR 20](https://github.com/leasks/daily-habits/pull/20). Stop if the branch has moved beyond the reviewed candidate. Fast-forward the local checkout and inspect the plan.
 
 ```bash
 git switch feature/aurora-day-four
@@ -39,7 +43,7 @@ make version
 make upgrade-plan TARGET="${pin:?Review the fetched commit}"
 ```
 
-Expect source 0.4.2, deployed 0.4.1, schema 11, a reviewed manifest and passing offline tests. No package reinstall or migration is needed. Back up and rehearse recovery using only a trusted dump.
+Expect source 0.4.3, deployed 0.4.2, schema 11, a reviewed manifest and passing offline tests. No package reinstall or migration is needed. Back up and rehearse recovery using only a trusted dump.
 
 ```bash
 sudo -u postgres env RETENTION_DAYS=9999 /opt/aurora/scripts/backup.sh
@@ -61,7 +65,7 @@ sudo systemctl status aurora.service --no-pager
 sudo systemctl list-timers --all 'aurora*' --no-pager
 ```
 
-Require deployed 0.4.2 at the reviewed SHA, schema 11 and the previous service and timer states. For rollback after a completed upgrade, verify the pointer identifies the intended Day 4.1 snapshot. Skip rollback if automatic recovery already restored it. Drain pending work, run the following from the 0.4.2 checkout and confirm ROLLBACK only for the correct snapshot.
+Require deployed 0.4.3 at the reviewed SHA, schema 11 and the previous service and timer states. For rollback after a completed upgrade, verify the pointer identifies the intended Day 4.2 snapshot. Skip rollback if automatic recovery already restored it. Drain pending work, run the following from the 0.4.3 checkout and confirm ROLLBACK only for the correct snapshot.
 
 ```bash
 cd ~/aurora-source
@@ -74,7 +78,18 @@ make health
 
 Rollback restores code and managed service files. Leave schema 11 and existing records intact. See [recovery](docs/ROLLBACK.md) if checks fail.
 
-## Run the diagnostic privately
+## Configure the exception and test privately
+
+Run `sudoedit /etc/aurora/aurora.env`. Replace the example below with the exact address already selected for testing. Do not copy the example address literally or use a wildcard. The verifier reads the file on each invocation.
+
+```dotenv
+MAILOPOLY_EMAIL_ONLY_ACCOUNT=synthetic@example.invalid
+MAILOPOLY_SEARCH_VERIFIED=false
+MAILOPOLY_SCHEDULED=false
+```
+
+Leave the existing key, endpoint and allowlist intact. To revert to strict handling, remove MAILOPOLY_EMAIL_ONLY_ACCOUNT. Remove it before rolling back to Day 4.2 as well. Restart the worker after changing settings used by the running service.
+
 
 1. Inspect the existing configuration with `sudoedit /etc/aurora/aurora.env`. Keep MAILOPOLY_ENABLED=true, MAILOPOLY_SEARCH_VERIFIED=false, MAILOPOLY_SCHEDULED=false and MAILOPOLY_CONTENT_MODE=metadata. MAILOPOLY_ALLOWED_ACCOUNTS must select exactly one active, isolated personal test mailbox containing only synthetic mail. Exclude employer systems from the connection. Confirm read permission alone in Mailopoly Security. Never paste the configuration or secret.
 2. Prepare two indexed examples dated today UTC at different times, one received and unread and one sent. Disable automatic mark-read previews. Record order, folders, direction and flags privately without opening either item.
@@ -97,7 +112,7 @@ sudo -u aurora make -C /opt/aurora email-schema
 sudo -u aurora make -C /opt/aurora email-schema-local
 ```
 
-### Example excerpt from a synthetic response
+### Example excerpt from a synthetic response missing both timestamps with the exception disabled
 
 ```text
 Advertised outputSchema · absent
@@ -134,15 +149,15 @@ Production ingestion · DISABLED in verifier
 | WARN / DISABLED | Review the limitation. The verifier cannot enable ingestion. Check the actual configuration separately. |
 | Advertised properties and representations | Direct field-set comparison includes optional fields. Missing declarations or withheld references limit comparison. Schemas differ compares structure. Representations conflict also checks values. Stop on conflict. |
 | Account and identifier | Discovery checks active selection. Filtering compares the returned address. A present ID still needs a repeat search to establish stability. |
-| Timestamp | Only date is mapped. Supported formats include zoned ISO 8601/RFC 3339, RFC 2822 with numeric zone or GMT/UTC, and 10 or 13 digit Unix integers in seconds or milliseconds within the requested UTC dates. Unknown zones, invalid dates and out-of-range results fail. |
-| Channel and direction | Only an explicit email source qualifies. Direction uses sent_by_user, then email_type, then sender comparison. Aliases can mislead. Verify manually. |
-| Coverage and pagination | Check indexed_history_start covers the window, no coverage warnings or ignored filters, correct offsets, coherent total_count and distinct rows. A coverage_note can block ingestion. The index boundary cannot date an individual message. |
+| Timestamp | Aurora prefers date and accepts timestamp_received when date is absent. Supported formats include zoned ISO 8601/RFC 3339, RFC 2822 with numeric zone or GMT/UTC, and 10 or 13 digit Unix integers in seconds or milliseconds within the requested UTC dates. Unknown zones, invalid dates and out-of-range results fail. |
+| Channel and direction | ASSUMED means the mailbox exception was used. Direction uses sent_by_user, then email_type, then sender comparison. Aliases can mislead. Verify manually. |
+| Coverage and pagination | Check indexed_history_start covers the window, no coverage warnings or ignored filters, correct offsets, coherent total_count and distinct rows. A text coverage_note is informational. The index boundary cannot date an individual message. |
 
-## Evidence still needed and safe retest
+## Repeat the full controlled probe
 
-Share only reviewed, sanitised field paths, types, timestamp classifications, representation comparison and check statuses. Omit values, identifiers, URLs, private labels, screenshots and raw responses. Request Mailopoly documentation for the per-message delivery or sent time, timezone and units, and a positive email-only discriminator or guaranteed email-only contract excluding messaging apps. Ask whether the same guarantees apply to both representations. An aware timestamp candidate could still be an update time. No alternative names have been promoted to verified mappings.
+Expect PASS Timestamp mapping and PASS Message schema if all other checks succeed. ASSUMED indicates reliance on the configured mailbox or timestamp fallback. These are operator choices without provider guarantees. The raw schema can still list source as missing. If Representations conflict remains True, share only the reviewed diagnostic labels and statuses. Never share values, secrets, message IDs, addresses or raw responses.
 
-Once the evidence supports the mapping and a tested build accepts the sample, repeat steps 1–4 and then run the full controlled probe.
+After the single-row check succeeds, run the following against the same two synthetic messages.
 
 ```bash
 sudo -u aurora make -C /opt/aurora email-verify STAGE=search

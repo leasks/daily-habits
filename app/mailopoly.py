@@ -32,7 +32,7 @@ class CoverageError(Exception):
 
 
 class Message(BaseModel):
-    source: Literal["email"]
+    source: Literal["email", "assumed_email"]
     account: str
     email_id: str = Field(min_length=1, max_length=512)
     thread_id: str | None = None

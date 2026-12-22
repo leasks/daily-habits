@@ -2,13 +2,15 @@
 
 **Keep message search and scheduled sync disabled until the operator checks below pass.** Aurora uses a separate developer credential. A ChatGPT connection supplies no authorisation to the Mac mini. Workday capture needs neither a Mailopoly key nor its SDK.
 
-## Day 4.2 schema discovery
+## Day 4.3 schema discovery
 
-Authentication, discovery and search inputs passed on the operator’s installation. The sample lacked both `date` and `source`. Keep the working credential, endpoint and SDK. See [the Day 4.2 runbook](../MAILOPOLY_SCHEMA_FIX.md) for the upgrade, redacted sample and interpretation.
+Authentication, discovery and search inputs passed on the operator’s installation. The sample lacked both `date` and `source`. Keep the working credential, endpoint and SDK. See [the Day 4.3 runbook](../MAILOPOLY_SCHEMA_FIX.md) for the upgrade, redacted sample and interpretation.
 
 After step 2 below, prepare the isolated synthetic mailbox described in step 3. Run `sudo -u aurora make -C /opt/aurora email-schema`. Confirm READ ONLY then SEARCH SYNTHETIC. This reads one result at offset zero. The optional `email-schema-local` variant adds LOCAL NAMES before search and recognises extra combinations of reviewed schema words. Both commands make a live read. Never use either on real correspondence. Check unread flags after every attempt.
 
-The diagnostic compares advertised output properties, structured content and textual JSON. Conflicting results are rejected. The same normaliser checks every verification and runtime row. Only the explicit message date with a known zone or a supported Unix representation in range can establish time. Only an explicit email source without conflicting channel evidence can establish channel. Candidate names are clues until the provider confirms their meaning. Leave both switches off on any unresolved discrepancy.
+The diagnostic compares advertised output properties, structured content and textual JSON. Conflicting results are rejected. The same normaliser checks every verification and runtime row. A missing date can use timestamp_received under the same zone and window checks. If both fields exist they must agree. Only null and omitted coverage or next_call at the search envelope are equivalent. An informational coverage_note string is allowed. Actual coverage blocks or follow-up requests still stop ingestion.
+
+By default every row needs source=email. For an email-only connection the operator may set MAILOPOLY_EMAIL_ONLY_ACCOUNT to one exact allowlisted address. A matching row with no source and no conflicting channel evidence then qualifies as assumed email. Explicit null and non-email sources still fail. ASSUMED in the report marks operator assumptions about time or channel. Unlabelled app messages could be misclassified. Clear this setting before linking other channels and restart the worker. Leave both switches off on unresolved discrepancies.
 
 ## Official documentation review · 22 December 2026
 
@@ -16,7 +18,7 @@ All three requested guides returned HTTP 200. This was a review of public docume
 
 | Source | What it confirms | What Aurora does |
 |---|---|---|
-| [Email for AI agents](https://www.mailopoly.com/email-for-ai-agents/) and [Connect](https://www.mailopoly.com/connect/) | One connection can cover every linked mailbox and messaging channel. Individual-account search is supported. | Send one selected address per search. Require an explicit mailbox and an email source on every returned item. |
+| [Email for AI agents](https://www.mailopoly.com/email-for-ai-agents/) and [Connect](https://www.mailopoly.com/connect/) | One connection can cover every linked mailbox and messaging channel. Individual-account search is supported. | Send one selected address per search. Require an explicit mailbox on every returned item and apply the channel policy above. |
 | [Any agent, script or scheduled job](https://www.mailopoly.com/agents/any-agent/) and [MCP setup](https://www.mailopoly.com/mcp/) | The endpoint is https://mcp.mailopoly.com over Streamable HTTP. Browserless jobs can use a developer API key in the Authorization header. OAuth 2.1 is also available. Switchboard registration needs change permission. | Use the Python MCP SDK and only that origin, with optional trailing slash. No redirects, environment proxies, OAuth fallback, agent registration, wake scripts or webhooks. The alternate support URL is outside the allowlist. |
 | [AI email access](https://www.mailopoly.com/security/ai-email-access/) | Reading, making changes and sending are separate grants. Assistant connections can be inspected and revoked under Settings → Security → Connected AI assistants. Mailopoly itself uses internal and third-party AI. | Require reading only and a personal-only account. Aurora does no additional email AI processing. Confirm revocation for the specific developer key separately. |
 | [Mailopoly reference](https://www.mailopoly.com/llms-full.txt) | The connection is included with an active subscription or trial. Tool calls are audit-logged. | Check entitlement before diagnosis. Keep outgoing queries limited to account and window filters. |
@@ -38,7 +40,7 @@ The installed Mailopoly Inbox connector declarations describe the following two 
 | Permitted tool | Scope and checks |
 |---|---|
 | `list_email_accounts` | No arguments. Accept only `kind=mailbox` and a valid address. Reject duplicate mailbox addresses. Only active or connected selected mailboxes with no explicit sync or permission failure qualify. The private accounts command can display unselected mailbox addresses. |
-| `search_emails` | Require the search attestation and an exact selected address. Send an empty query, UTC start and end dates, oldest sort, offset and limit up to 50. Reject missing or mismatched account, missing or non-email source, app context, live-provider rows, ignored filters, coverage gaps and invalid pagination. |
+| `search_emails` | Require the search attestation and an exact selected address. Send an empty query, UTC start and end dates, oldest sort, offset and limit up to 50. Reject missing or mismatched account, missing source outside the exception, non-email source, app context, live-provider rows, ignored filters, coverage gaps and invalid pagination. |
 
 All other tools are denied, including detail reads that can return attachment text. Aurora never follows a suggested next call. No deep search, write, mark-read, task, link, attachment or messaging operation is issued. The service may independently search outside the index. Refusing those results cannot prevent upstream processing. A key may cover the whole connected estate. Never use an estate containing employer systems. Aurora cannot determine whether an address is personal.
 

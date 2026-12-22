@@ -193,3 +193,93 @@ async def test_rejected_page_preserves_checkpoint(conn):
             and after["page_offset"] == before["page_offset"]
         )
         assert len(c.execute("SELECT * FROM email_sources").fetchall()) == 1
+
+
+def observed_row(**extra):
+    row = message(account, "stable", "Please confirm school arrangements", read=False)
+    row["timestamp_received"] = row.pop("date")
+    del row["source"]
+    return row | extra
+
+
+opted = settings(
+    mailopoly_allowed_accounts=account, mailopoly_email_only_account=account.upper()
+)
+
+
+def test_operator_compatibility():
+    row = observed_row()
+    envelope = {
+        "results": [row],
+        "indexed_history_start": day.isoformat(),
+        "coverage_note": "Indexed window",
+        "total_count": 1,
+        "offset": 0,
+    }
+    both = response(envelope | {"coverage": None, "next_call": None}, envelope)
+    data = mail_schema.decode(both)
+    report = {}
+    messages, count = email_sync.validate(
+        data, account, day, day, 0, 1, opted, report=report
+    )
+    assert count == 1 and messages[0].source == "assumed_email"
+    assert messages[0].date == NOW and messages[0].email_id == "stable"
+    assert report["Email channel identity"] == "ASSUMED"
+    assert report["Timestamp mapping"] == "PASS"
+    assert (
+        email_sync.normalise(row | {"source": "email"}, account, day, day, cfg).source
+        == "email"
+    )
+    for settings_to_test in (
+        cfg,
+        opted.model_copy(update={"mailopoly_email_only_account": PERSONAL[1]}),
+    ):
+        with pytest.raises(mailopoly.CoverageError):
+            email_sync.validate(data, account, day, day, 0, 1, settings_to_test)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"source": None},
+        {"source": "teams"},
+        {"source": ""},
+        {"channel": "whatsapp"},
+        {"app_context": {}},
+        {"metadata": {"source": "slack"}},
+        {"kind": "chat"},
+        {"account": PERSONAL[1]},
+        {"result_source": "provider"},
+        {"is_email": False},
+        {"date": None},
+        {"date": (NOW + timedelta(minutes=1)).isoformat()},
+        {"timestamp_received": "2026-06-12T15:00:00"},
+        {"timestamp_received": (NOW - timedelta(days=1)).isoformat()},
+    ],
+)
+def test_operator_exception_rejects_conflict(extra):
+    with pytest.raises(mailopoly.CoverageError):
+        email_sync.normalise(observed_row(**extra), account, day, day, opted)
+
+
+@pytest.mark.parametrize(
+    "difference",
+    [
+        {"coverage": {}},
+        {"next_call": {}},
+        {"other": None},
+        {"results": [observed_row(source=None)]},
+    ],
+)
+def test_only_optional_null_envelope_fields(difference):
+    page = {"results": [observed_row()]}
+    with pytest.raises(mailopoly.CoverageError):
+        mail_schema.decode(response(page, page | difference))
+
+
+async def test_assumed_runtime_deduplication(conn):
+    idx = Index([observed_row()])
+    await email_sync.sync(conn, opted, NOW, fixture=idx)
+    await email_sync.sync(conn, opted, NOW + timedelta(minutes=30), fixture=idx)
+    with db.transaction(conn, opted) as c:
+        assert len(c.execute("SELECT * FROM email_sources").fetchall()) == 1

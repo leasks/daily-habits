@@ -265,7 +265,7 @@ async def verify(cfg, stage, now, ask=input):
     report["Scheduled sync"] = (
         "WARN"
         if all(
-            v.startswith("PASS")
+            v.startswith(("PASS", "ASSUMED"))
             for k, v in report.items()
             if k not in ("Scheduled sync", "Unread indicator present")
         )
@@ -284,6 +284,8 @@ async def run(cfg, stage, now):
         ):
             status = "OPERATOR REQUIRED"
         print(status, name)
+    if "Channel basis" in report or "Time basis" in report:
+        print("Review assumptions against the native mailbox before enabling sync.")
     print("Production ingestion · DISABLED in verifier")
     print(
         "No settings or checkpoints changed. Review results and preview before scheduling."
