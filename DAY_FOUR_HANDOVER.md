@@ -50,21 +50,40 @@ make version
 
 ## 3. Run the offline demo and plan
 
-Reuse your existing development venv. The first two installation commands below are only needed if it is absent or incomplete. The optional SDK enables the mock transport and discovery tests. Skip the three devpins lines if you cannot install it without changing pinned dependencies. Never replace the live venv with this one.
+**The offline demo needs no Mailopoly SDK, key or requirements-mailopoly.txt.** If pip reported that file missing after installing the development dependencies, skip the optional install. From the reviewed Day 4 source checkout with a working development venv, run just the demo.
+
+```bash
+cd ~/aurora-source && make intelligence-demo
+```
+
+Expect 14 simulated exchanges with route labels. If the development venv is absent or incomplete, set it up below and retry the demo. Keep the live venv separate.
 
 ```bash
 cd ~/aurora-source
 test -x .venv/bin/python || python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pip check
+make intelligence-demo
+```
+
+**Optional Mailopoly test coverage.** The SDK enables the mock transport and discovery tests. Skip this whole block for the ordinary demo. The file is tracked in the Day 4 source root. If it is missing, check `pwd`, `git status --short --branch` and `git ls-tree HEAD -- requirements-mailopoly.txt`. An empty listing means the checked-out commit lacks the file. Return to section 2 to review the branch. If Git lists a locally deleted file, inspect the change before restoring it.
+
+```bash
+cd ~/aurora-source
 devpins=$(mktemp)
 .venv/bin/python -m pip freeze > "$devpins"
 .venv/bin/python -m pip install -c "$devpins" -r requirements-mailopoly.txt
 .venv/bin/python -m pip check
-make intelligence-demo
+```
+
+**Upgrade plan.** After the demo, use the reviewed pin from section 2 in the same shell.
+
+```bash
+cd ~/aurora-source
 make upgrade-plan TARGET="${pin:?Review the target first}"
 ```
 
-Expect 14 simulated exchanges with route labels. The plan checks a fresh Git archive and the live file manifest where installed. Verify the SHA, changed files, dependencies and offline tests. No sudo or deployment occurs in this step.
+The plan checks a fresh Git archive and the live file manifest where installed. Verify the SHA, changed files, dependencies and offline tests. No sudo or deployment occurs in this step.
 
 ## 4. Verify recovery before upgrading
 
@@ -318,5 +337,5 @@ Schema 10 and stored information remain. This never rewinds the database. Earlie
 - Day 3 base c237b788724b372c81371d31a74799ddb4636367. Branch feature/aurora-day-four. Review [PR #20](https://github.com/leasks/daily-habits/pull/20). After #19 lands, inspect the comparison with main. If only Day 4 remains, use Edit on #20 and change the base to main. If Day 3 was squash-merged and duplicate changes appear, review a separate clean branch carrying the Day 4 commits before changing the PR. Never force-push or merge automatically.
 - Static review covered routing, permissions, strict output handling, budget locking, migrations, backup and release controls. The baseline passed 236 tests. The updated suite passed 349 tests with disposable PostgreSQL, including 55 synthetic evaluation cases, 83 Mailopoly tests, a populated Day 3 migration replay, owner isolation and an isolated backup restore and transfer rehearsal.
 - make lint, pip check, user-mode systemd verification, Workday preview, original demo, conversation demo, passive capture demo and intelligence demo passed. Providers and Telegram were simulated. No personal data or paid calls were used.
-- The unprivileged upgrade planner fetched the remote archive at 0a715008891c256fb04995d1bf3b69be88bc3f2c and passed all 349 tests in 75.33 seconds. The Cloud machine has no installed /opt/aurora to compare. The final documentation commit updates the handover and engineering guidance only. All 19 Bash blocks were syntax-checked. Repeat the plan on the target server.
+- The unprivileged upgrade planner fetched the remote archive at 0a715008891c256fb04995d1bf3b69be88bc3f2c and passed all 349 tests in 75.33 seconds. The Cloud machine has no installed /opt/aurora to compare. Subsequent changes are documentation only. The 14-turn demo also passed with the optional requirements file absent and MCP imports blocked. All 22 Bash blocks were syntax-checked. Repeat the plan on the target server.
 - Outstanding checks include real model availability, rates, semantic quality and latency, Mailopoly account scope and unread flags, Ubuntu identity, privileged deployment, live Telegram, calendar and system timers. No live service was tested or deployed. See [Day 5](docs/DAY_FIVE.md).
