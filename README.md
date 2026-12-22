@@ -2,11 +2,15 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 4.1 handover](DAY_FOUR_ONE_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 5 handover](DAY_FIVE_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 
 Try `Spent 40 minutes chasing weekly reports. Really frustrating.` Then `Actually that only took 30 minutes`, `/today`, `/undo` or `/week`. Use `/help` for commands. A calendar event is only a plan until confirmed.
+
+## Aurora 0.5.0 · planning and attention
+
+Say **Plan my day**, **What needs attention?** or **Do I have any clashes tomorrow?**. Review proposals under **Today**. Acceptance changes an internal plan only. The [local evaluation cycle](docs/PROACTIVE_ENGINE.md) defaults to briefings only, with no extra messages or proactive AI spend. Mailopoly remains optional. [Try the synthetic week](docs/PROACTIVE_WEEK.md) or follow the [Telegram guide](docs/USER_GUIDE.md).
 
 ## Conversation and buttons in 0.4.1
 
@@ -28,6 +32,7 @@ python3 -m venv .venv
 # Only if native binaries are missing on a supported development platform
 # .venv/bin/python -m pip install pgserver==0.1.4 shellcheck-py
 make doctor
+make proactive-demo
 make intelligence-demo
 make passive-capture-demo
 make workday-preview

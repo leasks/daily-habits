@@ -55,3 +55,12 @@ Previous candidate 0.4.2 retains schema 11. Read MAILOPOLY_SCHEMA_FIX.md before 
 ## Day 4.3 Mailopoly
 
 Current candidate 0.4.3 uses schema 11. See MAILOPOLY_SCHEMA_FIX.md. The operator approved two assumptions after the second trace. Use timestamp_received only as a fallback and require matching instants for dual timestamps. Only an exact allowlisted MAILOPOLY_EMAIL_ONLY_ACCOUNT can accept an absent source with no conflicting evidence. Keep assumed provenance explicit. Reject null sources. Compare representations strictly except for omitted versus null coverage and next_call at the search envelope. A coverage_note string is informational. No live mailbox tests.
+
+## Day 5 engineering memory
+
+Release candidate 0.5.0 uses additive schema 12 on Day 4 tip 16895710843feace10e4cbe89e7e47f4c9914484, including 0.4.1 and both provider fixes. See DAY_FIVE_HANDOVER.md and docs/DAY_FIVE_AUDIT.md. Use the Day 5 driver for health and rollback on 12. Next migration is 013. No new service or required package.
+
+- app/jobs.py runs the existing minute tick. Under owner lock 817361, reserve explicit reminders, run scheduled reviews, then invoke app/proactive.py once per configured UTC slot. BRIEFINGS_ONLY is the default. Preserve the daily ceiling, one reserved slot, leave, cooldown and fail-closed worker revalidation. Mark surface only after the last delivered chunk. Keep secrets and private text out of diagnostics.
+- app/attention.py owns source keys and versions. app/promises.py separates due dates and exact instants. app/capacity.py treats employment hours as unknown even with debriefs off. app/briefings.py and app/planning.py propose local outcomes. Only owner actions accept plans and confirm decision drafts in app/journal.py. Never turn calendar plans into attendance or missing records into time saved. app/measurement.py rechecks trial samples.
+- Proactive synthesis requires separate positive PROACTIVE_DAILY_CAP, an enhanced mode, briefing permission and at least two eligible manual promises. Never pass a summary, mail, calendar, plan, decision or raw Workday input to a model. Keep read-state verification mandatory even for previously indexed mail in Telegram.
+- Run make proactive-demo and make simulate-week alongside make lint, make test, scripts/verify_units.sh, existing demos and previews. Test new tables with forced RLS, populated migration replay and isolated transfer. No live provider tests, paid evaluations, production changes or automatic menu installation.
