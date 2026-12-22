@@ -139,3 +139,96 @@ async def test_unsupported(monkeypatch):
     calls = mock_index(monkeypatch, cfg, bad=True)
     report = await email_verify.verify(cfg, "search", NOW, answers("READ ONLY"))
     assert calls == [mailopoly.ACCOUNTS] and report["Account filtering"] == "FAIL"
+
+
+def observed(row):
+    row.clear()
+    row.update(
+        account=a,
+        answered=False,
+        email_id="id-private",
+        folder="private-folder",
+        read=False,
+        sender_email="contact@example.invalid",
+        sender_name="Private sender",
+        subject="Private subject",
+        to="private-recipient",
+        synthetic_001=1,
+        synthetic_002=2,
+        synthetic_003=3,
+        synthetic_004=4,
+    )
+
+
+@pytest.mark.parametrize("stage", ["schema", "schema-local", "search"])
+async def test_live_shape(conn, stage, monkeypatch, capsys):
+    cfg = settings(mailopoly_allowed_accounts=a, mailopoly_search_verified=False)
+    calls = mock_index(monkeypatch, cfg, observed)
+    confirm = ["READ ONLY"]
+    if stage == "schema-local":
+        confirm.append("LOCAL NAMES")
+    report = await email_verify.verify(
+        cfg, stage, NOW, answers(*confirm, "SEARCH SYNTHETIC")
+    )
+    assert calls == [mailopoly.ACCOUNTS, mailopoly.SEARCH]
+    for name in (
+        "Authentication",
+        "Mailbox discovery",
+        "Selected account match",
+        "Search request",
+        "Message identifier",
+        "Account filtering",
+        "Unread indicator present",
+    ):
+        assert report[name] == "PASS"
+    for name in ("Timestamp mapping", "Email channel identity", "Message schema"):
+        assert report[name] == "FAIL"
+    assert report["Pagination"] == report["Scheduled sync"] == "BLOCKED"
+    output = capsys.readouterr().out
+    if stage != "search":
+        assert "Missing required row fields · date, source" in output
+        assert "root.results[].to str" in output
+    assert not any(
+        item in output
+        for item in (
+            "private",
+            "Private",
+            "example.invalid",
+            "synthetic_00",
+            "offline-fixture",
+        )
+    )
+    with db.transaction(conn, cfg) as c:
+        for table in ("email_sources", "follow_ups", "email_progress"):
+            assert not c.execute("SELECT 1 FROM " + table).fetchone()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"mailopoly_scheduled": True},
+        {"mailopoly_search_verified": True},
+        {"mailopoly_allowed_accounts": ""},
+        {"mailopoly_allowed_accounts": ",".join(PERSONAL)},
+    ],
+)
+async def test_schema_gate(monkeypatch, options):
+    cfg = settings(
+        **(
+            {"mailopoly_allowed_accounts": a, "mailopoly_search_verified": False}
+            | options
+        )
+    )
+    calls = mock_index(monkeypatch, cfg)
+    await email_verify.verify(cfg, "schema", NOW, answers())
+    assert not calls
+
+
+@pytest.mark.parametrize(
+    "stage,consent", [("schema", "no"), ("schema-local", "SEARCH SYNTHETIC")]
+)
+async def test_schema_consent(monkeypatch, stage, consent):
+    cfg = settings(mailopoly_allowed_accounts=a, mailopoly_search_verified=False)
+    calls = mock_index(monkeypatch, cfg)
+    await email_verify.verify(cfg, stage, NOW, answers("READ ONLY", consent))
+    assert calls == [mailopoly.ACCOUNTS]

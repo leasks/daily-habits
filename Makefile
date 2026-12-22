@@ -61,3 +61,9 @@ $(menu_ops):
 	@$(PY) -m app.cli $@
 usability-demo:
 	@scripts/disposable.sh usability_demo
+
+.PHONY: email-schema email-schema-local
+email-schema:
+	@$(PY) -m app.cli email-verify schema
+email-schema-local:
+	@$(PY) -m app.cli email-verify schema-local

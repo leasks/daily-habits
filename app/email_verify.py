@@ -1,12 +1,19 @@
 """Interactive MCP readiness check. No database connection or persistent attestation."""
 
 from datetime import UTC
-from importlib.util import find_spec
 
-from . import email_sync, mailopoly
+from . import email_sync, mail_schema, mailopoly
 
 CHECKS = (
     "Authentication",
+    "Mailbox discovery",
+    "Selected account match",
+    "Search inputs",
+    "Search request",
+    "Message identifier",
+    "Timestamp mapping",
+    "Email channel identity",
+    "Unread indicator present",
     "Account filtering",
     "Read-only permission",
     "Message schema",
@@ -18,101 +25,62 @@ CHECKS = (
     "Unread preservation",
     "Scheduled sync",
 )
-# Only print literal, reviewed field names. Unknown keys themselves may contain addresses or IDs.
-FIELDS = {
-    "account",
-    "mailbox",
-    "account_email",
-    "email_account",
-    "account_id",
-    "mailbox_id",
-    "source",
-    "result_source",
-    "email_id",
-    "id",
-    "date",
-    "timestamp",
-    "sender_email",
-    "sender_name",
-    "subject",
-    "snippet",
-    "categories",
-    "folder",
-    "answered",
-    "thread_id",
-    "sent_by_user",
-    "read",
-    "is_read",
-    "unread",
-    "email_type",
-    "app_context",
-}
-REQUIRED = {"account", "source", "email_id", "sender_email", "subject", "date"}
 
 
-def inspect(row):
-    if not isinstance(row, dict):
-        raise TypeError
-    print(
-        "Row schema ·",
-        ", ".join(
-            f"{k} {type(row[k]).__name__}" for k in sorted(FIELDS.intersection(row))
-        ),
-    )
-    print("Additional fields (names withheld) ·", len(set(row) - FIELDS))
-    if missing := REQUIRED - set(row):
-        print("Missing ·", ", ".join(sorted(missing)))
-    print(
-        "Read indicator ·",
-        "present" if {"read", "unread", "is_read"}.intersection(row) else "unavailable",
-    )
+def sdk_ready():
+    try:
+        from mcp import ClientSession
+        from mcp.client.streamable_http import streamable_http_client
+
+        return callable(ClientSession) and callable(streamable_http_client)
+    except Exception:
+        return False
 
 
-async def probe(provider, cfg, today, report):
+async def probe(provider, cfg, today, report, stage):
     (account,) = mailopoly.selected(cfg)
     samples = []
     counts = []
-    for offset in (0, 1, 0):
+    diagnostic = stage in ("schema", "schema-local")
+    if diagnostic:
+        schema = getattr(provider.tools[mailopoly.SEARCH], "outputSchema", None)
+        mail_schema.advertised_schema(schema, stage == "schema-local")
+
+    def observer(structured, texts):
+        report["Search request"] = "PASS"
+        report["Response representations"] = "FAIL"
+        if diagnostic:
+            mail_schema.inspect_result(
+                schema, structured, texts, extra=stage == "schema-local"
+            )
+
+    for offset in (0,) if diagnostic else (0, 1, 0):
+        report["Search request"] = "FAIL"
+        report["Response representations"] = "BLOCKED"
         data = await provider._read(
             mailopoly.SEARCH,
             mailopoly.search_args(account, today, today, offset, 1),
             test_day=today,
+            observer=observer,
         )
-        if not isinstance(data, dict):
-            raise TypeError
-        if rows := data.get("results"):
-            inspect(rows[0])
-            row = rows[0]
-            if (
-                not isinstance(row.get("account"), str)
-                or row["account"].casefold() != account
-            ):
-                report["Account filtering"] = "FAIL"
-                raise ValueError
-            if row.get("source") != "email":
-                print("FAIL · missing or non-email source")
-                raise ValueError
-        if any(
-            data.get(k)
-            for k in (
-                "coverage",
-                "coverage_note",
-                "ignored_filters",
-                "ignored_operators",
-                "next_call",
-                "partial",
-                "incomplete",
-            )
-        ):
-            report["Coverage"] = "FAIL"
+        report["Response representations"] = "PASS"
+        report["Message schema"] = "FAIL"
         messages, count = email_sync.validate(
-            data, account, today, today, offset, 1, cfg
+            data, account, today, today, offset, 1, cfg, report=report
         )
         if len(messages) != 1:
-            report["Pagination"] = "FAIL"
-            raise ValueError
+            print(
+                "Expected one synthetic result per page. Check the UTC day and index."
+            )
+            raise mailopoly.CoverageError
+        report["Pagination"] = "BLOCKED"
         samples.append(messages[0])
         counts.append(count)
+    if diagnostic:
+        print(
+            "Single sample only. Use email-verify STAGE=search for repeated pages and operator checks."
+        )
+        return
     a, b, again = samples
     report["Account filtering"] = "PASS"
     report["Message schema"] = "PASS"
@@ -135,8 +103,8 @@ async def probe(provider, cfg, today, report):
 
 
 async def verify(cfg, stage, now, ask=input):
-    if stage not in ("local", "discover", "search"):
-        raise ValueError("Use local, discover or search")
+    if stage not in ("local", "discover", "search", "schema", "schema-local"):
+        raise ValueError("Unknown verification stage")
     report = dict.fromkeys(CHECKS, "NOT VERIFIED")
     try:
         mailopoly.header(cfg)
@@ -146,7 +114,7 @@ async def verify(cfg, stage, now, ask=input):
     checks = {
         "Official origin": cfg.mailopoly_mcp_url
         in (mailopoly.ENDPOINT, mailopoly.ENDPOINT + "/"),
-        "SDK installed": find_spec("mcp") is not None,
+        "SDK installed": sdk_ready(),
         "Enabled": cfg.mailopoly_enabled,
         "Raw key and header": header,
         "Read tool allowlist": mailopoly.ALLOWED
@@ -161,7 +129,7 @@ async def verify(cfg, stage, now, ask=input):
     print("Selected mailbox count ·", len(accounts))
     if stage == "local" or not all(checks.values()):
         return report
-    search = stage == "search"
+    search = stage in ("search", "schema", "schema-local")
     if search and (
         len(accounts) != 1 or cfg.mailopoly_scheduled or cfg.mailopoly_search_verified
     ):
@@ -178,9 +146,21 @@ async def verify(cfg, stage, now, ask=input):
         return report
     report["Read-only permission"] = "PASS (operator)"
     today = now.astimezone(UTC).date()
+    phase = "MCP initialisation or tool discovery"
+    report[phase] = "FAIL"
     try:
         async with mailopoly.connect(cfg) as provider:
+            report[phase] = "PASS"
+            phase = "Mailbox discovery"
             health = await provider.accounts()
+            report["Mailbox discovery"] = "PASS"
+            report["Selected account match"] = (
+                "PASS"
+                if accounts
+                and all(health.get(a) in ("active", "connected") for a in accounts)
+                else "FAIL"
+            )
+            phase = "Search inputs"
             report["Authentication"] = "PASS"
             status = provider.search_check(health, today)
             print(
@@ -188,6 +168,9 @@ async def verify(cfg, stage, now, ask=input):
                 sum(health.get(a) in ("active", "connected") for a in accounts),
             )
             print("Search input schemas ·", status)
+            report["Search inputs"] = (
+                "PASS" if status == "compatible inputs only" else "FAIL"
+            )
             if status != "compatible inputs only":
                 if accounts:
                     report["Account filtering"] = "FAIL"
@@ -198,24 +181,72 @@ async def verify(cfg, stage, now, ask=input):
                 "Use only synthetic mail dated today UTC. Record the order, folders and unread flags in the native mailbox without opening the messages."
             )
             if (
-                ask("Type SEARCH SYNTHETIC to read offsets 0, 1 and 0 with limit one: ")
+                stage == "schema-local"
+                and ask(
+                    "Private terminal only. Type LOCAL NAMES for additional filtered schema labels: "
+                )
+                != "LOCAL NAMES"
+            ):
+                return report
+            target = "offset 0" if stage != "search" else "offsets 0, 1 and 0"
+            if (
+                ask(f"Type SEARCH SYNTHETIC to read {target} with limit one: ")
                 != "SEARCH SYNTHETIC"
             ):
                 return report
+            phase = "Search request or response validation"
+            for key in (
+                "Message schema",
+                "Message identifier",
+                "Account filtering",
+                "Email channel identity",
+                "Timestamp mapping",
+                "Unread indicator present",
+                "Pagination",
+                "Dates and sort",
+                "Stable IDs",
+                "Coverage",
+                "Direction",
+                "Unread preservation",
+                "Scheduled sync",
+            ):
+                report[key] = "BLOCKED"
             await probe(
                 provider,
                 cfg.model_copy(update={"mailopoly_content_mode": "metadata"}),
                 today,
                 report,
+                stage,
             )
+            if stage != "search":
+                return report
     except Exception:
+        if phase in report:
+            report[phase] = "FAIL"
         if report["Authentication"] != "PASS":
-            report["Authentication"] = "FAIL"
+            print(
+                "Failed during",
+                phase,
+                "· check SDK imports, connectivity, authentication and account-list compatibility.",
+            )
+        elif report.get("Response representations") == "FAIL":
+            print(
+                "Check for conflicting JSON, multiple responses or a provider error with make email-schema."
+            )
+        elif report["Coverage"] == "FAIL":
+            print(
+                "Check index bounds, coverage warnings, ignored filters and completeness."
+            )
+        elif report["Pagination"] == "FAIL":
+            print("Check offset, total_count and sample availability.")
+        elif report["Message schema"] == "FAIL":
+            print("Rejected message. Compare required fields with make email-schema.")
         else:
-            report["Message schema"] = "FAIL"
-        print(
-            "FAIL · check credentials, SDK, supported fields, index coverage and mailbox selection."
-        )
+            print(
+                "Failed during",
+                phase,
+                "· check transport, tool schema and conflicting representations.",
+            )
         return report
     if (
         ask(
@@ -233,7 +264,11 @@ async def verify(cfg, stage, now, ask=input):
     }.get(flag, "NOT VERIFIED")
     report["Scheduled sync"] = (
         "WARN"
-        if all(v.startswith("PASS") for k, v in report.items() if k != "Scheduled sync")
+        if all(
+            v.startswith("PASS")
+            for k, v in report.items()
+            if k not in ("Scheduled sync", "Unread indicator present")
+        )
         else "FAIL"
     )
     return report
@@ -243,7 +278,13 @@ async def run(cfg, stage, now):
     report = await verify(cfg, stage, now)
     print("Readiness · operator evidence applies to this test only")
     for name, status in report.items():
+        if (
+            name in ("Direction", "Unread preservation", "Read-only permission")
+            and status == "NOT VERIFIED"
+        ):
+            status = "OPERATOR REQUIRED"
         print(status, name)
+    print("Production ingestion · DISABLED in verifier")
     print(
         "No settings or checkpoints changed. Review results and preview before scheduling."
     )

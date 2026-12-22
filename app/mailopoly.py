@@ -1,14 +1,15 @@
 """Narrow MCP boundary. Only the two named, schema-checked calls exist here."""
 
 import asyncio
-import json
 import re
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
-from typing import Protocol
+from typing import Literal, Protocol
 
 import httpx
 from pydantic import AwareDatetime, BaseModel, Field, StrictBool
+
+from . import mail_schema
 
 ACCOUNTS = "list_email_accounts"
 SEARCH = "search_emails"
@@ -31,6 +32,7 @@ class CoverageError(Exception):
 
 
 class Message(BaseModel):
+    source: Literal["email"]
     account: str
     email_id: str = Field(min_length=1, max_length=512)
     thread_id: str | None = None
@@ -156,7 +158,7 @@ class Mailopoly:
         if ACCOUNTS not in self.tools:
             raise CoverageError
 
-    async def _read(self, name, args, *, test_day=None):
+    async def _read(self, name, args, *, test_day=None, observer=None):
         if not authorised(self.cfg) or name not in ALLOWED:
             raise PermissionError
         if name == SEARCH:
@@ -179,19 +181,12 @@ class Mailopoly:
                 raise PermissionError
         if name not in self.tools or not schema_ok(self.tools[name], args):
             raise CoverageError
+        if observer and (name != SEARCH or test_day is None):
+            raise PermissionError
         result = await self.session.call_tool(name, args)
         if result.isError:
             raise CoverageError
-        data = result.structuredContent
-        if (
-            data is None
-            and len(result.content) == 1
-            and result.content[0].type == "text"
-        ):
-            data = json.loads(result.content[0].text)
-        if not isinstance(data, dict) or data.get("error") or data.get("error_code"):
-            raise CoverageError
-        return data
+        return mail_schema.decode(result, observer)
 
     async def accounts(self):
         data = await self._read(ACCOUNTS, {})

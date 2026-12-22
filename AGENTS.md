@@ -39,8 +39,15 @@ Day 4 is stacked directly on feature/aurora-day-three at c237b788724b372c81371d3
 
 ## Day 4.1 engineering memory
 
-Continue PR #20 on feature/aurora-day-four while open. Day 4.1 starts at 60d5f50. Read DAY_FOUR_ONE_HANDOVER.md, docs/ACTIVITY_RECONCILIATION.md and docs/TELEGRAM_MENU.md. Current release 0.4.1 uses schema 11. Next migration is 012. Use this driver for health and rollback on 11.
+Continue PR #20 on feature/aurora-day-four while open. Day 4.1 starts at 60d5f50. Read DAY_FOUR_ONE_HANDOVER.md, docs/ACTIVITY_RECONCILIATION.md and docs/TELEGRAM_MENU.md. Release 0.4.1 uses schema 11. Next migration is 012. Use this driver for health and rollback on 11.
 
 - app/timing.py resolves local clocks and explicit relative anchors. app/reconcile.py edits existing owner records with activities.change. Never backfill missing times from receipt time, turn an estimate into a confirmed interval, infer attendance or add Workday aggregates to personal time. app/timeline.py and app/review.py share UTC interval accounting.
 - Register capabilities in app/capabilities.py. Keep native commands short. app/menus.py and app/buttons.py dispatch server-generated actions under the owner transaction. Preserve sender, chat, delivered message, nonce, freshness, version and undo-event checks. Keep Telegram network calls outside transactions. Do not register the live menu during tests, startup or deployment.
 - Run make usability-demo and make telegram-menu-preview offline alongside the previous checks. Never substitute production data. The only new persisted fields are on activities under existing RLS. Temporary keyboards stay in the existing turn and outbox retention paths. A requested commitment reminder uses the existing job clock, quiet hours and daily cap.
+
+## Day 4.2 Mailopoly
+
+Current candidate 0.4.2 retains schema 11. Read MAILOPOLY_SCHEMA_FIX.md before investigating provider changes. Authentication worked in the operator sample. Message date and email-channel evidence remain unresolved. Never infer either from field names, filters or the index boundary.
+
+- Keep app/mail_schema.py diagnostics limited to reviewed labels and fixed classifications. Preserve representation equality, strict per-row account and channel checks, and the shared app/email_sync.py normaliser. Require provider evidence and synthetic regression tests for new mappings.
+- email-schema and email-schema-local are live operator actions. Never run them in development or CI. Use make test with mocked responses and make passive-capture-demo. Keep probes independent of the database and require explicit consent, a single isolated synthetic mailbox and both switches off.

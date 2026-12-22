@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2 · Day 4.2 review candidate
+
+- Add consent-gated Mailopoly schema probes, filtered field names and separate checks for account, ID, time, email channel and unread flags.
+- Compare MCP response representations and reject conflicts. Share message validation across verification and sync, including zoned email dates and bounded Unix timestamps.
+- Keep unidentified channels and missing dates blocked. See [operator steps](MAILOPOLY_SCHEMA_FIX.md). No migration, credential change or additional dependency.
+
+
 ## 0.4.1 · Day 4.1 review candidate
 
 - Record relative intervals from the original message, clarify ambiguous British clocks and keep estimates separate from timed totals.
