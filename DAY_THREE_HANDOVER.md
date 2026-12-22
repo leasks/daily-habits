@@ -1,6 +1,8 @@
 # Aurora 0.3.0 · Day 3 handover
 
-**Review [PR #19](https://github.com/leasks/daily-habits/pull/19) against main. No production changes were made.** You can upgrade the core and try Workday independently. Both new inputs default off. Keep Mailopoly off until you verify its developer contract and read-state behaviour. The build environment blocked the public documentation and no live account was used.
+**Review [PR #19](https://github.com/leasks/daily-habits/pull/19) against main. No production changes were made.** You can upgrade the core and try Workday independently. Both new inputs default off. The [official Mailopoly guides](docs/MAILOPOLY.md) were accessible on 22 December 2026. No live account was used.
+
+**Mailopoly decision.** The public endpoint, Streamable HTTP and developer keys in the Authorization header are documented. Keep message searches off until you confirm the exact Bearer format, read-only key scope, personal mailbox identity and unread-state preservation. Section 7 now includes a check that validates search inputs without retrieving messages.
 
 ## QUICK START FOR STEPHEN
 
@@ -45,7 +47,7 @@ make version
 
 ### 3. Prepare development dependencies, demonstrate and plan
 
-The main runtime requirements are unchanged. Use the existing development venv. A missing one can be recreated here. The optional SDK adds the mock HTTP negotiation test. If restricting the server to Workday, omit the three lines involving devpins. A missing SDK skips only that test.
+The main runtime requirements are unchanged. Use the existing development venv. A missing one can be recreated here. The optional SDK adds the mock HTTP negotiation test. If restricting the server to Workday, omit the three lines involving devpins. Without the SDK the mock transport and three SDK-dependent schema tests are skipped.
 
 ```bash
 cd ~/aurora-source
@@ -124,7 +126,9 @@ Use /workday for buttons. For a real working day, give a genuine high-level summ
 
 ### 7. Optional Mailopoly installation
 
-**Pause here until you verify the official instructions in [Mailopoly checks](docs/MAILOPOLY.md).** The endpoint and independent read-only key must be verified before presenting a credential. Use a purely personal estate. Never include employer accounts. The ChatGPT connector cannot authorise the server.
+[Mailopoly’s MCP page](https://www.mailopoly.com/mcp/) and [guide for scheduled jobs](https://www.mailopoly.com/agents/any-agent/) confirm https://mcp.mailopoly.com over Streamable HTTP. A headless client can supply a developer API key in the Authorization header. Aurora uses only that origin. Skip the Switchboard registration steps. Registration requires permission to make changes, which Aurora does not need.
+
+**Before entering a key**, confirm with Mailopoly that the developer key supports `Authorization: Bearer <key>`, reading only and independent revocation. The public pages do not show the literal prefix or key-issuance steps. If any check fails, leave Mailopoly disabled. Use a separate personal-only connection with an active plan or trial. A connection may include all linked mailboxes and apps. Never include employer systems. Your ChatGPT connection cannot authorise Ubuntu. See [provider evidence and limits](docs/MAILOPOLY.md).
 
 If proceeding, install only the optional SDK in the managed venv. First inspect the constrained dry run. Do not accept replacement or removal of existing packages. Use your reviewed dependency file, a trusted package source and a maintenance window. The privileged installation below is an operator step, separate from the release driver.
 
@@ -162,7 +166,16 @@ sudo -u aurora make -C /opt/aurora email-status
 sudo -u aurora make -C /opt/aurora email-accounts
 ```
 
-Complete the independent unread-state and search-schema test in [Mailopoly checks](docs/MAILOPOLY.md#operator-verification). If it passes, enter a comma-separated list of exact personal addresses in MAILOPOLY_ALLOWED_ACCOUNTS and set MAILOPOLY_SEARCH_VERIFIED=true. Leave scheduling off.
+Enter the exact personal addresses, separated by commas, in MAILOPOLY_ALLOWED_ACCOUNTS. Keep both MAILOPOLY_SEARCH_VERIFIED and MAILOPOLY_SCHEDULED false. Run the next check privately. It retrieves tool definitions and mailbox health and checks two example search pages locally, without making a search.
+
+```bash
+sudoedit /etc/aurora/aurora.env
+sudo -u aurora make -C /opt/aurora email-status
+```
+
+Expect **Local search check · compatible inputs only**. Stop if a selected mailbox is unavailable or the advertised schema rejects the empty query, account, date, sort or pagination inputs. Passing this step establishes input compatibility only.
+
+Follow the [independent operator test](docs/MAILOPOLY.md#operator-verification) on an isolated personal test mailbox containing synthetic messages. Verify the returned mailbox, email source, stable IDs, dates, pagination and unchanged unread flags. Only after success set MAILOPOLY_SEARCH_VERIFIED=true. Keep scheduling off during preview.
 
 ```bash
 sudoedit /etc/aurora/aurora.env
@@ -221,19 +234,23 @@ This restores compatible application code. Schema 9 and new data remain. Day 2 c
 ## Implementation and review record
 
 - **Baseline.** GitHub main at 16bfef28913854b5f9c6c45302d70a9013cda14c included merged PR #17. Its tree matched the remote Day 2 tip c3f3b6e67c57245056766fbf1201d6f521d28db4, including engineering memory, conversation, release tooling, migrations through 008 and the sequence fix. The initial checkout was clean.
-- **Delivery.** [feature/aurora-day-three](https://github.com/leasks/daily-habits/tree/feature/aurora-day-three) targets main in [PR #19](https://github.com/leasks/daily-habits/pull/19). Key commits are be20ac6 for migration and release checks, faffc32 for Workday, f6e6493 for Mailopoly and follow-ups, ad917e6 for the demo, 6bd0a36 for hardening and upgrade tests, and 9337b17 for the guides. This handover follows those commits. Check the exact tip with git rev-parse HEAD and git ls-remote origin refs/heads/feature/aurora-day-three. No merge, release tag or deployment.
+- **Delivery.** [feature/aurora-day-three](https://github.com/leasks/daily-habits/tree/feature/aurora-day-three) targets main in [PR #19](https://github.com/leasks/daily-habits/pull/19). Key commits are be20ac6 for migration and release checks, faffc32 for Workday, f6e6493 for Mailopoly and follow-ups, ad917e6 for the demo, 6bd0a36 for hardening and upgrade tests, and 9337b17 for the guides. This handover follows those commits. Follow-up 3409351 adds the safe schema check, channel isolation and regression tests. Check the exact tip with git rev-parse HEAD and git ls-remote origin refs/heads/feature/aurora-day-three. No merge, release tag or deployment.
 - **Storage.** Migration 009 adds owner-isolated email sources, progress, follow-ups and check-ins. It extends activities with purpose-independent format, range, overlap and useful minutes, and the outbox with inline keyboards. No database recreation, new service or calendar reconfiguration. The existing minute job commits summaries before optional email sync.
 - **Review behaviour.** Professional totals use reported components. Meeting time is a second view of the same time. Useful subsets, ranges and possible overlaps are excluded from additional totals. Repeated reporting can produce a proposal. Follow-ups distinguish sent promises from incoming requests and waiting. Calendar reconciliation is advisory. Email never creates activity time, attendance or a confirmed promise.
-- **Privacy and cost.** Email analysis, buttons and text debrief interpretation run locally. No extra paid model calls for those paths. Telegram and any paid voice transcription still have their own data handling. The existing AI budget and /status apply. Provider charges or plan limits are unknown. Email subjects and hashed identifiers are personal data. Protect backups. See [privacy](docs/PRIVACY.md).
+- **Privacy and cost.** Email analysis, buttons and text debrief interpretation run locally. No extra paid model calls for those paths. Telegram and any paid voice transcription still have their own data handling. The existing AI budget and /status apply. Mailopoly lists MCP as included with an active plan or trial. Check your plan limits. [Mailopoly’s own AI processing](https://www.mailopoly.com/security/ai-email-access/) can involve third-party providers even when Aurora processes email locally. Email subjects and hashed identifiers are personal data. Protect backups. See [privacy](docs/PRIVACY.md).
 - **Limitations.** The operator supplies personal-only account selection. Automatic employer detection is unavailable. Only two provider tools are eligible. The app never reads full bodies, downloads attachments or invokes email AI. Selective snippets are optional. Missing per-row account identity or an unsupported filter blocks ingestion. Date recognition, sender direction fallback, thread linkage, calendar matching and workday language are heuristic. No comprehensive inbox, automatic redaction, complete timesheet or guaranteed time saving. Reminders resurface in summaries. No external follow-up is sent. The original Telegram retry ambiguity and file-by-file deployment recovery limits remain.
 - **Day 4.** Validate the Ubuntu upgrade and restore privately. Verify the provider contract and read state using an isolated mailbox before considering scheduled mail. Refine corrections and compare a reporting trial with actual recorded time. See [Day 4](docs/DAY_FOUR.md).
 
 ## Development verification
 
-The baseline passed 139 tests. The expanded suite passed 220 before the final four scheduling and release checks. Python 3.12.14, disposable socket-only PostgreSQL 16.2, synthetic records and mocked providers were used. Ruff lint and formatting, bash syntax, ShellCheck, user-mode systemd verification, pip check, the original demo, conversation demo, Workday preview and passive capture demo passed. All 19 shell blocks above were syntax-checked. The optional Python MCP 1.30.0 package installed in the development venv with its existing versions constrained. The SDK negotiated a mocked HTTP session and exercised discovery, listing and indexed search.
+The baseline passed 139 tests. The expanded suite passed 220 before the final four scheduling and release checks. Python 3.12.14, disposable socket-only PostgreSQL 16.2, synthetic records and mocked providers were used. Ruff lint and formatting, bash syntax, ShellCheck, user-mode systemd verification, pip check, the original demo, conversation demo, Workday preview and passive capture demo passed. All 20 shell blocks in this revision were syntax-checked. The optional Python MCP 1.30.0 package installed in the development venv with its existing versions constrained. The SDK negotiated a mocked HTTP session and exercised discovery, listing and indexed search.
 
 A populated schema 8 fixture migrated twice to schema 9 with binding, memory, pending reply, promise, activity and polling cursor preserved. A custom archive with Day 3 data restored in isolation and the data-only transfer rehearsal checked counts. A separate smoke test ran the actual 16bfef2 application on schema 9. Day 3 wrote a workday and memory, Day 2 read memory and logged a new activity, then Day 3 read both generations of activity.
 
-**Final release dry run · 224 passed in 217.23 seconds.** The ordinary-user upgrade planner fetched the remote archive at 9337b179582537fafc76e1dc9677069b19f3d46d, checked the dependency environment, exercised the test suite and rechecked the managed-file manifest. The following commit adds only this handover. The Cloud machine had no installed /opt/aurora to compare. Repeat the pinned plan on Ubuntu before any upgrade.
+**Original release dry run · 224 passed in 217.23 seconds.** The ordinary-user upgrade planner fetched the remote archive at 9337b179582537fafc76e1dc9677069b19f3d46d, checked the dependency environment, exercised the test suite and rechecked the managed-file manifest. Commit f8bd7aa added the original handover. The Cloud machine had no installed /opt/aurora to compare. Repeat the pinned plan on Ubuntu before any upgrade.
 
-**Still untested** are the home server, privileged installation, real service restart and timer delivery, live Mailopoly authentication, account coverage and unread flags, personal calendar imports, Telegram delivery and paid OpenAI requests. The three public developer pages returned HTTP 403 from the network proxy. The endpoint and authentication scheme in the example are provisional. No employer system, live mailbox or production database was accessed.
+**Mailopoly revalidation · 22 December 2026.** All three requested public guides returned HTTP 200. [Email for AI agents](https://www.mailopoly.com/email-for-ai-agents/) and [Connect](https://www.mailopoly.com/connect/) confirm that a connection can span email and other channels. Aurora now requires an explicit mailbox type, matching per-row address and email source. It rejects unknown channel types, conflicting mailbox listings and app context. A rejected page cannot advance the checkpoint.
+
+**236 tests passed** on the updated code with disposable PostgreSQL, including 68 Mailopoly tests. Mocked HTTP exercised SDK discovery, status and account listing without a message search, followed by an explicitly enabled synthetic sync through to a stored request and checkpoint. Cases include unsupported query and offset schemas, account isolation, ignored filters, partial coverage, retries, thread replay and source deletion. Lint, formatting, ShellCheck and user-mode systemd verification passed.
+
+**Still untested** are the home server, privileged installation, real service restart and timer delivery, live Mailopoly authentication, returned schemas, mailbox coverage and unread flags, personal calendar imports, Telegram delivery and paid OpenAI requests. No employer system, live mailbox or production database was accessed.
