@@ -16,6 +16,7 @@ def validate(data, account, first, last, offset, limit, cfg):
         data.get(k)
         for k in (
             "coverage",
+            "coverage_note",
             "next_call",
             "ignored_operators",
             "ignored_filters",

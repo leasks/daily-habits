@@ -12,6 +12,7 @@ from pydantic import AwareDatetime, BaseModel, Field, StrictBool
 
 ACCOUNTS = "list_email_accounts"
 SEARCH = "search_emails"
+ALLOWED = frozenset((ACCOUNTS, SEARCH))
 FIELDS = {
     "query",
     "account",
@@ -68,6 +69,19 @@ def selected(cfg):
     return sorted(accounts)
 
 
+def header(cfg):
+    key = cfg.mailopoly_api_key.get_secret_value()
+    if (
+        not key
+        or not key.isascii()
+        or not key.isprintable()
+        or any(x.isspace() for x in key)
+        or key.lower() == "bearer"
+    ):
+        raise ValueError("Expected raw API key")
+    return {"Authorization": "Bearer " + key}
+
+
 def authorised(cfg):
     return (
         cfg.mailopoly_enabled
@@ -77,7 +91,7 @@ def authorised(cfg):
 
 
 def schema_ok(tool, arguments):
-    if tool.name not in {ACCOUNTS, SEARCH}:
+    if tool.name not in ALLOWED:
         return False
     schema = tool.inputSchema
     annotations = tool.annotations
@@ -142,14 +156,27 @@ class Mailopoly:
         if ACCOUNTS not in self.tools:
             raise CoverageError
 
-    async def _read(self, name, args):
-        if not authorised(self.cfg) or name not in (ACCOUNTS, SEARCH):
+    async def _read(self, name, args, *, test_day=None):
+        if not authorised(self.cfg) or name not in ALLOWED:
             raise PermissionError
-        if name == SEARCH and (
-            not self.cfg.mailopoly_search_verified
-            or args.get("account") not in selected(self.cfg)
-        ):
-            raise PermissionError
+        if name == SEARCH:
+            accounts = selected(self.cfg)
+            if args.get("account") not in accounts:
+                raise PermissionError
+            if test_day is not None:
+                if (
+                    len(accounts) != 1
+                    or self.cfg.mailopoly_scheduled
+                    or self.cfg.mailopoly_search_verified
+                    or args
+                    not in [
+                        search_args(accounts[0], test_day, test_day, i, 1)
+                        for i in (0, 1)
+                    ]
+                ):
+                    raise PermissionError
+            elif not self.cfg.mailopoly_search_verified:
+                raise PermissionError
         if name not in self.tools or not schema_ok(self.tools[name], args):
             raise CoverageError
         result = await self.session.call_tool(name, args)
@@ -233,9 +260,7 @@ async def connect(cfg):
     async with (
         asyncio.timeout(90),
         httpx.AsyncClient(
-            headers={
-                "Authorization": "Bearer " + cfg.mailopoly_api_key.get_secret_value()
-            },
+            headers=header(cfg),
             follow_redirects=False,
             trust_env=False,
             timeout=20,
