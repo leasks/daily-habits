@@ -85,6 +85,8 @@ make upgrade-plan TARGET="${pin:?Review the target first}"
 
 The plan checks a fresh Git archive and the live file manifest where installed. Verify the SHA, changed files, dependencies and offline tests. No sudo or deployment occurs in this step.
 
+**Retrying after a failed test.** If `test_real_git_dry_run` reported `fatal: bad object` in a temporary pytest repository, the earlier test picked up the server's deployed SHA. Keep the DEPLOYED marker intact. In a clean Day 4 checkout, fetch the corrected branch as in section 2, inspect the diff, then run `git merge --ff-only origin/feature/aurora-day-four` on that same branch. Reset the shell variable with `pin=$(git rev-parse HEAD)` and repeat the plan. An old pin reruns the old test. A Git error in the source checkout before tests start needs separate investigation.
+
 ## 4. Verify recovery before upgrading
 
 ```bash
@@ -333,6 +335,8 @@ make health
 Schema 10 and stored information remain. This never rewinds the database. Earlier code cannot edit the new features. Preserve snapshots after any failed recovery. See [rollback](docs/ROLLBACK.md).
 
 ## Review record
+
+Subsequent release fix · the planner reads the deployment marker from the installation selected at runtime. The isolated Git fixture now checks it sees no deployment. The added regression test brings the suite to 350 tests with the optional SDK installed.
 
 - Day 3 base c237b788724b372c81371d31a74799ddb4636367. Branch feature/aurora-day-four. Review [PR #20](https://github.com/leasks/daily-habits/pull/20). After #19 lands, inspect the comparison with main. If only Day 4 remains, use Edit on #20 and change the base to main. If Day 3 was squash-merged and duplicate changes appear, review a separate clean branch carrying the Day 4 commits before changing the PR. Never force-push or merge automatically.
 - Static review covered routing, permissions, strict output handling, budget locking, migrations, backup and release controls. The baseline passed 236 tests. The updated suite passed 349 tests with disposable PostgreSQL, including 55 synthetic evaluation cases, 83 Mailopoly tests, a populated Day 3 migration replay, owner isolation and an isolated backup restore and transfer rehearsal.

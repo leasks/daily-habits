@@ -46,7 +46,10 @@ def run(*args, cwd=None):
     subprocess.run(args, check=True, cwd=cwd)
 
 
-def version(root=LIVE):
+def version(root=None):
+    # Resolve the same installation as the manifest check, including in isolated tests.
+    if root is None:
+        root = LIVE
     marker = root / "DEPLOYED"
     if marker.is_file():
         return marker.read_text().strip()
@@ -141,7 +144,7 @@ def pin(target):
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
         'VERSION = "0.4.0"' in metadata and "SCHEMA = 10" in metadata,
-        "Expected a compatible Day 3 release",
+        "Expected a compatible Day 4 release",
     )
     return sha
 
@@ -153,8 +156,9 @@ def plan(command, target):
         "Start at the repository root",
     )
     sha = pin(target)
-    print("Installed", version(), "\nProposed", sha, "0.4.0 · schema 10")
-    previous = version().split()[0]
+    installed = version()
+    print("Installed", installed, "\nProposed", sha, "0.4.0 · schema 10")
+    previous = installed.split()[0]
     if re.fullmatch("[a-f0-9]{40}", previous):
         run("git", "diff", "--stat", previous, sha)
     else:
