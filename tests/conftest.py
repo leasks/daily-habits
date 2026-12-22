@@ -34,7 +34,7 @@ def setup():
 def conn(setup):
     psql(
         "-c",
-        "TRUNCATE reply_metrics,experiments,work_checkins,email_sources,email_progress,follow_ups,conversation_turns,knowledge,activities,personal_logs,outbox,scheduled_job_runs,ai_usage,automation_opportunities,integration_sync_state,user_preferences RESTART IDENTITY CASCADE",
+        "TRUNCATE attention,proactive_runs,daily_plans,decisions,reply_metrics,experiments,work_checkins,email_sources,email_progress,follow_ups,conversation_turns,knowledge,activities,personal_logs,outbox,scheduled_job_runs,ai_usage,automation_opportunities,integration_sync_state,user_preferences RESTART IDENTITY CASCADE",
     )
     with fixture() as connection:
         yield connection
