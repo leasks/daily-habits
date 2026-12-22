@@ -21,12 +21,25 @@ def mode(c, cfg, day):
 
 def recent(c, now, reply=None):
     row = c.execute(
-        """SELECT subject FROM conversation_turns WHERE occurred BETWEEN %s AND %s
+        """SELECT ref,subject FROM conversation_turns WHERE occurred BETWEEN %s AND %s
     AND (%s::bigint IS NULL OR incoming_id=%s OR %s=ANY(sent_ids))
     ORDER BY occurred DESC, serial DESC LIMIT 1""",
         (now - timedelta(hours=12 if reply else 2), now, reply, reply, reply),
     ).fetchone()
-    return row["subject"] if row else {}
+    if not row:
+        return {}
+    if any(k in row["subject"] for k in ("placing", "batch", "consent")):
+        # A written reply ends this particular question, including its old buttons.
+        c.execute(
+            """UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'proposal'-'placing'-'batch'
+                     WHERE ref=%s""",
+            (row["ref"],),
+        )
+    return {
+        k: v
+        for k, v in row["subject"].items()
+        if k not in ("ui", "keyboard", "edit_id", "logged", "page", "parent")
+    }
 
 
 def record(c, ref, now, text, response, state, incoming=None, latency=None):

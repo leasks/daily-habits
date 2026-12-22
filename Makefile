@@ -54,3 +54,10 @@ intelligence-demo:
 	@scripts/disposable.sh intelligence_demo
 intelligence-live-eval:
 	@scripts/disposable.sh intelligence_live_eval
+
+menu_ops = telegram-menu-preview telegram-menu-install telegram-menu-status telegram-menu-remove
+.PHONY: $(menu_ops) usability-demo
+$(menu_ops):
+	@$(PY) -m app.cli $@
+usability-demo:
+	@scripts/disposable.sh usability_demo

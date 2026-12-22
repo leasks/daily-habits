@@ -125,7 +125,7 @@ def query(c, s, day, cfg, state):
         def measured(lo, hi):
             return sum(totals(rows, lo, hi, cfg.zone)[0].values())
 
-        return f"Timed work and personal activities · {measured(start, day)} minutes this week versus {measured(start - timedelta(days=7), day - timedelta(days=7))} over the same weekdays last week. Missing or unplaced time excluded."
+        return f"Timed work and personal activities · {measured(start, day)} minutes this week versus {measured(start - timedelta(days=7), day - timedelta(days=7))} over the same weekdays last week. Only confirmed intervals included."
     if "how much time" in s or "how many hours" in s:
         first = (
             start
@@ -152,12 +152,13 @@ def query(c, s, day, cfg, state):
                 if "meeting" in a.title.lower() and "prepar" not in a.title.lower()
             ]
         elif "admin" in s:
+            state["admin"] = True
             rows = [a for a in rows if a.category == "Administration"]
         elif " on " in s:
             return "Which tracked project do you mean?"
         timed, loose = totals(rows, first, day, cfg.zone)
         planned = sum(a.status == "PLANNED" for a in window(rows, first, day, cfg.zone))
-        return f"Since {first:%d %b} · {sum(timed.values())} timed minutes, {sum(loose.values())} unplaced minutes (may overlap). {planned} plans excluded."
+        return f"Since {first:%d %b} · {sum(timed.values())} timed minutes, {sum(loose.values())} minutes without confirmed timing (may overlap). {planned} plans excluded."
     if (
         "enjoy" in s
         or "frustrat" in s

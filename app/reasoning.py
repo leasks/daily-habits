@@ -220,7 +220,7 @@ def citation(key, value):
         return "earlier exchange" if key == "exchange0" else "prior conversation"
     if key in ("week", "previous"):
         label = "last seven days" if key == "week" else "preceding seven days"
-        return f"{label} ({value['timed_minutes']} timed minutes, {value['unplaced_may_overlap']} unplaced, possibly overlapping)"
+        return f"{label} ({value['timed_minutes']} timed minutes, {value['unplaced_may_overlap']} minutes without confirmed timing, possibly overlapping)"
     if key == "aggregates":
         return "Workday totals"
     return re.sub(r"(\d+)$", r" #\1", key)

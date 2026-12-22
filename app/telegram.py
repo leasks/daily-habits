@@ -54,7 +54,7 @@ class Bot:
 
 def allowed(update, cfg):
     cb = update.get("callback_query")
-    if cb is not None and (not cfg.workday_enabled or not isinstance(cb, dict)):
+    if cb is not None and not isinstance(cb, dict):
         return None
     msg = cb.get("message") if cb is not None else update.get("message")
     if not isinstance(msg, dict):
@@ -74,10 +74,22 @@ def allowed(update, cfg):
     if cb is not None:
         if (
             isinstance(cb.get("data"), str)
-            and re.fullmatch(r"wd:\d{4}-\d\d-\d\d:[a-f0-9]{16}:\d{1,2}", cb["data"])
+            and (
+                cfg.workday_enabled
+                and re.fullmatch(r"wd:\d{4}-\d\d-\d\d:[a-f0-9]{16}:\d{1,2}", cb["data"])
+                or re.fullmatch(r"au:[a-f0-9]{24}:[0-9]{1,2}", cb["data"])
+                and type(msg.get("message_id")) is int
+                and 0 < msg["message_id"] < 2**63
+            )
             and isinstance(cb.get("id"), str)
             and re.fullmatch(r"[\w-]{1,128}", cb["id"])
         ):
+            if cb["data"].startswith("au:"):
+                return {
+                    "callback": cb["data"],
+                    "callback_id": cb["id"],
+                    "message_id": msg["message_id"],
+                }
             return {"callback": cb["data"], "callback_id": cb["id"]}
         return None
     if (
@@ -123,6 +135,7 @@ def ingest(c, updates, cfg, poll=True):
                 stamp = datetime.fromtimestamp(msg["date"], UTC)
             except (ValueError, OverflowError, KeyError, TypeError, OSError):
                 stamp = datetime.now(UTC)
+                payload["missing_stamp"] = True
             c.execute(
                 """INSERT INTO personal_logs(user_id,update_id,payload,received)
                 VALUES(aurora_uid(),%s,%s,%s) ON CONFLICT DO NOTHING""",

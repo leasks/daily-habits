@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx
 
-from . import calendar_sync, db, email_sync, jobs, workday, worker
+from . import calendar_sync, capabilities, db, email_sync, jobs, workday, worker
 from .activities import report
 from .config import Settings
 from .telegram import Bot
@@ -15,7 +15,9 @@ from .telegram import Bot
 async def admin(cfg, command):
     async with httpx.AsyncClient() as client:
         bot = Bot(cfg, client)
-        if command == "telegram-status":
+        if command.startswith("telegram-menu-"):
+            print(await capabilities.manage_menu(bot, command.split("-")[-1]))
+        elif command == "telegram-status":
             print(await bot.status())
         elif cfg.transport == "polling":
             await bot.call("deleteWebhook", drop_pending_updates=False)
@@ -43,6 +45,10 @@ def main():
             "calendar-status",
             "import-ics",
             "telegram-status",
+            "telegram-menu-preview",
+            "telegram-menu-status",
+            "telegram-menu-install",
+            "telegram-menu-remove",
             "remove-webhook",
             "preview",
             "check",
@@ -56,6 +62,10 @@ def main():
         print(workday.PROMPT)
         for step, (_, labels) in workday.STEPS.items():
             print(step, " · ".join(labels))
+        return
+    if cmd == "telegram-menu-preview":
+        for entry in capabilities.native_commands():
+            print("/" + entry["command"], "·", entry["description"])
         return
     cfg = Settings.load()
     day = now.astimezone(cfg.zone).date()
@@ -101,7 +111,7 @@ def main():
         return
     if cmd == "worker":
         return asyncio.run(worker.run(cfg))
-    if cmd in ("telegram-status", "remove-webhook"):
+    if cmd.startswith("telegram-menu-") or cmd in ("telegram-status", "remove-webhook"):
         return asyncio.run(admin(cfg, cmd))
     first, last = day - timedelta(days=14), day + timedelta(days=45)
     if cmd == "calendar":

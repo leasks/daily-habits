@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 · Day 4.1 review candidate
+
+- Record relative intervals from the original message, clarify ambiguous British clocks and keep estimates separate from timed totals.
+- Edit existing records, link overlaps and undo timing changes. Review historical records and calendar plans in a local timeline.
+- Navigate with conversational shortcuts, a private inline menu and configurable action buttons. Install ten native commands explicitly. Add optional one-hour commitment reminders.
+- Add schema 11, preserve the Day 4 release safeguards and rehearse the new journeys offline with make usability-demo. See [the operator handover](DAY_FOUR_ONE_HANDOVER.md).
+
 ## 0.4.0 · Day 4 review candidate
 
 - Independent AI and response preferences, original grounded conversation, deeper reasoning, delivery diagnostics and optional scheduled synthesis.

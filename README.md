@@ -2,11 +2,17 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 4 handover](DAY_FOUR_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 4.1 handover](DAY_FOUR_ONE_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 
 Try `Spent 40 minutes chasing weekly reports. Really frustrating.` Then `Actually that only took 30 minutes`, `/today`, `/undo` or `/week`. Use `/help` for commands. A calendar event is only a plan until confirmed.
+
+## Conversation and buttons in 0.4.1
+
+Say **Show me my options**. Log **Spent 45 minutes walking the dog**, tap **Set time** and send **07:15**. Say **Show my timeline** or **What haven’t I assigned a time to?**. For an interval ending at the message time say **Spent the last 45 minutes walking the dog**. An ordinary duration stays separate until you supply a time.
+
+See the [user guide](docs/USER_GUIDE.md), [timing rules](docs/ACTIVITY_RECONCILIATION.md) and [Telegram menu](docs/TELEGRAM_MENU.md). The inline home menu works immediately. Only the operator installs native commands. Schema 11 adds nullable fields without rewriting prior activities. No new mandatory dependencies.
 
 ## Optional capture in 0.3.0
 
@@ -25,6 +31,8 @@ make doctor
 make intelligence-demo
 make passive-capture-demo
 make workday-preview
+make usability-demo
+make telegram-menu-preview
 make conversation-demo
 make demo
 make test
