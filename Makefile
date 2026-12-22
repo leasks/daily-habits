@@ -67,3 +67,7 @@ email-schema:
 	@$(PY) -m app.cli email-verify schema
 email-schema-local:
 	@$(PY) -m app.cli email-verify schema-local
+
+.PHONY: proactive-demo simulate-week
+proactive-demo simulate-week:
+	@scripts/disposable.sh proactive_demo

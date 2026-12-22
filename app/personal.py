@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from datetime import timedelta
 
-from . import memory
+from . import measurement, memory
 
 TOPICS = {
     "goal": "What would make this a successful week?",
@@ -171,6 +171,37 @@ def respond(c, cfg, day, text, old, state):
 def patterns(c, day, arg):
     from .activities import remember
 
+    if m := re.fullmatch(
+        r"(accurate|inaccurate|useful|investigate|experiment) #?(\d{1,12})", arg
+    ):
+        record = c.execute(
+            "SELECT topic FROM activities WHERE id=%s AND NOT cancelled AND source_type IN ('workday','text','voice')",
+            (int(m[2]),),
+        ).fetchone()
+        if not record:
+            return "Choose a current activity ID."
+        topic = record["topic"]
+        if m[1] == "investigate":
+            return (
+                "Compare the scope and effort of these recorded examples before drawing conclusions.\n"
+                + "\n".join(
+                    f"#{r['id']} · {r['day']:%d %b} · {r['minutes'] if r['minutes'] is not None else 'unknown'} min"
+                    for r in c.execute(
+                        "SELECT id,day,minutes FROM activities WHERE NOT cancelled AND topic=%s AND day<=%s AND source_type IN ('workday','text','voice') ORDER BY day DESC LIMIT 6",
+                        (topic, day),
+                    )
+                )
+            )
+        if m[1] == "experiment":
+            return trials(
+                c,
+                day,
+                f"start Review {topic}".replace("|", " ")
+                + " | Owner selected #"
+                + m[2]
+                + " | Compare prior runs | Test whether the effort falls",
+            )
+        arg = ("dismiss" if m[1] == "inaccurate" else "helpful") + " " + m[2]
     if m := re.fullmatch(r"(helpful|dismiss|reset) #?(\d{1,12})", arg):
         row = c.execute(
             "SELECT topic FROM activities WHERE id=%s AND NOT cancelled AND source_type IN ('text','voice','workday')",
@@ -180,6 +211,10 @@ def patterns(c, day, arg):
             return "Choose a current activity ID."
         remember(c, ":pattern." + row["topic"], m[1])
         return "Feedback saved for that topic."
+    if arg.startswith("dismiss deferral "):
+        title = arg.removeprefix("dismiss deferral ")
+        remember(c, ":defer." + title.casefold(), "dismiss")
+        return "Deferral suggestion hidden."
     if arg not in ("", "week", "month"):
         return "Use /insights week or month, or /insights helpful|dismiss|reset ID."
     start = day - timedelta(days=29 if arg == "month" else 6)
@@ -244,6 +279,21 @@ def patterns(c, day, arg):
                     f"Goal #{f['id']} · {detail}. Check the next milestone before taking on more. Missing logs cannot establish progress.",
                 )
             )
+    # A deferral is explicit evidence. Silence about an outcome never counts.
+    for row in c.execute(
+        """SELECT value->>'title' title,count(DISTINCT day) n FROM daily_plans,
+      jsonb_array_elements(outcomes) value WHERE accepted AND day BETWEEN %s AND %s
+      AND value->>'status'='deferred' GROUP BY value->>'title' HAVING count(DISTINCT day)>=2""",
+        (start, day),
+    ):
+        if memory.pref(c, "defer." + row["title"].casefold()) != "dismiss":
+            suggestions.append(
+                (
+                    0,
+                    row["n"],
+                    f"{row['title'][:65]} · explicitly deferred on {row['n']} days. Would a smaller next step help?",
+                )
+            )
     return (
         "\n".join(x[2] for x in sorted(suggestions, reverse=True)[:3])
         + "\nPartial evidence · /insights helpful ID or /insights dismiss ID for a repeated topic."
@@ -254,6 +304,8 @@ def patterns(c, day, arg):
 
 def trials(c, day, arg):
     usage = "Use /experiments start change | reason | baseline | expected outcome or /experiments close ID measured outcome | assessment."
+    if arg.startswith(("measure ", "verify ")):
+        return measurement.measure(c, day, arg)
     if arg.startswith("start "):
         fields = [v.strip() for v in arg[6:].split("|")]
         if len(fields) != 4 or not all(0 < len(x) <= 300 for x in fields):
@@ -287,6 +339,7 @@ def trials(c, day, arg):
     return (
         "\n".join(
             f"#{r['id']} {r['proposal']} · {r['status']} · review {r['review_on']} · baseline {r['baseline']} · aim {r['expected']} · {r['outcome'] or 'unmeasured'} · {r['assessment'] or 'pending'}"
+            + measurement.current(c, r, day)
             for r in c.execute("SELECT * FROM experiments ORDER BY id DESC LIMIT 8")
         )
         or usage

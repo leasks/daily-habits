@@ -263,3 +263,146 @@ def test_dst_once(conn, month, day):
         for hour in (0, 1, 2):
             jobs.tick(c, cfg, datetime(2026, month, day, hour, 30, tzinfo=UTC))
         assert len(c.execute("SELECT * FROM scheduled_job_runs").fetchall()) == 1
+
+
+def test_experiment_measurement(conn):
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        for n in [3, 2, 1]:
+            say("Spent 45 minutes preparing reports", NOW - n * capacity.DAY)
+        assert "Started" in say("/insights experiment 1")
+        assert "Insufficient" in say("/experiments measure 1 1,2,3 10 5")
+        say("Spent 20 minutes preparing reports")
+        later = NOW + capacity.DAY
+        say("Spent 30 minutes preparing reports", later)
+        assert "Insufficient" in say("/experiments measure 1 1,2,3,4,4 10 5", later)
+        result = say("/experiments measure 1 1,2,3,4,5 10 5", later)
+        assert "gross 40" in result and "Estimated net 25" in result
+        assert "Owner-verified net 25" in say("/experiments verify 1", later)
+        say("/correct 5 40 minutes", later)
+        assert "needs review" in say("/experiments", later)
+
+
+def test_feedback_and_prompt(conn):
+    from app import briefings
+
+    cfg = CFG.model_copy(update={"workday_enabled": True})
+    with db.transaction(conn, cfg) as c:
+        say = talk(c, cfg)
+        say("/workday 45 minutes reporting, really frustrating", NOW - capacity.DAY)
+        say("/workday 40 minutes reporting, really frustrating")
+        assert "reporting" in briefings.debrief(c, cfg, DAY + capacity.DAY).lower()
+        assert "reporting" in say("/insights")
+        assert "saved" in say("/insights inaccurate 1")
+        assert "reporting" not in say("/insights")
+        assert "reporting" not in say("/attention")
+        assert (
+            "aggregates"
+            not in reasoning.packet(c, cfg, NOW, "review", "review", "r")["evidence"]
+        )
+
+
+@pytest.mark.parametrize("cost,attempts", [(0, 0), (0.01, 0), (0.1, 1)])
+async def test_selective_synthesis(conn, monkeypatch, cost, attempts):
+    import json
+    from unittest.mock import AsyncMock
+
+    import httpx
+
+    from app import worker
+    from app.intelligence import report
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW
+
+    monkeypatch.setattr(worker, "datetime", Clock)
+    mock = AsyncMock(
+        return_value=httpx.Response(
+            200,
+            request=httpx.Request("POST", "https://example.invalid"),
+            json={
+                "output": [
+                    {
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "text": json.dumps(
+                                    {
+                                        "interpretation": "advice",
+                                        "references": ["promise1"],
+                                        "category": "",
+                                        "reply": "Check the collection deadline first.",
+                                    }
+                                ),
+                            }
+                        ]
+                    }
+                ]
+            },
+        )
+    )
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock)
+    cfg = Settings(
+        telegram_user_id=1001,
+        ai_processing_mode="smart",
+        briefing_ai_enabled=True,
+        proactive_daily_cap=cost,
+        openai_api_key="offline",
+        daily_budget=1,
+        proactive_mode="balanced",
+    )
+    with db.transaction(conn, cfg) as c:
+        say = talk(c, cfg)
+        say("I promised to collect tickets today by 12:00")
+        say("I promised to pay today by 12:15")
+        meeting(c, "PRIVATE_CALENDAR", NOW + 3 * HOUR)
+        say("/people PRIVATE_PROFILE")
+        jobs.tick(c, cfg, NOW)
+        (row,) = c.execute("SELECT * FROM outbox").fetchall()
+        assert not mock.called
+    await worker.synthesise(conn, cfg, row)
+    assert mock.await_count == attempts
+    with db.transaction(conn, cfg) as c:
+        assert proactive.valid(c, cfg, row, NOW)
+        assert "Proactive AI" in report(c, cfg, NOW)
+        if attempts:
+            assert "PRIVATE" not in mock.call_args.kwargs["json"]["input"]
+            assert "collection deadline" in row["body"]
+            say("/ai local")
+            assert not proactive.valid(c, cfg, row, NOW)
+
+
+def test_rejected_attention_button(conn):
+    from app import menus
+
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        say("I will call today")
+        say("/attention")
+        row = c.execute(
+            "UPDATE conversation_turns SET sent_ids=ARRAY[101]::bigint[] WHERE ref='2' RETURNING subject"
+        ).fetchone()
+        payload = {
+            "message_id": 101,
+            "callback": row["subject"]["keyboard"]["inline_keyboard"][0][1][
+                "callback_data"
+            ],
+        }
+        say("/due 1 tomorrow")
+        assert menus.callback(c, payload, NOW, CFG, 4, {})
+        assert attention.ranked(c)[0]["status"] == "READY"
+        assert not menus.callback(c, payload, NOW, CFG, 5, {})
+
+
+def test_dismissal_and_day_only(conn):
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        say("I promised to call on Friday or Saturday")
+        assert c.execute("SELECT due FROM commitments").fetchone()["due"] is None
+        say("/due 1 today")
+        assert proactive.cycle(c, CFG, NOW) == "idle"
+        say("/attention 1 too frequent")
+        assert "Nothing actionable" in say("/attention")
+        assert "1 items with feedback" in say("/intelligence")

@@ -171,6 +171,9 @@ def parse_work(text, day, cfg):
             and purpose == "Other"
         ):
             continue
+        if rows and re.fullmatch(r"\s*(?:really |very )?frustrating\s*", part):
+            rows[-1].frustration = True
+            continue
         prior = next(
             (
                 a
