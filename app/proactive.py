@@ -1,0 +1,178 @@
+"""Scheduled local checks run under the existing owner lock and notification budget."""
+
+from datetime import datetime, time, timedelta
+
+from . import attention, buttons, capacity, memory
+from .db import queue
+
+
+def eligible(c, cfg, now):
+    mode = attention.mode(c, cfg)
+    rows = []
+    for r in attention.ranked(c, True):
+        if (
+            r["band"] == "IMMEDIATE"
+            or (
+                mode == "proactive"
+                and r["source"].startswith("clash:")
+                and now < r["deadline_at"] <= now + timedelta(hours=2)
+            )
+        ) and r["deadline_at"] > now + timedelta(minutes=5):
+            rows.append(r)
+    return rows
+
+
+def block(c, cfg, now, delivery=False):
+    from .jobs import quiet
+
+    local = now.astimezone(cfg.zone)
+    day = local.date()
+    if attention.mode(c, cfg) not in ("balanced", "proactive"):
+        return "mode"
+    if quiet(cfg, now) or memory.mode(c, cfg, day) == "quiet":
+        return "quiet"
+    if not capacity.working(c, cfg, day):
+        return "leave"
+    if any(start <= local.hour < end for start, end in capacity.protected(c, day)):
+        return "protected"
+    if any(a.start_at <= now < a.end_at for a in capacity.events(c, cfg, day)):
+        return "occupied"
+    for name in ("morning", "evening", "weekly", "workday_prompt"):
+        clock = getattr(cfg, name)
+        if (
+            clock == "off"
+            or (name == "weekly" and local.weekday() != cfg.weekly_day)
+            or (name == "workday_prompt" and not cfg.workday_enabled)
+        ):
+            continue
+        when = datetime.combine(day, time.fromisoformat(clock), cfg.zone)
+        if abs((when - now).total_seconds()) <= 1800:
+            return "briefing"
+    if delivery:
+        return
+    if c.execute(
+        """SELECT 1 FROM proactive_runs WHERE ref IS NOT NULL AND stamp>%s LIMIT 1""",
+        (now - timedelta(minutes=cfg.proactive_cooldown_minutes),),
+    ).fetchone():
+        return "cooldown"
+    # Leave a place for an explicit request even if none is currently queued.
+    used = c.execute(
+        "SELECT count(*) n FROM scheduled_job_runs WHERE day=%s", (day,)
+    ).fetchone()["n"]
+    reserved = c.execute(
+        """SELECT count(*) n FROM commitments k JOIN activities a ON k.activity_id=a.id
+        WHERE NOT k.done AND NOT a.cancelled AND a.reminder_at<%s""",
+        (datetime.combine(day + capacity.DAY, time.min, cfg.zone),),
+    ).fetchone()["n"]
+    if used + max(1, reserved) >= cfg.daily_notification_limit:
+        return "cap"
+
+
+def cycle(c, cfg, now):
+    if attention.mode(c, cfg) == "off":
+        return "off"
+    slot = int(now.timestamp()) // (60 * cfg.proactive_interval_minutes)
+    if not c.execute(
+        """INSERT INTO proactive_runs(user_id,slot,stamp,result)
+        VALUES(aurora_uid(),%s,%s,'idle') ON CONFLICT DO NOTHING""",
+        (slot, now),
+    ).rowcount:
+        return "checked"
+    attention.refresh(c, cfg, now)
+    rows = eligible(c, cfg, now)
+    if not rows:
+        return "idle"
+    result = block(c, cfg, now)
+    ref = None
+    day = now.astimezone(cfg.zone).date()
+    if not result:
+        prefix = rows[0]["source"].partition(":")[0] + ":"
+        selected = [r for r in rows if r["source"].startswith(prefix)][:3]
+        result = "queued"
+        ref = f"job:attention:{slot}"
+        state = {"surface": [[r["id"], r["revision"]] for r in selected]}
+        if buttons.preference(c) != "minimal":
+            buttons.add(
+                state, ("Review items", "run attention"), ("Settings", "run proactive")
+            )
+            buttons.build(state)
+        body = "Coming up\n" + "\n".join(attention.line(r) for r in selected)
+        expires = min(
+            now + timedelta(minutes=20), min(r["deadline_at"] for r in selected)
+        )
+        c.execute(
+            "INSERT INTO scheduled_job_runs(user_id,job,day) VALUES(aurora_uid(),%s,%s)",
+            (ref, day),
+        )
+        memory.record(c, ref, now, "", body, state)
+        queue(c, body, expires, ref, state.get("keyboard"))
+    c.execute(
+        "UPDATE proactive_runs SET result=%s,ref=%s WHERE slot=%s", (result, ref, slot)
+    )
+    return result
+
+
+def delivered(c, ref, now):
+    turn = c.execute(
+        "SELECT subject FROM conversation_turns WHERE ref=%s", (ref,)
+    ).fetchone()
+    if not turn:
+        return
+    for aid, rev in turn["subject"].get("surface", []):
+        c.execute(
+            """UPDATE attention SET last_sent=%s,last_ref=%s,status='SURFACED',updated_at=%s
+         WHERE id=%s AND revision=%s AND status='READY'""",
+            (now, ref, now, aid, rev),
+        )
+    c.execute("UPDATE proactive_runs SET delivered=%s WHERE ref=%s", (now, ref))
+
+
+def valid(c, cfg, row, now):
+    from . import briefings, workday
+    from .jobs import due, quiet
+
+    ref = row["turn_ref"]
+    name = ref.split(":")[1]
+    day = now.astimezone(cfg.zone).date()
+    if (
+        quiet(cfg, now)
+        or not cfg.daily_notification_limit
+        or (row["expires_at"] and row["expires_at"] <= now)
+    ):
+        return False
+    if name == "remind":
+        return bool(
+            c.execute(
+                """SELECT 1 FROM commitments k JOIN activities a ON k.activity_id=a.id
+         WHERE NOT k.done AND NOT a.cancelled AND a.id=%s AND a.reminder_at IS NULL""",
+                (int(ref.split(":")[2]),),
+            ).fetchone()
+        )
+    turn = c.execute(
+        "SELECT occurred,subject FROM conversation_turns WHERE ref=%s", (ref,)
+    ).fetchone()
+    if not turn or turn["occurred"].astimezone(cfg.zone).date() != day:
+        return False
+    state = turn["subject"]
+    if name == "attention":
+        attention.refresh(c, cfg, now)
+        current = [[r["id"], r["revision"]] for r in eligible(c, cfg, now)]
+        return not block(c, cfg, now, True) and all(
+            pair in current for pair in state["surface"]
+        )
+    if name not in due(cfg, now):
+        return False
+    if name == "workday_prompt":
+        return (
+            memory.mode(c, cfg, day) != "quiet"
+            and not workday.entries(c, day, day)
+            and bool(
+                c.execute(
+                    "SELECT 1 FROM work_checkins WHERE day=%s AND step='prompt'", (day,)
+                ).fetchone()
+            )
+        )
+    if attention.mode(c, cfg) != "off":
+        attention.refresh(c, cfg, now)
+    rendered = briefings.render(c, cfg, turn["occurred"], name, {})
+    return state.get("digest") == briefings.fingerprint(rendered)

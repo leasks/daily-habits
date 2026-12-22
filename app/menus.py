@@ -243,6 +243,26 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "plan":
+        from . import planning
+
+        return planning.respond(c, cfg, stamp, "", "/plan " + value, old, state)
+    if key == "issue":
+        from . import attention
+
+        attention.refresh(c, cfg, stamp)
+        aid, revision = old["attention"]
+        if not c.execute(
+            "SELECT 1 FROM attention WHERE id=%s AND revision=%s", (aid, revision)
+        ).fetchone():
+            return reconcile.STALE
+        return attention.respond(c, cfg, stamp, f"/attention {aid} {value}", old, state)
+    if key == "journal":
+        from . import journal
+
+        return journal.respond(c, day, value, value, old, state)
+    if key == "finish":
+        return "Finished for today."
     if key == "undo":
         event = buttons.latest(c)
         return (

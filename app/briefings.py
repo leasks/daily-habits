@@ -1,0 +1,146 @@
+"""Render from owner records. Never use the outbound message as AI context."""
+
+import hashlib
+
+from . import (
+    attention,
+    buttons,
+    capacity,
+    correspondence,
+    memory,
+    personal,
+    planning,
+    promises,
+    workday,
+)
+from .capacity import DAY
+
+
+def fingerprint(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def debrief(c, cfg, day):
+    rows = workday.entries(c, day - 7 * DAY, day - DAY)
+    options = []
+    if any(a.delegation for a in rows):
+        options.append("You flagged work to hand over. Has anything changed?")
+    if any(a.topic == "reporting" and a.frustration for a in rows):
+        options.append("You mentioned reporting friction. Did it recur today?")
+    if any(
+        "strateg" in f["content"].lower()
+        for f in memory.facts(c, day, ["goal", "priority"])
+    ):
+        options.append("Did you manage to protect any strategic time today?")
+    if not options:
+        return workday.PROMPT
+    previous = c.execute(
+        "SELECT response FROM conversation_turns WHERE ref LIKE 'job:workday_prompt:%' ORDER BY occurred DESC LIMIT 1"
+    ).fetchone()
+    question = next(
+        (q for q in options if not previous or q not in previous["response"]), None
+    )
+    return (
+        workday.PROMPT
+        if not question
+        else question + "\n" + workday.PROMPT.split("\n")[1]
+    )
+
+
+def render(c, cfg, now, name, state, save=False):
+    from .activities import report
+
+    day = now.astimezone(cfg.zone).date()
+    enabled = attention.mode(c, cfg) != "off" and memory.mode(c, cfg, day) != "quiet"
+    simple = buttons.preference(c) == "minimal"
+    if not enabled:
+        return report(c, day, cfg, name, save) + (
+            personal.due(c, day) if name in ("evening", "weekly") else ""
+        )
+    lines = []
+    ready = attention.ranked(c, True)
+    if name == "morning":
+        lines.append(f"Good morning, {cfg.preferred_name} · {day:%A %d %B}")
+        scheduled = [a for a in capacity.events(c, cfg, day) if a.status == "PLANNED"]
+        if scheduled:
+            lines.append("Scheduled · attendance unknown")
+            lines.extend(
+                (
+                    "All day"
+                    if a.all_day
+                    else a.start_at.astimezone(cfg.zone).strftime("%H:%M")
+                )
+                + " · "
+                + a.title[:55]
+                for a in scheduled[:4]
+            )
+        if planning.proposed(c, day)[0]:
+            lines.append(planning.show(c, cfg, now, day, state, True))
+            lines.append(capacity.suggestion(c, cfg, day, now))
+        else:
+            buttons.add(
+                state,
+                ("Plan today", "run plan"),
+                ("Review attention", "run attention"),
+                ("Timeline", "run timeline"),
+            )
+        other = [
+            r
+            for r in promises.opened(c)
+            if not r["muted"] and (not r["due"] or r["due"] > day + 2 * DAY)
+        ]
+        if other:
+            lines.append("Open · " + promises.label(other[0], cfg, now))
+        if boundary := memory.facts(c, day, ["boundary"]):
+            lines.append("Protect · " + boundary[0]["content"][:70])
+        if mail := correspondence.digest(c, cfg, day):
+            lines.append(mail.strip()[:280])
+        if cfg.energy_check:
+            lines.append("How is your energy?")
+        ready = [
+            r
+            for r in ready
+            if r["band"] != "WEEKLY_REVIEW" and not r["source"].startswith("mail:")
+        ]
+    else:
+        base = report(c, day, cfg, name, save)
+        if name == "evening":
+            if workday.entries(c, day, day):
+                section = workday.summary(workday.entries(c, day, day))
+                base = (
+                    base.replace(
+                        "\n" + section, "\nWorkday recorded · /workday for the detail."
+                    )
+                    if section
+                    else base
+                )
+            if comparison := planning.compare(c, day):
+                lines.append(comparison)
+            if planning.proposed(c, day + DAY)[0]:
+                lines.append(planning.show(c, cfg, now, day + DAY, state, True))
+            buttons.add(
+                state,
+                ("Review today", "run plan"),
+                ("Tomorrow", "run tomorrow"),
+                ("Finish for today", "finish"),
+            )
+        lines.insert(0, base + personal.due(c, day))
+        ready = [
+            r
+            for r in ready
+            if r["band"] == "WEEKLY_REVIEW"
+            or (
+                name == "evening"
+                and r["source"].startswith(("decision:", "prep:", "clash:"))
+            )
+        ]
+    if ready:
+        state["surface"] = [[r["id"], r["revision"]] for r in ready[:3]]
+        lines.append("Needs attention")
+        lines.extend(attention.line(r) for r in ready[:3])
+        buttons.add(state, ("Review items", "run attention"))
+    if name == "morning" and len(lines) == 1:
+        lines.append("Nothing recorded here yet.")
+    if simple:
+        state.pop("_options", None)
+    return "\n".join(lines)

@@ -72,6 +72,20 @@ class Settings(BaseModel):
     workday_categories: str = ""
     quiet_start: str = "off"
     quiet_end: str = "off"
+    proactive_mode: Literal["off", "briefings_only", "balanced", "proactive"] = (
+        "briefings_only"
+    )
+    proactive_interval_minutes: int = Field(default=15, ge=5, le=60)
+    proactive_cooldown_minutes: int = Field(default=180, ge=60, le=1440)
+    preparation_minutes: int = Field(default=15, ge=0, le=180)
+    transition_minutes: int = Field(default=10, ge=0, le=120)
+    proactive_daily_cap: Decimal = Field(default=Decimal(0), ge=0)
+
+    @field_validator("proactive_mode", mode="before")
+    @classmethod
+    def normalise_proactive(cls, value):
+        return value.lower() if isinstance(value, str) else value
+
     daily_notification_limit: int = Field(default=4, ge=0, le=10)
     mailopoly_enabled: bool = False
     mailopoly_api_key: SecretStr = SecretStr("")

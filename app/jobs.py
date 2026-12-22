@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, time, timedelta
 
-from . import email_sync, memory, personal, workday
-from .activities import history, report
+from . import attention, briefings, buttons, email_sync, memory, proactive, workday
+from .activities import history
 from .db import queue
 from .review import window
 
@@ -40,68 +40,12 @@ def due(cfg, now):
 
 def tick(c, cfg, now):
     day = now.astimezone(cfg.zone).date()
+    c.execute("SELECT pg_advisory_xact_lock(817361)")
     c.execute(
         "DELETE FROM conversation_turns WHERE occurred < %s - %s*interval '1 day'",
         (now, min(7, cfg.raw_days)),
     )
-    c.execute("SELECT pg_advisory_xact_lock(817361)")
     email_sync.prune(c, cfg, now)
-    for name in due(cfg, now):
-        if (
-            c.execute(
-                "SELECT count(*) n FROM scheduled_job_runs WHERE day=%s", (day,)
-            ).fetchone()["n"]
-            >= cfg.daily_notification_limit
-        ):
-            break
-        if name == "workday_prompt" and (
-            c.execute("SELECT 1 FROM work_checkins WHERE day=%s", (day,)).fetchone()
-            or workday.entries(c, day, day)
-            or memory.mode(c, cfg, day) == "quiet"
-        ):
-            continue
-        if c.execute(
-            "INSERT INTO scheduled_job_runs(user_id,job,day) VALUES(aurora_uid(),%s,%s) ON CONFLICT DO NOTHING",
-            (name, day),
-        ).rowcount:
-            target = datetime.combine(
-                day, time.fromisoformat(getattr(cfg, name)), cfg.zone
-            )
-            expires = (target + timedelta(hours=2)).astimezone(UTC)
-            ref = f"job:{name}:{day}"
-            if name == "workday_prompt":
-                state = {}
-                prompt = workday.buttons(c, day, "prompt", state, cfg)
-                memory.record(c, ref, now, "", prompt, state)
-                queue(c, prompt, expires, ref, state["keyboard"])
-                continue
-            response = report(c, day, cfg, name, True)
-            if name in ("evening", "weekly"):
-                response += personal.due(c, day)
-            # Avoid repeating an empty daily digest on consecutive days.
-            if name in ("morning", "evening") and response.splitlines()[1:] == [
-                "Nothing recorded here yet."
-            ]:
-                prior = c.execute(
-                    "SELECT response FROM conversation_turns WHERE ref=%s",
-                    (f"job:{name}:{day - timedelta(days=1)}",),
-                ).fetchone()
-                if (
-                    prior
-                    and prior["response"].splitlines()[1:] == response.splitlines()[1:]
-                ):
-                    continue
-            subject = {}
-            if name == "evening":
-                plans = [
-                    a.id
-                    for a in window(history(c, day, cfg), day, day, cfg.zone)
-                    if a.status == "PLANNED" and a.source_type == "calendar"
-                ]
-                if plans:
-                    subject = {"ids": plans[:1], "pending": "calendar"}
-            memory.record(c, ref, now, "", response, subject)
-            queue(c, response, expires, ref)
     # Owner-requested reminders use the same notification cap and private outbox.
     if cfg.daily_notification_limit and not quiet(cfg, now):
         pending = c.execute(
@@ -132,6 +76,71 @@ def tick(c, cfg, now):
                 now + timedelta(hours=2),
                 f"job:remind:{aid}:{day}",
             )
+    for name in due(cfg, now):
+        if (
+            c.execute(
+                "SELECT count(*) n FROM scheduled_job_runs WHERE day=%s", (day,)
+            ).fetchone()["n"]
+            >= cfg.daily_notification_limit
+        ):
+            break
+        if name == "workday_prompt" and (
+            c.execute("SELECT 1 FROM work_checkins WHERE day=%s", (day,)).fetchone()
+            or workday.entries(c, day, day)
+            or memory.mode(c, cfg, day) == "quiet"
+        ):
+            continue
+        if c.execute(
+            "INSERT INTO scheduled_job_runs(user_id,job,day) VALUES(aurora_uid(),%s,%s) ON CONFLICT DO NOTHING",
+            (name, day),
+        ).rowcount:
+            target = datetime.combine(
+                day, time.fromisoformat(getattr(cfg, name)), cfg.zone
+            )
+            expires = (target + timedelta(hours=2)).astimezone(UTC)
+            ref = f"job:{name}:{day}"
+            if name == "workday_prompt":
+                state = {}
+                prompt = workday.buttons(c, day, "prompt", state, cfg)
+                if attention.mode(c, cfg) != "off":
+                    prompt = briefings.debrief(c, cfg, day)
+                memory.record(c, ref, now, "", prompt, state)
+                queue(c, prompt, expires, ref, state["keyboard"])
+                continue
+            if attention.mode(c, cfg) != "off":
+                attention.refresh(c, cfg, now)
+            subject = {}
+            response = briefings.render(c, cfg, now, name, subject, True)
+            subject["digest"] = briefings.fingerprint(response)
+            buttons.build(subject)
+            # Avoid repeating an empty daily digest on consecutive days.
+            if name in ("morning", "evening") and response.splitlines()[1:] == [
+                "Nothing recorded here yet."
+            ]:
+                prior = c.execute(
+                    "SELECT response FROM conversation_turns WHERE ref=%s",
+                    (f"job:{name}:{day - timedelta(days=1)}",),
+                ).fetchone()
+                if (
+                    prior
+                    and prior["response"].splitlines()[1:] == response.splitlines()[1:]
+                ):
+                    continue
+            if name == "evening":
+                plans = [
+                    a.id
+                    for a in window(history(c, day, cfg), day, day, cfg.zone)
+                    if a.status == "PLANNED" and a.source_type == "calendar"
+                ]
+                if plans:
+                    subject.update(ids=plans[:1], pending="calendar")
+            memory.record(c, ref, now, "", response, subject)
+            queue(c, response, expires, ref, subject.get("keyboard"))
+    proactive.cycle(c, cfg, now)
+    c.execute(
+        "UPDATE proactive_runs SET result='expired' WHERE result='queued' AND delivered IS NULL AND ref IN (SELECT turn_ref FROM outbox WHERE expires_at<=%s)",
+        (now,),
+    )
     c.execute("DELETE FROM outbox WHERE expires_at<=%s", (now,))
     c.execute(
         "UPDATE personal_logs SET payload=NULL WHERE processed AND payload IS NOT NULL AND received<now()-%s*interval '1 day'",

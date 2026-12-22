@@ -260,7 +260,7 @@ add(
 add("opportunities", "Opportunities", "auto delegate", "show opportunities")
 add("investigations", "Active investigations", "auto")
 add("proposals", "Proposed improvements", "auto")
-add("experiments", "Experiments", "auto", "show my experiments")
+add("experiments", "Experiments", "auto today", "show my experiments")
 add("savings", "Verified savings", "auto")
 add(
     "delegate",
@@ -339,6 +339,41 @@ for name in ("accept", "dismiss", "defer", "revisit"):
         confirmation="explicit topic",
     )
 
+add(
+    "plan",
+    "Today's plan",
+    "today goals",
+    "plan my day|what's the best use of my time today|what should i focus on|today's plan",
+    confirmation="owner accepts proposal",
+)
+add(
+    "tomorrow",
+    "Tomorrow's plan",
+    "today",
+    "help me plan tomorrow|plan tomorrow|tomorrow's plan",
+    handler="/plan tomorrow",
+)
+add(
+    "attention",
+    "Needs attention",
+    "today insight",
+    "what am i at risk of forgetting|what needs attention|needs attention",
+)
+add(
+    "prepare",
+    "Meeting preparation",
+    "today",
+    "prepare for tomorrow|meeting preparation",
+)
+add(
+    "decisions",
+    "Decision journal",
+    "today goals",
+    "decision journal|what decisions have i made recently",
+    confirmation="confirm draft",
+)
+add("proactive", "Proactive settings", "today settings", "proactive settings")
+add("due", "Change a deadline", parameters="ID DD/MM/YYYY [HH:MM]")
 ALIASES = {
     alias: cap.handler
     for cap in REGISTRY.values()

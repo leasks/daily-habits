@@ -5,19 +5,24 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from . import (
+    attention,
     buttons,
     capabilities,
+    capacity,
     correspondence,
     dialogue,
     insights,
     intelligence,
+    journal,
     memory,
     menus,
     personal,
+    planning,
     reasoning,
     reconcile,
     workday,
 )
+from . import promises as deadlines
 from .parsing import Activity, categories, duration, parse
 from .review import bounds, describe, opportunities, weekly
 from .version import version
@@ -42,7 +47,7 @@ def promises(c):
 
 def report(c, day, cfg, mode, save=False):
     rows = history(c, day, cfg)
-    work = [a for a in rows if a.source_type == "workday"]
+    work = [a for a in rows if a.source_type == "workday" and cfg.workday_enabled]
     rows = [a for a in rows if a.source_type != "workday"]
     if save:
         insights.listed(c, day)
@@ -100,7 +105,7 @@ def event(c, aid, action, previous=None):
     )
 
 
-def insert(c, a):
+def insert(c, a, cfg=None):
     # ON CONFLICT alone consumes a bigserial value even for a replay.
     # Filter before evaluating defaults. Keep the unique constraint as a backstop.
     values = a.model_dump(exclude={"id"})
@@ -122,14 +127,10 @@ def insert(c, a):
     if a.source_type != "calendar":
         event(c, a.id, "create")
     if a.kind == "commitment":
-        due = (
-            a.day
-            if re.search(r"\b(today|tomorrow|\w+day|\d+/\d+)", a.title, re.IGNORECASE)
-            else None
-        )
+        due, exact = deadlines.deadline(a, cfg)
         c.execute(
-            "INSERT INTO commitments(user_id,activity_id,due) VALUES(aurora_uid(),%s,%s)",
-            (a.id, due),
+            "INSERT INTO commitments(user_id,activity_id,due,due_at) VALUES(aurora_uid(),%s,%s,%s)",
+            (a.id, due, exact),
         )
     if a.kind == "note":
         c.execute(
@@ -183,7 +184,19 @@ def undo(c):
         return "Nothing to undo."
     aid = e["activity_id"]
     changes = e["previous"] or {"cancelled": True}
-    if e["action"] == "done":
+    if e["action"] == "commitment":
+        c.execute(
+            "UPDATE commitments SET waiting=%s,muted=%s,due=%s,due_at=%s WHERE activity_id=%s",
+            (
+                changes["waiting"],
+                changes["muted"],
+                changes["due"],
+                changes["due_at"],
+                aid,
+            ),
+        )
+        update(c, aid, {"reminder_at": changes["reminder_at"]})
+    elif e["action"] == "done":
         c.execute("UPDATE commitments SET done=false WHERE activity_id=%s", (aid,))
     else:
         if "preference" in changes:
@@ -397,6 +410,20 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         text = old["compose"] + " " + text
     s = text.lower()
     cmd, _, arg = s.partition(" ")
+    normal = capabilities.normal(text)
+    if cmd.startswith("/") or ("interview" not in old and not old.get("work_input")):
+        if msg := attention.respond(c, cfg, now, normal, old, state):
+            return msg
+        if msg := planning.respond(c, cfg, now, text, normal, old, state):
+            return msg
+        if msg := journal.respond(c, day, text, normal, old, state):
+            return msg
+        if msg := capacity.query(c, cfg, now, normal):
+            return msg
+        if msg := deadlines.respond(c, cfg, now, normal, old, state):
+            if state.get("mail_ids"):
+                state["_reason"] = "mail_private"
+            return msg
     if msg := menus.respond(c, cmd, arg, day, cfg, state):
         return msg
     if msg := reconcile.respond(
@@ -538,6 +565,11 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         return "\n".join(describe(a) for a in promises(c)) or "No open promises."
     if cmd in ("/week", "/automate") or "what should i automate" in s:
         return report(c, day, cfg, "week", True)
+    if cmd == "/review" and attention.mode(c, cfg) != "off":
+        from .briefings import render
+
+        attention.refresh(c, cfg, now)
+        return render(c, cfg, now, "evening", state)
     if cmd in ("/today", "/yesterday", "/review") or "what did i do" in s:
         yesterday = "yesterday" in s
         return report(
@@ -629,7 +661,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
                     )
                 )
                 continue
-        if insert(c, a):
+        if insert(c, a, cfg):
             logged.append(a)
     if not logged:
         return "Try /log followed by your observation."
@@ -637,6 +669,15 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         a.status == "CONFIRMED" and a.kind not in ("idea", "finish") for a in logged
     ):
         state["logged"] = True
+    if len(logged) == 1 and logged[0].kind == "commitment":
+        aid = logged[0].id
+        buttons.watch(c, state, aid)
+        state.update(
+            promise=aid,
+            promise_rev=c.execute(
+                "SELECT xmin::text rev FROM commitments WHERE activity_id=%s", (aid,)
+            ).fetchone()["rev"],
+        )
     if any(a.clarification for a in logged):
         state.pop("_role", None)
         state["ids"] = [a.id for a in logged]

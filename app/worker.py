@@ -14,6 +14,7 @@ from . import (
     jobs,
     memory,
     menus,
+    proactive,
     reasoning,
     telegram,
     timing,
@@ -211,6 +212,19 @@ async def synthesise(conn, cfg, row):
     row["body"] = body
 
 
+def current_job(conn, cfg, row):
+    with db.transaction(conn, cfg) as c:
+        c.execute("SELECT pg_advisory_xact_lock(817361)")
+        if proactive.valid(c, cfg, row, datetime.now(UTC)):
+            return True
+        c.execute("DELETE FROM outbox WHERE id=%s", (row["id"],))
+        c.execute(
+            "UPDATE proactive_runs SET result='stale' WHERE ref=%s", (row["turn_ref"],)
+        )
+        c.execute("DELETE FROM conversation_turns WHERE ref=%s", (row["turn_ref"],))
+        return False
+
+
 async def deliver(conn, bot):
     with db.transaction(conn, bot.cfg) as c:
         row = c.execute(
@@ -223,8 +237,13 @@ async def deliver(conn, bot):
             "UPDATE outbox SET attempts=attempts+1,retry_at=now()+%s*interval '1 second' WHERE id=%s",
             (45 * 2 ** row["attempts"], row["id"]),
         )
-    if (row["turn_ref"] or "").startswith("job:") and not row["attempts"]:
-        await synthesise(conn, bot.cfg, row)
+    if (row["turn_ref"] or "").startswith("job:"):
+        if not current_job(conn, bot.cfg, row):
+            return True
+        if not row["attempts"]:
+            await synthesise(conn, bot.cfg, row)
+            if not current_job(conn, bot.cfg, row):
+                return True
     part, remaining = telegram.next_message(row["body"])
     try:
         kwargs = {"chat_id": bot.cfg.telegram_user_id, "text": part}
@@ -267,6 +286,8 @@ async def deliver(conn, bot):
                     (remaining, row["id"]),
                 )
             else:
+                if (row["turn_ref"] or "").startswith("job:"):
+                    proactive.delivered(c, row["turn_ref"], datetime.now(UTC))
                 c.execute(
                     "UPDATE reply_metrics SET delivered=now() WHERE ref=%s",
                     (row["turn_ref"],),

@@ -7,7 +7,6 @@ from pathlib import Path
 import httpx
 
 from . import calendar_sync, capabilities, db, email_sync, jobs, workday, worker
-from .activities import report
 from .config import Settings
 from .telegram import Bot
 
@@ -145,7 +144,11 @@ def main():
         if cmd == "preview":
             if args.arg not in ["morning", "evening", "weekly"]:
                 parser.error("Use morning, evening or weekly")
-            print(report(c, day, cfg, args.arg))
+            from . import attention, briefings
+
+            with conn.transaction(force_rollback=True):
+                attention.refresh(c, cfg, now)
+                print(briefings.render(c, cfg, now, args.arg, {}))
         if cmd == "check":
             print(email_sync.diagnostics(cfg))
             if not cfg.telegram_bot_token:

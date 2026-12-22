@@ -1,0 +1,265 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from itertools import count
+
+import pytest
+
+from app import (
+    activities,
+    attention,
+    capacity,
+    db,
+    jobs,
+    memory,
+    planning,
+    proactive,
+    reasoning,
+)
+from app.config import Settings
+from app.demo import fixture
+from app.parsing import Activity
+from app.usability_demo import Chat
+
+NOW = datetime(2026, 6, 8, 10, tzinfo=UTC)
+DAY = NOW.date()
+HOUR = timedelta(hours=1)
+CFG = Settings(
+    telegram_user_id=1001,
+    morning="off",
+    evening="off",
+    weekly="off",
+    proactive_mode="balanced",
+)
+
+
+def talk(c, cfg=CFG):
+    seq = count(1)
+    return lambda text, t=NOW: activities.handle(c, text, t, cfg, next(seq))
+
+
+def meeting(c, title, start=NOW + HOUR):
+    return activities.insert(
+        c,
+        Activity(
+            day=start.date(),
+            start_at=start,
+            end_at=start + HOUR,
+            source_type="calendar",
+            source_ref=title,
+            status="PLANNED",
+            title=title,
+        ),
+    )
+
+
+def test_lifecycle(conn):
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        say("I promised to call today")
+        assert "Due" in say("/attention")
+        assert "snoozed" in say("/attention A1 snooze")
+        attention.refresh(c, CFG, NOW)
+        assert not attention.ranked(c)
+        attention.refresh(c, CFG, NOW + HOUR)
+        (row,) = attention.ranked(c)
+        assert row["deadline_at"] is None and row["band"] == "TODAY"
+        say("/attention 1 dismiss", NOW + HOUR)
+        attention.refresh(c, CFG, NOW + 2 * HOUR)
+        assert not attention.ranked(c)
+        say("/due 1 09/06/2026 10:00", NOW + 2 * HOUR)
+        attention.refresh(c, CFG, NOW + 2 * HOUR)
+        (row,) = attention.ranked(c)
+        assert row["id"] == 1 and row["deadline_at"].astimezone(UTC).hour == 9
+        say("/done 1", NOW + 2 * HOUR)
+        assert "Nothing actionable" in say("/attention", NOW + 2 * HOUR)
+        assert (
+            c.execute("SELECT status FROM attention").fetchone()["status"] == "RESOLVED"
+        )
+
+
+def test_promises(conn):
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        say("I promised to call today")
+        assert "Overdue" not in say("What is overdue?")
+        assert "Overdue" in say("What is overdue?", NOW + 24 * HOUR)
+        assert "Updated" in say("I'm waiting for someone else.", NOW + 24 * HOUR)
+        assert "call" in say("Who am I waiting for?", NOW + 24 * HOUR)
+        assert "Updated" in say("That's done.", NOW + 24 * HOUR)
+        assert not activities.promises(c)
+        say("/undo", NOW + 24 * HOUR)
+        say("/undo", NOW + 24 * HOUR)
+        assert not c.execute("SELECT waiting FROM commitments").fetchone()["waiting"]
+
+
+def test_calendar_change(conn):
+    with db.transaction(conn, CFG) as c:
+        a = meeting(c, "Football fixture")
+        meeting(c, "Family lunch", NOW + 1.5 * HOUR)
+        say = talk(c)
+        assert "Clash" in say("Do I have any clashes today?")
+        assert "90 scheduled" in say("What's my busiest day this week?")
+        assert "Scheduled" in say("/prepare")
+        assert len(attention.ranked(c)) == 3
+        c.execute("UPDATE activities SET cancelled=true WHERE id=%s", (a,))
+        assert "Clash" not in say("/attention")
+        attention.refresh(c, CFG, NOW + 2 * HOUR)
+        assert not attention.ranked(c)
+        assert c.execute("SELECT 1 FROM attention WHERE status='EXPIRED'").fetchone()
+
+
+def test_tight_transitions(conn):
+    with db.transaction(conn, CFG) as c:
+        meeting(c, "First")
+        meeting(c, "Second", NOW + 2.25 * HOUR)
+        assert "Tight" in talk(c)("Any clashes?")
+        assert not list(
+            capacity.clashes(
+                capacity.events(c, CFG, DAY),
+                CFG.model_copy(
+                    update={"transition_minutes": 0, "preparation_minutes": 0}
+                ),
+            )
+        )
+
+
+def test_capacity(conn):
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        assert "17:00" in say("Find me an hour to work on Aurora.")
+        memory.store(c, "boundary", "Protect Monday evenings for family", DAY)
+        assert "No clear" in say("When could I fit in some exercise tonight?")
+        holiday = CFG.model_copy(update={"workday_exclude": str(DAY)})
+        assert "11:00" in capacity.suggestion(c, holiday, DAY, NOW)
+        say("/workday off")
+        assert capacity.working(c, CFG, DAY)
+        activities.handle(
+            c, "Day off", NOW, CFG.model_copy(update={"workday_enabled": True}), 99
+        )
+        assert not capacity.working(c, CFG, DAY)
+
+
+def test_plan(conn):
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        assert "Suggested" in say("My main priority today is Aurora.")
+        say("Add priority exercise")
+        say("Drop the second priority")
+        assert "Accepted" in say("Accept plan.")
+        say("/plan partial 1")
+        assert "partial" in say("/review")
+        say("/plan")
+        assert "deferred" in say("Move that to tomorrow.")
+        assert "Aurora" in say("Help me plan tomorrow.")
+        assert "football" in say("Replace that with football planning.")
+        assert "Accepted" in say("Accept tomorrow's priorities.")
+        assert "done" in say("I finished the first one.")
+        assert planning.get(c, DAY)["accepted"]
+        assert not c.execute("SELECT 1 FROM commitments").fetchone()
+
+
+async def test_button_versions(conn):
+    bot = Chat(conn)
+    await bot.turn("My main priority today is Aurora.")
+    stale, mid = bot.options["Accept plan"], bot.mid
+    await bot.turn("Replace that with family lunch.")
+    good, second = bot.options["Accept plan"], bot.mid
+    assert "changed" in await bot.turn(data=stale, mid=mid)
+    assert not await bot.turn(data=good, mid=mid)
+    assert "Accepted" in await bot.turn(data=good, mid=second)
+    assert not await bot.turn(data=good, mid=second)
+
+
+async def test_decision_buttons(conn):
+    bot = Chat(conn)
+    await bot.turn("I've decided to delegate reporting because it takes too long.")
+    assert "D1" in await bot.turn(">Save decision")
+    assert "review on" in await bot.turn("Remind me to revisit this in a month.")
+    assert "too long" in await bot.turn("Review my decision about reporting.")
+    assert "reviewed" in await bot.turn("That decision worked well.")
+
+
+def test_decision_draft_and_review(conn):
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        for answer in ("no", "yes", "yes"):
+            say("I want to pause my other software projects.")
+            say(answer)
+        assert len(c.execute("SELECT * FROM decisions").fetchall()) == 1
+        say("/decisions D1 review 08/06/2026")
+        assert "Review due" in say("/attention")
+        say("/decisions D1")
+        say("I've changed my mind.")
+        say("/attention")
+        assert not attention.ranked(c)
+        assert "software" not in str(
+            reasoning.packet(c, CFG, NOW, "brief", "review", 9)
+        )
+
+
+@pytest.mark.parametrize(
+    "updates,why",
+    [
+        ({}, "queued"),
+        ({"proactive_mode": "off"}, "off"),
+        ({"proactive_mode": "briefings_only"}, "mode"),
+        ({"workday_exclude": "2026-06-08"}, "leave"),
+        ({"daily_notification_limit": 1}, "cap"),
+        ({"quiet_start": "21:00", "quiet_end": "12:00"}, "quiet"),
+        ({"response_mode": "quiet"}, "quiet"),
+        ({"evening": "11:25"}, "briefing"),
+    ],
+)
+def test_policy(conn, updates, why):
+    cfg = CFG.model_copy(update=updates)
+    with db.transaction(conn, cfg) as c:
+        say = talk(c, cfg)
+        say("I promised to renew today by 12:00")
+        say("I will collect tickets today by 12:15")
+        assert proactive.cycle(c, cfg, NOW) == why
+        if why == "queued":
+            (row,) = c.execute("SELECT * FROM outbox").fetchall()
+            assert "renew" in row["body"] and "tickets" in row["body"]
+            assert proactive.valid(c, cfg, row, NOW)
+            assert proactive.cycle(c, cfg, NOW + HOUR / 4) == "cooldown"
+            proactive.delivered(c, row["turn_ref"], NOW)
+            assert not attention.ranked(c, True)
+            assert not proactive.valid(c, cfg, row, NOW + HOUR)
+
+
+def test_concurrent_jobs_restart_and_stale(conn):
+    with db.transaction(conn, CFG) as c:
+        talk(c)("I promised to call today by 12:00")
+
+    def tick(_):
+        with fixture() as other, db.transaction(other, CFG) as c:
+            jobs.tick(c, CFG, NOW)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(tick, range(3)))
+    with db.transaction(conn, CFG) as c:
+        (row,) = c.execute("SELECT * FROM outbox").fetchall()
+        assert proactive.valid(c, CFG, row, NOW)
+        activities.handle(c, "/done 1", NOW, CFG, 2)
+        assert not proactive.valid(c, CFG, row, NOW)
+
+
+def test_changed_profile(conn):
+    cfg = CFG.model_copy(update={"morning": "11:00"})
+    with db.transaction(conn, cfg) as c:
+        memory.store(c, "priority", "Original", DAY)
+        jobs.tick(c, cfg, NOW)
+        (row,) = c.execute("SELECT * FROM outbox").fetchall()
+        assert "Original" in row["body"] and row["keyboard"]
+        assert proactive.valid(c, cfg, row, NOW)
+        c.execute("UPDATE knowledge SET active=false")
+        assert not proactive.valid(c, cfg, row, NOW)
+
+
+@pytest.mark.parametrize("month,day", [(3, 29), (10, 25)])
+def test_dst_once(conn, month, day):
+    cfg = CFG.model_copy(update={"morning": "01:30"})
+    with db.transaction(conn, cfg) as c:
+        for hour in (0, 1, 2):
+            jobs.tick(c, cfg, datetime(2026, month, day, hour, 30, tzinfo=UTC))
+        assert len(c.execute("SELECT * FROM scheduled_job_runs").fetchall()) == 1

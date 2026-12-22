@@ -1,0 +1,347 @@
+"""One issue per stable source. Transient ranking changes never undo an owner decision."""
+
+import re
+from datetime import UTC, timedelta
+
+from psycopg.types.json import Jsonb
+
+from . import buttons, capacity, correspondence, memory, promises
+from .capacity import DAY
+
+BANDS = ("IMMEDIATE", "TODAY", "NEXT_BRIEFING", "WEEKLY_REVIEW", "BACKGROUND")
+MODES = ("off", "briefings_only", "balanced", "proactive")
+
+
+def mode(c, cfg):
+    return memory.pref(c, "proactive", cfg.proactive_mode)
+
+
+def candidates(c, cfg, now):
+    day = now.astimezone(cfg.zone).date()
+
+    def issue(
+        source,
+        title,
+        reason,
+        action,
+        evidence,
+        band="NEXT_BRIEFING",
+        deadline=None,
+        at=None,
+        expires=None,
+        confidence="reported",
+    ):
+        return {
+            "source": source,
+            "title": title[:120],
+            "reason": reason,
+            "action": action,
+            "band": band,
+            "evidence": evidence,
+            "deadline": deadline,
+            "deadline_at": at,
+            "expires": expires,
+            "confidence": confidence,
+        }
+
+    for r in promises.opened(c):
+        d, t = r["due"], r["due_at"]
+        if r["muted"] or not d or d > day + 2 * DAY:
+            continue
+        late = t < now if t else d < day
+        soon = (
+            t
+            and now < t <= now + timedelta(minutes=90)
+            and not r["waiting"]
+            and not r["reminder_at"]
+            and not c.execute(
+                "SELECT 1 FROM scheduled_job_runs WHERE day=%s AND job LIKE %s",
+                (day, f"remind-{r['id']}-%"),
+            ).fetchone()
+        )
+        reason = "Waiting for someone" if r["waiting"] else "Overdue" if late else "Due"
+        when = (
+            t.astimezone(cfg.zone).strftime("%d %b %H:%M") if t else d.strftime("%d %b")
+        )
+        yield issue(
+            f"promise:{r['id']}",
+            f"#{r['id']} {r['title']}",
+            reason + " " + when,
+            "Check progress" if r["waiting"] else "Complete or reschedule",
+            {
+                "id": r["id"],
+                "due": str(d),
+                "exact": str(t.astimezone(UTC)) if t else None,
+                "waiting": r["waiting"],
+            },
+            "IMMEDIATE" if soon else "TODAY" if d <= day else "NEXT_BRIEFING",
+            d,
+            t,
+        )
+    items = [
+        a
+        for a in capacity.events(c, cfg, day, 3)
+        if a.start_at > now and not a.all_day and a.status == "PLANNED"
+    ]
+
+    def evidence(a):
+        return [a.id, a.start_at.isoformat(), a.end_at.isoformat(), a.title[:120]]
+
+    for a, b, kind in capacity.clashes(items, cfg):
+        ids = sorted([a.id, b.id])
+        yield issue(
+            f"clash:{ids[0]}:{ids[1]}",
+            a.title[:50] + " / " + b.title[:50],
+            f"{kind} · {b.start_at.astimezone(cfg.zone):%a %H:%M}",
+            "Check both arrangements",
+            {"events": [evidence(a), evidence(b)]},
+            "TODAY" if a.day <= day else "NEXT_BRIEFING",
+            a.day,
+            a.start_at,
+            a.start_at,
+            "scheduled",
+        )
+    for a in items:
+        local = a.start_at.astimezone(cfg.zone)
+        early = local.hour < 7
+        if (
+            a.source_type != "calendar"
+            or a.day > day + DAY
+            or not (
+                early
+                or re.search(
+                    r"appointment|football|family|flight|travel|milestone|renewal|interview|dentist|important",
+                    a.title,
+                    re.IGNORECASE,
+                )
+            )
+        ):
+            continue
+        yield issue(
+            f"prep:{a.id}",
+            a.title,
+            ("Early start" if early else "Scheduled") + f" · {local:%a %H:%M}",
+            "Check arrangements",
+            {"event": evidence(a)},
+            "TODAY" if a.day == day else "NEXT_BRIEFING",
+            a.day,
+            a.start_at,
+            a.start_at,
+            "scheduled",
+        )
+    for r in c.execute(
+        "SELECT * FROM decisions WHERE status='active' AND review_on<=%s", (day,)
+    ):
+        yield issue(
+            f"decision:{r['id']}",
+            r["decision"],
+            "Review due",
+            "Compare the outcome with your intention",
+            {"id": r["id"], "review": str(r["review_on"])},
+            deadline=r["review_on"],
+        )
+    if correspondence.mailboxes(cfg):
+        for r in correspondence.items(c, cfg, day, "followups"):
+            if r["status"] == "CONFIRMED" and r["due"] and r["due"] <= day + DAY:
+                yield issue(
+                    f"mail:{r['id']}",
+                    f"Personal follow-up E{r['id']}",
+                    "Confirmed · " + r["due"].strftime("%d %b"),
+                    "Check /followups",
+                    {"id": r["id"], "due": str(r["due"])},
+                    deadline=r["due"],
+                )
+    rows = c.execute(
+        """SELECT topic,array_agg(id ORDER BY id) ids FROM activities
+       WHERE NOT cancelled AND source_type=ANY(%s) AND status IN ('OBSERVED','CONFIRMED')
+       AND (frustration OR delegation) AND day BETWEEN %s AND %s
+       GROUP BY topic HAVING count(DISTINCT day)>=2 ORDER BY topic LIMIT 5""",
+        (
+            ["text", "voice"] + (["workday"] if cfg.workday_enabled else []),
+            day - 6 * DAY,
+            day,
+        ),
+    )
+    for r in rows:
+        if memory.pref(c, "pattern." + r["topic"]) != "dismiss":
+            yield issue(
+                "pattern:" + r["topic"],
+                r["topic"],
+                "Repeated friction or delegation notes",
+                "Consider a measured handover",
+                {"ids": r["ids"]},
+                "WEEKLY_REVIEW",
+                confidence="hypothesis",
+            )
+
+
+def refresh(c, cfg, now):
+    c.execute("SELECT pg_advisory_xact_lock(817361)")
+    seen = []
+    for item in candidates(c, cfg, now):
+        key = item["source"]
+        seen.append(key)
+        row = c.execute(
+            "SELECT * FROM attention WHERE source=%s FOR UPDATE", (key,)
+        ).fetchone()
+        status = "READY"
+        changed = (
+            not row
+            or row["evidence"] != item["evidence"]
+            or row["title"] != item["title"]
+        )
+        if row and not changed:
+            status = row["status"]
+            if (
+                status == "EXPIRED"
+                or (status == "SNOOZED" and row["snooze_until"] <= now)
+                or (status == "RESOLVED" and row["feedback"] != "prepared")
+            ):
+                status = "READY"
+            if status == row["status"] and all(row[k] == v for k, v in item.items()):
+                continue
+        item.update(
+            now=now,
+            status=status,
+            evidence=Jsonb(item["evidence"]),
+            reset=changed or status == "READY",
+        )
+        c.execute(
+            """INSERT INTO attention(user_id,source,title,reason,action,band,evidence,deadline,deadline_at,expires,confidence,status,created_at,updated_at)
+        VALUES(aurora_uid(),%(source)s,%(title)s,%(reason)s,%(action)s,%(band)s,%(evidence)s,%(deadline)s,%(deadline_at)s,%(expires)s,%(confidence)s,%(status)s,%(now)s,%(now)s)
+        ON CONFLICT(user_id,source) DO UPDATE SET title=excluded.title,reason=excluded.reason,action=excluded.action,
+        evidence=excluded.evidence,deadline=excluded.deadline,deadline_at=excluded.deadline_at,expires=excluded.expires,
+        band=excluded.band,status=excluded.status,updated_at=excluded.updated_at,revision=attention.revision+1,
+        snooze_until=CASE WHEN NOT %(reset)s THEN attention.snooze_until END,
+        feedback=CASE WHEN NOT %(reset)s THEN attention.feedback END""",
+            item,
+        )
+    c.execute(
+        """UPDATE attention SET status=CASE WHEN expires<=%s THEN 'EXPIRED' ELSE 'RESOLVED' END,
+       updated_at=%s,revision=revision+1 WHERE source<>ALL(%s) AND status IN ('READY','SURFACED','SNOOZED')""",
+        (now, now, seen),
+    )
+
+
+def ranked(c, ready=False):
+    rows = c.execute(
+        """SELECT * FROM attention WHERE status='READY' OR (NOT %s AND status='SURFACED')
+    ORDER BY array_position(%s::text[],band),deadline,deadline_at,last_sent NULLS FIRST,id""",
+        (ready, list(BANDS)),
+    )
+    return rows.fetchall()
+
+
+def line(r):
+    return f"A{r['id']} · {r['reason']} · {r['title'][:70]} → {r['action']}"
+
+
+def options(state, r):
+    state["attention"] = [r["id"], r["revision"]]
+    if r["source"].startswith("prep:"):
+        buttons.add(
+            state,
+            ("Prepared", "issue prepared"),
+            ("Already sorted", "issue prepared"),
+            ("View related information", "issue related"),
+            ("Not relevant", "issue dismiss"),
+        )
+    buttons.add(
+        state,
+        ("Remind later", "issue snooze"),
+        ("Dismiss", "issue dismiss"),
+        ("Useful", "issue useful"),
+        ("Not useful", "issue not useful"),
+        ("Incorrect", "issue incorrect"),
+        ("Too frequent", "issue too frequent"),
+    )
+
+
+def respond(c, cfg, now, s, old, state):
+    from .activities import remember
+
+    cmd, _, arg = s.partition(" ")
+    if cmd == "/proactive":
+        if arg in MODES:
+            remember(c, ":proactive", arg)
+        buttons.add(
+            state,
+            *[(m.replace("_", " ").title(), "setting proactive " + m) for m in MODES],
+        )
+        return f"Proactive · {mode(c, cfg)} · shared limit {cfg.daily_notification_limit}/day. Briefings only adds no extra messages. Off keeps existing schedules."
+    if cmd not in ("/attention", "/prepare"):
+        return
+    refresh(c, cfg, now)
+    rows = ranked(c)
+    if cmd == "/prepare":
+        rows = [r for r in rows if r["source"].startswith("prep:")]
+    if arg:
+        m = re.fullmatch(r"a?(\d{1,18})(?: (.+))?", arg)
+        if not m:
+            return "Try /attention A1 or /attention A1 snooze."
+        rows = [r for r in rows if r["id"] == int(m[1])]
+        arg = m[2]
+    if not rows:
+        return "Nothing actionable here at present."
+    r = rows[0]
+    if arg and arg != "related":
+        if arg not in (
+            "snooze",
+            "dismiss",
+            "prepared",
+            "useful",
+            "not useful",
+            "too frequent",
+            "incorrect",
+        ):
+            return "Choose a feedback button or snooze."
+        status = {
+            "snooze": "SNOOZED",
+            "prepared": "RESOLVED",
+            "useful": "SURFACED",
+        }.get(arg, "DISMISSED")
+        if r["source"].startswith("pattern:") and arg != "snooze":
+            remember(
+                c,
+                ":pattern." + r["source"][8:],
+                "helpful" if arg == "useful" else "dismiss",
+            )
+        c.execute(
+            """UPDATE attention SET status=%s,feedback=%s,snooze_until=%s,updated_at=%s,revision=revision+1 WHERE id=%s""",
+            (
+                status,
+                arg,
+                now + timedelta(hours=1) if arg == "snooze" else None,
+                now,
+                r["id"],
+            ),
+        )
+        return f"A{r['id']} · {status.lower()}" + (
+            " for an hour. Delivery limits still apply."
+            if arg == "snooze"
+            else ". Feedback saved."
+        )
+    options(state, r)
+    lines = [line(x) for x in rows[:8]]
+    if arg == "related" or cmd == "/prepare":
+        if "football" in r["title"].lower():
+            prior = c.execute(
+                """SELECT id,minutes FROM activities WHERE NOT cancelled AND status='CONFIRMED'
+            AND source_type IN ('text','voice') AND title ILIKE '%%football%%' AND title ILIKE '%%availability%%'
+            AND day<%s ORDER BY day DESC,id DESC LIMIT 1""",
+                (now.astimezone(cfg.zone).date(),),
+            ).fetchone()
+            if prior:
+                lines.append(
+                    f"Previous football availability · #{prior['id']} · "
+                    + (
+                        f"{prior['minutes']} min"
+                        if prior["minutes"]
+                        else "duration unknown"
+                    )
+                )
+        lines.append("Source · " + r["source"] + " · " + r["confidence"])
+    return (
+        "\n".join(lines)
+        + f"\nActions apply to A{r['id']}. Choose another with /attention A…"
+    )

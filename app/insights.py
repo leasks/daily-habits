@@ -1,6 +1,6 @@
 import re
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from . import memory
 from .parsing import relative
@@ -28,32 +28,10 @@ def brief(c, rows, day, cfg, mode, promises):
     if running:
         lines.append("Still open · " + running[-1].title[:100])
     if mode == "morning":
-        cursor = datetime.combine(day, cfg.workday_start, cfg.zone)
-        stop = datetime.combine(day, cfg.workday_end, cfg.zone)
-        gaps = []
-        for a in sorted(
-            [a for a in today if a.start_at and a.end_at], key=lambda a: a.start_at
-        ):
-            start = a.start_at.astimezone(cfg.zone)
-            end = a.end_at.astimezone(cfg.zone)
-            if start >= stop or end <= datetime.combine(
-                day, cfg.workday_start, cfg.zone
-            ):
-                continue
-            if start < cursor and cursor > datetime.combine(
-                day, cfg.workday_start, cfg.zone
-            ):
-                lines.append("Possible overlap · " + a.title[:60])
-            if start - cursor >= timedelta(minutes=45):
-                gaps.append((cursor, start))
-            cursor = max(end, cursor)
-        if stop - cursor >= timedelta(minutes=45):
-            gaps.append((cursor, stop))
-        if gaps and today:
-            a, b = max(gaps, key=lambda pair: pair[1] - pair[0])
-            lines.append(
-                f"Possible focus window {a:%H:%M}–{b:%H:%M} based on recorded times only."
-            )
+        from .capacity import suggestion
+
+        if today:
+            lines.append(suggestion(c, cfg, day))
         issues = Counter(
             a.topic for a in rows if a.frustration and 0 < (day - a.day).days <= 7
         )
