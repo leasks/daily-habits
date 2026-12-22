@@ -406,3 +406,104 @@ def test_dismissal_and_day_only(conn):
         say("/attention 1 too frequent")
         assert "Nothing actionable" in say("/attention")
         assert "1 items with feedback" in say("/intelligence")
+
+
+def test_suppress_already_requested(conn):
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        say("I promised to call today by 12:15")
+        say("/remind 1")
+        jobs.tick(c, CFG, NOW)
+        jobs.tick(c, CFG, NOW + HOUR)
+        (row,) = c.execute("SELECT * FROM outbox").fetchall()
+        assert row["turn_ref"].startswith("job:remind:")
+        assert proactive.valid(c, CFG, row, NOW + HOUR)
+        say("/done 1", NOW + HOUR)
+        assert not proactive.valid(c, CFG, row, NOW + HOUR)
+
+
+def test_changed_day_and_stale_plan(conn):
+    from app import menus
+
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        say("I promised to renew today by 12:00")
+        say("/plan")
+        data = c.execute(
+            "UPDATE conversation_turns SET sent_ids=ARRAY[110]::bigint[] WHERE ref='2' RETURNING subject"
+        ).fetchone()["subject"]
+        say("/due 1 tomorrow 19:00")
+        assert "12:00" not in say("/attention")
+        assert "19:00" in say("/commitments")
+        result = menus.callback(
+            c,
+            {
+                "callback": data["keyboard"]["inline_keyboard"][0][0]["callback_data"],
+                "message_id": 110,
+            },
+            NOW,
+            CFG,
+            6,
+            {},
+        )
+        assert "changed" in result and not planning.get(c, DAY)
+
+
+def test_leave_workday_and_proactive_mode(conn):
+    with db.transaction(conn, CFG) as c:
+        say = talk(c)
+        meeting(c, "First appointment")
+        meeting(c, "Second appointment", NOW + 1.5 * HOUR)
+        assert proactive.cycle(c, CFG, NOW) == "idle"
+        say("/proactive proactive")
+        assert proactive.cycle(c, CFG, NOW + HOUR / 4) == "queued"
+        (row,) = c.execute("SELECT * FROM outbox").fetchall()
+        say("/proactive off")
+        assert not proactive.valid(c, CFG, row, NOW + HOUR / 4)
+
+
+def test_recurring_calendar_owner_preparation(conn):
+    from app import calendar_sync
+
+    with db.transaction(conn, CFG) as c:
+        data = b"""BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:training-01
+DTSTART:20260608T180000Z
+DTEND:20260608T190000Z
+RRULE:FREQ=DAILY;COUNT=2
+SUMMARY:Football training
+END:VEVENT
+END:VCALENDAR"""
+        for _ in range(2):
+            calendar_sync.store(
+                c,
+                calendar_sync.expand(data, "fixture", DAY, DAY + 2 * capacity.DAY, CFG),
+            )
+            attention.refresh(c, CFG, NOW)
+        first, second = attention.ranked(c)
+        assert first["id"] != second["id"]
+        say = talk(c)
+        say("/attention 1 prepared")
+        say("/prepare")
+        assert [r["id"] for r in attention.ranked(c)] == [2]
+
+
+def test_no_cross_owner(conn):
+    import psycopg
+
+    with (
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+        db.transaction(conn, CFG) as c,
+    ):
+        c.execute(
+            "INSERT INTO daily_plans(user_id,day,outcomes) VALUES(2,current_date,'[]')"
+        )
+    with (
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+        db.transaction(conn, CFG) as c,
+    ):
+        c.execute(
+            "INSERT INTO attention(user_id,source,evidence,title,reason,action,band,confidence,status,created_at,updated_at) VALUES(2,'s','{}','t','r','a','TODAY','test','READY',now(),now())"
+        )

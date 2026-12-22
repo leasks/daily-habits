@@ -147,6 +147,7 @@ def packet(c, cfg, now, text, role, ref, reply=None):
           JOIN commitments k ON a.id=k.activity_id
           WHERE t.ref=%s AND NOT k.done AND NOT k.muted AND NOT a.cancelled
           AND q.status='READY' AND q.band='IMMEDIATE' AND NOT a.ai_excluded
+          AND NOT EXISTS (SELECT FROM activity_events e WHERE e.activity_id=a.id AND e.action='commitment' AND NOT e.undone)
           AND a.source_type IN ('text','voice') ORDER BY k.due_at,a.id LIMIT 3""",
             (str(ref),),
         )
@@ -223,7 +224,9 @@ def packet(c, cfg, now, text, role, ref, reply=None):
     ]
     opened = {
         a["activity_id"]
-        for a in c.execute("SELECT activity_id FROM commitments WHERE NOT done")
+        for a in c.execute(
+            "SELECT activity_id FROM commitments k WHERE NOT done AND NOT waiting AND NOT muted AND NOT EXISTS (SELECT FROM activity_events e WHERE e.activity_id=k.activity_id AND e.action='commitment' AND NOT e.undone)"
+        )
     }
     for a in [a for a in rows if a.id in opened][:3]:
         add(f"promise{a.id}", a.title[:120])

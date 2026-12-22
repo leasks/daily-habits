@@ -11,6 +11,9 @@ DATE = r"\b(today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}/\d
 
 def deadline(a, cfg):
     s = a.title.lower()
+    if len(re.findall(DATE, s)) > 1:
+        a.clarification = "Several possible dates. Confirm one with /due ID DD/MM/YYYY."
+        return None, None
     if len(re.findall(DATE, s)) != 1 or re.search(
         r"\b(?:every|next week|sometime|maybe)\b", s
     ):
@@ -35,9 +38,26 @@ def deadline(a, cfg):
 
 
 def opened(c):
-    return c.execute("""SELECT a.id,a.title,a.reminder_at,k.*,k.xmin::text AS rev
+    return c.execute("""SELECT a.id,a.title,a.reminder_at,k.*,k.xmin::text AS rev,
+      EXISTS(SELECT FROM activity_events e WHERE e.activity_id=a.id AND e.action='commitment' AND NOT e.undone
+             AND ((e.previous->>'due') IS DISTINCT FROM k.due::text OR (e.previous->>'due_at')::timestamptz IS DISTINCT FROM k.due_at)) corrected
       FROM commitments k JOIN activities a ON a.id=k.activity_id
       WHERE NOT k.done AND NOT a.cancelled ORDER BY k.due,k.due_at,a.id""").fetchall()
+
+
+def title(row):
+    if not row.get("corrected"):
+        return row["title"]
+    cleaned = re.sub(
+        rf"\b(?:at|by|before) {timing.CLOCK}\b(?![/-])",
+        "",
+        row["title"],
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(
+        r"(?:\b(?:on|by|before|next) )?" + DATE, "", cleaned, flags=re.IGNORECASE
+    )
+    return " ".join(cleaned.split()) or "Updated commitment"
 
 
 def label(r, cfg, now):
@@ -54,7 +74,7 @@ def label(r, cfg, now):
     return (
         ("Overdue · " if overdue else "")
         + ("Waiting · " if r["waiting"] else "")
-        + f"#{r['id']} {r['title'][:90]} · {due}"
+        + f"#{r['id']} {title(r)[:90]} · {due}"
         + (
             f" · reminder {r['reminder_at'].astimezone(cfg.zone):%d %b %H:%M}"
             if r["reminder_at"]

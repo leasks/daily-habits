@@ -58,7 +58,7 @@ def render(c, cfg, now, name, state, save=False):
             personal.due(c, day) if name in ("evening", "weekly") else ""
         )
     lines = []
-    ready = attention.ranked(c, True)
+    ready = attention.ranked(c, True, day)
     if name == "morning":
         lines.append(f"Good morning, {cfg.preferred_name} · {day:%A %d %B}")
         scheduled = [a for a in capacity.events(c, cfg, day) if a.status == "PLANNED"]
@@ -74,9 +74,17 @@ def render(c, cfg, now, name, state, save=False):
                 + a.title[:55]
                 for a in scheduled[:4]
             )
-        if planning.proposed(c, day)[0]:
+        values, note, _, _ = planning.proposed(c, day)
+        if values:
             lines.append(planning.show(c, cfg, now, day, state, True))
-            lines.append(capacity.suggestion(c, cfg, day, now))
+            if "Low energy" not in note:
+                lines.append(
+                    capacity.suggestion(c, cfg, day, now, tonight="tonight" in note)
+                )
+            if any(v.get("promise") for v in values):
+                lines.append(
+                    "Check the earliest deadline before choosing a focus block."
+                )
         else:
             buttons.add(
                 state,
@@ -95,6 +103,11 @@ def render(c, cfg, now, name, state, save=False):
             lines.append("Protect · " + boundary[0]["content"][:70])
         if mail := correspondence.digest(c, cfg, day):
             lines.append(mail.strip()[:280])
+        if trial := c.execute(
+            "SELECT id,review_on FROM experiments WHERE status='active' AND review_on=%s ORDER BY id LIMIT 1",
+            (day,),
+        ).fetchone():
+            lines.append(f"Trial #{trial['id']} · review today with /experiments")
         if cfg.energy_check:
             lines.append("How is your energy?")
         ready = [
@@ -105,8 +118,8 @@ def render(c, cfg, now, name, state, save=False):
     else:
         base = report(c, day, cfg, name, save)
         if name == "evening":
-            if workday.entries(c, day, day):
-                section = workday.summary(workday.entries(c, day, day))
+            if cfg.workday_enabled and (entries := workday.entries(c, day, day)):
+                section = workday.summary(entries)
                 base = (
                     base.replace(
                         "\n" + section, "\nWorkday recorded · /workday for the detail."
@@ -134,6 +147,13 @@ def render(c, cfg, now, name, state, save=False):
                 and r["source"].startswith(("decision:", "prep:", "clash:"))
             )
         ]
+    # Avoid giving three prompts for one pair of conflicting appointments.
+    pairs = {e[0] for r in ready[:3] for e in r["evidence"].get("events", [])}
+    ready = [
+        r
+        for r in ready
+        if "event" not in r["evidence"] or r["evidence"]["event"][0] not in pairs
+    ]
     if ready:
         state["surface"] = [[r["id"], r["revision"]] for r in ready[:3]]
         lines.append("Needs attention")

@@ -47,7 +47,12 @@ def brief(c, rows, day, cfg, mode, promises):
         ]
         if protected:
             lines.append("Worth protecting · " + protected[0])
-        if priorities:
+        if (
+            priorities
+            and not c.execute(
+                "SELECT 1 FROM daily_plans WHERE day=%s AND accepted", (day,)
+            ).fetchone()
+        ):
             lines.append(progress(today, priorities))
     return "\n".join(lines)
 

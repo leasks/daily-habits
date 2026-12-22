@@ -20,14 +20,44 @@ def outcome(title, **links):
 def proposed(c, day):
     existing = get(c, day)
     if existing:
+        # Accepted outcomes are historical owner choices. Revalidate draft links.
+        values = existing["outcomes"]
+        if not existing["accepted"]:
+            current = {
+                r["id"]: r
+                for r in promises.opened(c)
+                if not r["waiting"] and not r["muted"]
+            }
+            facts = {
+                r["id"]: r["content"][:180]
+                for r in memory.facts(c, day, ["priority", "goal"])
+            }
+            values = [
+                v
+                for v in values
+                if ("fact" not in v or facts.get(v["fact"]) == v["title"])
+                and (
+                    "promise" not in v
+                    or (
+                        (r := current.get(v["promise"]))
+                        and v["due"] == str(r["due"])
+                        and v["exact"] == str(r["due_at"])
+                    )
+                )
+            ]
         return (
-            existing["outcomes"],
+            values,
             existing["constraint_note"],
             existing["accepted"],
             existing["revision"],
         )
     values = [
-        outcome(r["title"], promise=r["id"], due=str(r["due"]), exact=str(r["due_at"]))
+        outcome(
+            promises.title(r),
+            promise=r["id"],
+            due=str(r["due"]),
+            exact=str(r["due_at"]),
+        )
         for r in promises.opened(c)
         if r["due"] and r["due"] <= day and not r["waiting"] and not r["muted"]
     ]
@@ -167,6 +197,8 @@ def respond(c, cfg, now, text, s, old, state):
         if priority
         else date.fromisoformat(old.get("plan_day", str(today)))
     )
+    if s == "accept tomorrow's priorities" and day != tomorrow:
+        return "Open /plan tomorrow first."
     values, note, accepted, _ = proposed(c, day)
     if priority:
         title = text.rstrip(" .!")[-len(priority[2]) :]

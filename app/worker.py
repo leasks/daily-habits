@@ -9,6 +9,7 @@ import httpx
 from . import (
     ai,
     buttons,
+    correspondence,
     db,
     intelligence,
     jobs,
@@ -38,7 +39,14 @@ async def receive(conn, bot, timeout=25):
         telegram.ingest(c, batch, bot.cfg)
 
 
-def finish_message(c, ref, reply):
+def finish_message(c, ref, reply, cfg):
+    from psycopg.types.json import Jsonb
+
+    if mailboxes := correspondence.mailboxes(cfg):
+        c.execute(
+            "UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s",
+            (Jsonb({"accounts": reasoning.digest(mailboxes)}), str(ref)),
+        )
     if reply != "Coaching queued.":
         turn = c.execute(
             "SELECT subject FROM conversation_turns WHERE ref=%s", (str(ref),)
@@ -80,7 +88,7 @@ async def process(conn, bot):
                     buttons.build(state)
                     intelligence.mark(c, ref, stamp, "control", "deterministic")
                     memory.record(c, ref, stamp, "", result, state)
-                    finish_message(c, ref, result)
+                    finish_message(c, ref, result, cfg)
                 else:
                     c.execute(
                         "UPDATE personal_logs SET processed=true WHERE update_id=%s",
@@ -112,6 +120,7 @@ async def process(conn, bot):
                     c,
                     ref,
                     "The original message time is missing. Please resend with a duration or exact times.",
+                    cfg,
                 )
             return True
         with db.transaction(conn, cfg) as c:
@@ -140,7 +149,7 @@ async def process(conn, bot):
                     "UPDATE reply_metrics SET latency_ms=%s WHERE ref=%s",
                     (round(1000 * (monotonic() - started)), str(ref)),
                 )
-                finish_message(c, ref, reply)
+                finish_message(c, ref, reply, cfg)
                 return True
         if role == "advice":
             reply, fallback = await ai.advise(conn, cfg, ref, text, row["received"])
@@ -161,7 +170,7 @@ async def process(conn, bot):
                 round(1000 * (monotonic() - started)),
                 output,
             )
-            finish_message(c, ref, reply)
+            finish_message(c, ref, reply, cfg)
     except Exception as exc:
         log.warning("Inbound processing deferred (%s)", type(exc).__name__)
         with db.transaction(conn, cfg) as c:
@@ -241,6 +250,32 @@ async def deliver(conn, bot):
         ).fetchone()
         if not row:
             return False
+        if row["turn_ref"] and not row["turn_ref"].startswith("job:"):
+            turn = c.execute(
+                """SELECT subject,generated FROM conversation_turns LEFT JOIN reply_metrics USING(user_id,ref)
+                WHERE ref=%s""",
+                (row["turn_ref"],),
+            ).fetchone()
+            if turn:
+                subject = turn["subject"]
+                if (
+                    "accounts" in subject
+                    and subject["accounts"]
+                    != reasoning.digest(correspondence.mailboxes(bot.cfg))
+                ) or (
+                    turn["generated"]
+                    and "scope" in subject
+                    and subject["scope"]
+                    != reasoning.shared_scope(
+                        c, bot.cfg, datetime.now(UTC).astimezone(bot.cfg.zone).date()
+                    )
+                ):
+                    c.execute("DELETE FROM outbox WHERE id=%s", (row["id"],))
+                    c.execute(
+                        "UPDATE reply_metrics SET reusable=false WHERE ref=%s",
+                        (row["turn_ref"],),
+                    )
+                    return True
         c.execute(
             "UPDATE outbox SET attempts=attempts+1,retry_at=now()+%s*interval '1 second' WHERE id=%s",
             (45 * 2 ** row["attempts"], row["id"]),

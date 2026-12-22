@@ -48,12 +48,13 @@ def block(c, cfg, now, delivery=False):
         when = datetime.combine(day, time.fromisoformat(clock), cfg.zone)
         if abs((when - now).total_seconds()) <= 1800:
             return "briefing"
-    if delivery:
-        return
-    if c.execute(
-        """SELECT 1 FROM proactive_runs WHERE ref IS NOT NULL AND stamp>%s LIMIT 1""",
-        (now - timedelta(minutes=cfg.proactive_cooldown_minutes),),
-    ).fetchone():
+    if (
+        not delivery
+        and c.execute(
+            """SELECT 1 FROM proactive_runs WHERE ref IS NOT NULL AND stamp>%s LIMIT 1""",
+            (now - timedelta(minutes=cfg.proactive_cooldown_minutes),),
+        ).fetchone()
+    ):
         return "cooldown"
     # Leave a place for an explicit request even if none is currently queued.
     used = c.execute(
@@ -64,14 +65,15 @@ def block(c, cfg, now, delivery=False):
         WHERE NOT k.done AND NOT a.cancelled AND a.reminder_at<%s""",
         (datetime.combine(day + capacity.DAY, time.min, cfg.zone),),
     ).fetchone()["n"]
-    if used + max(1, reserved) >= cfg.daily_notification_limit:
+    if used - int(delivery) + max(1, reserved) >= cfg.daily_notification_limit:
         return "cap"
 
 
 def cycle(c, cfg, now):
     if attention.mode(c, cfg) == "off":
         return "off"
-    slot = int(now.timestamp()) // (60 * cfg.proactive_interval_minutes)
+    seconds = 60 * cfg.proactive_interval_minutes
+    slot = int(now.timestamp()) // seconds * seconds
     if not c.execute(
         """INSERT INTO proactive_runs(user_id,slot,stamp,result)
         VALUES(aurora_uid(),%s,%s,'idle') ON CONFLICT DO NOTHING""",

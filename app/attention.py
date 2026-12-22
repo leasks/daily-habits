@@ -65,7 +65,7 @@ def candidates(c, cfg, now):
         )
         yield issue(
             f"promise:{r['id']}",
-            f"#{r['id']} {r['title']}",
+            f"#{r['id']} {promises.title(r)}",
             reason + " " + when,
             "Check progress" if r["waiting"] else "Complete or reschedule",
             {
@@ -223,13 +223,32 @@ def refresh(c, cfg, now):
     )
 
 
-def ranked(c, ready=False):
+def ranked(c, ready=False, day=None):
     rows = c.execute(
         """SELECT * FROM attention WHERE status='READY' OR (NOT %s AND status='SURFACED')
     ORDER BY array_position(%s::text[],band),deadline,deadline_at,last_sent NULLS FIRST,id""",
         (ready, list(BANDS)),
     )
-    return rows.fetchall()
+    result = rows.fetchall()
+    if day and result:
+        terms = {
+            word
+            for f in memory.facts(c, day, ["priority", "goal"])
+            if f["confidence"] == "confirmed"
+            for word in re.findall(r"\b\w{5,}\b", f["content"].casefold())
+        }
+        # Preserve the SQL order within equally actionable, equally urgent groups.
+        result.sort(
+            key=lambda r: (
+                BANDS.index(r["band"]),
+                r["deadline"] or day + timedelta(days=36500),
+                r["deadline_at"] is None,
+                r["confidence"] == "hypothesis",
+                not bool(terms.intersection(r["title"].casefold().split())),
+                r["feedback"] != "useful",
+            )
+        )
+    return result
 
 
 def line(r):
@@ -272,7 +291,7 @@ def respond(c, cfg, now, s, old, state):
     if cmd not in ("/attention", "/prepare"):
         return
     refresh(c, cfg, now)
-    rows = ranked(c)
+    rows = ranked(c, day=now.astimezone(cfg.zone).date())
     if cmd == "/prepare":
         rows = [r for r in rows if r["source"].startswith("prep:")]
     if arg:
@@ -323,6 +342,10 @@ def respond(c, cfg, now, s, old, state):
         )
     options(state, r)
     lines = [line(x) for x in rows[:8]]
+    if len(rows) > 8:
+        lines.append(
+            f"{len(rows) - 8} more. Check /commitments and /prepare for details."
+        )
     if arg == "related" or cmd == "/prepare":
         if "football" in r["title"].lower():
             prior = c.execute(
