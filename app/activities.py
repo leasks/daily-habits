@@ -313,7 +313,7 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
         state.pop("pending", None)
     if (
         role
-        or reason in ("private", "work_private", "mail_private", "local_mode")
+        or reason in ("private", "work_private", "mail_private", "local_mode", "simple")
         or intelligence.mode(c, cfg) == "local"
     ):
         c.execute(
@@ -363,6 +363,10 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     day = now.astimezone(cfg.zone).date()
     old = memory.recent(c, now, reply)
     if msg := intelligence.command(c, cfg, now, s):
+        return msg
+    if (cmd == "/onboard" or ("interview" in old and not s.startswith("/"))) and (
+        msg := personal.respond(c, cfg, day, text, old, state)
+    ):
         return msg
     if msg := correspondence.respond(c, s, day, cfg, old, state):
         state["_reason"] = "mail_private"

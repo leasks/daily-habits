@@ -569,8 +569,19 @@ def respond(c, s, day, cfg, ref, old, state):
         return "No work prompt today."
     if s.startswith("/") and not s.startswith("/workday "):
         return None
-    if re.match(r"^(how|what|am i|is my|which)\b", s) and re.search(
-        "meeting|strateg|reporting|delegat|drain|unplanned|compare|three hours", s
+    from .intelligence import mode
+
+    # Do not turn an open strategic question into a debrief just because it mentions delegation.
+    work_query = mode(c, cfg) in ("legacy", "local") or re.search(
+        r"work ?day|at work|this week|last week|yesterday|today|how (?:many|much|long)|my meetings|my reporting|unplanned time",
+        s,
+    )
+    if (
+        work_query
+        and re.match(r"^(how|what|am i|is my|which)\b", s)
+        and re.search(
+            "meeting|strateg|reporting|delegat|drain|unplanned|compare|three hours", s
+        )
     ):
         start = day - timedelta(days=day.weekday())
         current = entries(c, start, day)

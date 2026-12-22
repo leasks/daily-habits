@@ -215,6 +215,17 @@ def packet(c, cfg, now, text, role, ref, reply=None):
     return data
 
 
+def citation(key, value):
+    if key.startswith("exchange"):
+        return "earlier exchange" if key == "exchange0" else "prior conversation"
+    if key in ("week", "previous"):
+        label = "last seven days" if key == "week" else "preceding seven days"
+        return f"{label} ({value['timed_minutes']} timed minutes, {value['unplaced_may_overlap']} unplaced, possibly overlapping)"
+    if key == "aggregates":
+        return "Workday totals"
+    return re.sub(r"(\d+)$", r" #\1", key)
+
+
 def instruction(role):
     extra = {
         "ask": "Reason carefully about alternatives, test alignment with stated priorities and explain the trade-off and next action. Do not reveal private reasoning.",
@@ -258,6 +269,8 @@ def select(c, cfg, now, text, old, state):
         if ask:
             return "That looks private. Use local commands or remove sensitive details."
         return
+    if low.startswith("/ask ") and not text[5:].strip():
+        return "Add a question after /ask."
     if mode in ("local", "legacy"):
         state["_reason"] = "local_mode" if mode == "local" else "legacy"
         if ask:
@@ -313,7 +326,12 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
             cfg,
             f"{role}:{ref}",
             text=json.dumps(data, ensure_ascii=False),
-            coach=instruction(role),
+            coach=instruction(role)
+            + (
+                "\nAllowed note categories " + str(list(categories(cfg)))
+                if role == "chat"
+                else ""
+            ),
             contract=Answer,
             validate=lambda out: guard(out, data, cfg),
         )
@@ -333,15 +351,29 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
         counts = dict(Counter(re.sub(r"\d+$", "", x) for x in refs))
         body = output["reply"].strip()
         citations = [x for x in refs if x != "question"]
+        if role == "chat" and local.startswith(
+            (
+                "Logged ",
+                "Started tracking ",
+                "Open promise · ",
+                "Achievement recorded · ",
+            )
+        ):
+            body = local.rstrip(".") + ". " + body
         if citations and role != "work":
             body += (
                 "\nBased on "
-                + ", ".join(re.sub(r"(\d+)$", r" #\1", x) for x in citations)
+                + ", ".join(citation(x, data["evidence"][x]) for x in citations)
                 + "."
             )
         if role in ("work", "review"):
             body = local + "\n\n" + body
-        return body, "generated", counts, output
+        return (
+            body,
+            "generated",
+            counts,
+            {**output, "reuse": "aggregates" not in data["evidence"]},
+        )
     if role in ("chat", "ask"):
         local += "\nLocal fallback · " + reason.replace("_", " ") + "."
     return local, reason, {}, None
@@ -359,7 +391,9 @@ def persist(c, ref, body, reason, counts, role, elapsed, output):
             Jsonb(counts),
             fallback,
             elapsed,
-            generated and role in ("chat", "ask") and "aggregates" not in counts,
+            generated
+            and role in ("chat", "ask")
+            and bool(output and output.get("reuse")),
             str(ref),
         ),
     )
@@ -372,10 +406,13 @@ def persist(c, ref, body, reason, counts, role, elapsed, output):
         and role == "chat"
         and output["interpretation"] in ("reflection", "idea", "friction", "activity")
     ):
+        # A user category correction takes precedence over a model label.
         # An inferred label cannot confirm a duration, create a promise or execute a tool.
         c.execute(
-            """UPDATE activities SET kind=%s,status='INFERRED',confidence='model'
+            """UPDATE activities SET kind=%s,status='INFERRED',confidence='model',
+        category=CASE WHEN NOT EXISTS (SELECT FROM user_preferences WHERE key=activities.topic)
+        THEN coalesce(nullif(%s,''),category) ELSE category END
         WHERE source_type IN ('text','voice') AND source_ref=%s AND kind='note' AND NOT cancelled
         AND NOT EXISTS(SELECT FROM activity_events WHERE activity_id=activities.id AND action<>'create')""",
-            (output["interpretation"], f"{ref}:0"),
+            (output["interpretation"], output["category"], f"{ref}:0"),
         )

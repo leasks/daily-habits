@@ -225,6 +225,9 @@ def test_backup_restore(conn, tmp_path):
     with transaction(conn, cfg) as c:
         store(c, Message(**inbox().rows[0]), settings(), NOW)
         activities.handle(c, "/workday two hours strategy", now, settings(), 1)
+        activities.handle(
+            c, "/experiments start trial | reason | baseline | goal", now, settings(), 2
+        )
     subprocess.run(["scripts/backup.sh", "--fixture"], check=True)
     backup = next(Path(os.environ["PGHOST"]).glob("aurora-*.dump"))
     assert backup.stat().st_mode & 0o077 == 0
@@ -239,7 +242,9 @@ def test_backup_restore(conn, tmp_path):
         ]
     )
     assert (
-        b"follow_ups|1" in output
+        b"experiments|1" in output
+        and b"reply_metrics|2" in output
+        and b"follow_ups|1" in output
         and b"work_checkins|1" in output
         and b"checkins|2" in output
         and b"PASS" in output

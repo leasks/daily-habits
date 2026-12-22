@@ -35,7 +35,7 @@ def mark(c, ref, now, route, reason, eligible=False):
 
 def explain(c):
     r = c.execute("""SELECT * FROM reply_metrics WHERE route NOT IN ('control','review')
-      AND ref NOT LIKE 'job:%%' ORDER BY stamp DESC,ref DESC LIMIT 1""").fetchone()
+      AND ref NOT LIKE 'job:%%' ORDER BY stamp DESC,length(ref) DESC,ref DESC LIMIT 1""").fetchone()
     if not r:
         return "No eligible reply recorded yet."
     reason = {
@@ -60,7 +60,7 @@ def explain(c):
     evidence = ", ".join(f"{n} {kind}" for kind, n in r["evidence"].items())
     return (
         f"{r['route']} · {r['reason']} · {reason}"
-        + (f"\nEvidence used · {evidence}" if evidence else "")
+        + (f"\nEvidence used · {evidence}." if evidence else "")
         + ("\nLocal fallback." if r["fallback"] else "")
         + (" Delivered." if r["delivered"] else " Delivery unconfirmed.")
     )

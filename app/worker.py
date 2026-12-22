@@ -148,6 +148,8 @@ async def synthesise(conn, cfg, row):
     with db.transaction(conn, cfg) as c:
         if intelligence.mode(c, cfg) not in ("smart", "ai_first"):
             return
+        if c.execute("SELECT 1 FROM reply_metrics WHERE ref=%s", (ref,)).fetchone():
+            return
         intelligence.mark(c, ref, now, "review", "pending", True)
     start = monotonic()
     # Never send the local digest, which may contain email or calendar material.

@@ -44,7 +44,7 @@ class Activity(BaseModel):
     frequency: str | None = None
     automation: bool | None = None
     delegation: bool | None = None
-    confidence: str = "reported"
+    confidence: str | None = "reported"
     all_day: bool = False
     cancelled: bool = False
     work_format: str | None = None
@@ -69,7 +69,8 @@ def duration(text):
     if re.search(r"\bhalf an hour\b", text, re.IGNORECASE):
         return 30
     m = re.search(
-        r"\b(\d{1,5}|an?|one|half)\s*(hours?|hrs?|h|minutes?|mins?|m)\b", text.lower()
+        r"\b(\d{1,5}|(?:another|an?|one|half)(?=\s))\s*(hours?|hrs?|h|minutes?|mins?|m)\b",
+        text.lower(),
     )
     if not m:
         return None

@@ -43,3 +43,14 @@ $(mail):
 	@$(PY) -m app.cli $@
 passive-capture-demo:
 	@scripts/disposable.sh passive_demo
+
+.PHONY: email-verify intelligence intelligence-demo intelligence-live-eval
+export STAGE PERIOD
+email-verify:
+	@$(PY) -m app.cli email-verify "$${STAGE:-local}"
+intelligence:
+	@$(PY) -m app.cli intelligence "$${PERIOD:-today}"
+intelligence-demo:
+	@scripts/disposable.sh intelligence_demo
+intelligence-live-eval:
+	@scripts/disposable.sh intelligence_live_eval
