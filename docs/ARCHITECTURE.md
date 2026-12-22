@@ -79,3 +79,9 @@ flowchart LR
 ```
 
 Migration 009 adds forced owner policies on work_checkins, email_sources, email_progress and follow_ups, plus nullable work attributes and an outbox keyboard. Existing IDs and data remain in place. The sync lock is distinct from calendar, conversation and polling locks. Provider calls happen outside transactions. A failed search cannot roll back scheduled summaries. Follow-ups are separate from manual commitments and share a review surface. No mailbox text enters model prompts. No external action follows from an observation.
+
+## Day 4 conversation path
+
+The [routing audit](AI_ARCHITECTURE_AUDIT.md) supersedes earlier advice descriptions for enhanced modes. app/activities.py handles controls, known facts and local capture. app/personal.py owns interviews, hypotheses and trials. app/reasoning.py selects a bounded evidence packet and validates a strict Answer. app/worker.py separates PostgreSQL transactions from provider awaits and records final delivery. app/ai.py authorises spend and reconciles successful priced usage. app/intelligence.py reports content-free decisions and costs.
+
+Migration 010 extends activities, knowledge and ai_usage. Forced owner policies protect reply_metrics and experiments. The restore rehearsal includes both. No new queue service, required package or timer. Scheduled synthesis reads independent permitted evidence in the worker. app/email_verify.py has no database connection. Only a separately confirmed probe may test indexed search before normal search is verified.

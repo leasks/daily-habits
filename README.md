@@ -2,7 +2,7 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 3 handover](DAY_THREE_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 4 handover](DAY_FOUR_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 
@@ -22,6 +22,7 @@ python3 -m venv .venv
 # Only if native binaries are missing on a supported development platform
 # .venv/bin/python -m pip install pgserver==0.1.4 shellcheck-py
 make doctor
+make intelligence-demo
 make passive-capture-demo
 make workday-preview
 make conversation-demo
@@ -38,3 +39,7 @@ Demo and tests initialise their own temporary socket-only clusters and remove th
 - [Ubuntu](docs/UBUNTU_SERVER_SETUP.md) · [Telegram](docs/TELEGRAM_SETUP.md) · [Calendar](docs/CALENDAR_SETUP.md)
 - [Recovery from Render](docs/RENDER_MIGRATION.md) · [systemd](docs/SYSTEMD.md) · [Backups](docs/BACKUP_AND_RECOVERY.md)
 - [Privacy and costs](docs/PRIVACY.md) · [Next steps](docs/ROADMAP.md)
+
+## Aurora 0.4.0
+
+Choose /ai first and /mode chief after [configuration review](docs/AI_CONFIGURATION.md). Try /ask, /why, /intelligence, /onboard, /profile and /insights. [Costs](docs/AI_COSTS.md), [experiments](docs/EXPERIMENTS.md) and [Mailopoly verification](docs/MAILOPOLY.md) explain separate controls. Workday, scheduled synthesis and mail require independent permission. No production upgrade runs automatically.

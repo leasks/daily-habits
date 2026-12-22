@@ -1,5 +1,7 @@
 # Aurora 0.3.0 · Day 3 handover
 
+> Historical instructions for 0.3.0. [Day 4](DAY_FOUR_HANDOVER.md) supersedes the key-format uncertainty and separate-client steps below. Mailopoly support confirmed Bearer authentication and Read-only key setup. Live mailbox verification is still required.
+
 **Review [PR #19](https://github.com/leasks/daily-habits/pull/19) against main. No production changes were made.** You can upgrade the core and try Workday independently. Both new inputs default off. The [official Mailopoly guides](docs/MAILOPOLY.md) were accessible on 22 December 2026. No live account was used.
 
 **Mailopoly decision.** The public endpoint, Streamable HTTP and developer keys in the Authorization header are documented. Keep message searches off until you confirm the exact Bearer format, read-only key scope, personal mailbox identity and unread-state preservation. Section 7 now includes a check that validates search inputs without retrieving messages.

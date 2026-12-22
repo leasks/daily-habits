@@ -9,3 +9,7 @@
 6. Use one personal Mailopoly connection with an optional pinned SDK. Keep the Day 2 dependency guard. Metadata-first local rules and optional bounded snippets avoid sending correspondence to another AI vendor. The connector declarations alone cannot certify read state or live coverage, so indexed searches require an operator attestation.
 7. Store workday components in activities and button progress in work_checkins. A reported block can have a purpose and a format. Keep observations separate from confirmed timed intervals. Reject a second full debrief instead of adding duplicates.
 8. Run email after the existing tick transaction. This minimises services and leaves calendar sync independent. A slow provider can delay the next tick. Bound the MCP session to 90 seconds. Reminders appear in digests to limit interruptions.
+
+9. Keep legacy routing until explicit consent. Separate model use, response style, voice, scheduled synthesis and aggregate Workday permissions. Keep personal facts local until shared individually.
+10. Give the model original wording and a bounded inferred label. Retain numerical statements, record links, permission checks and actions in application code. Measure delivery separately from usage.
+11. Keep unknown expenditure reserved. Price validated calls using operator rates and returned usage. Require both an isolated mailbox and distinct search consent for provider compatibility checks. Never infer mailbox identity from a filter.

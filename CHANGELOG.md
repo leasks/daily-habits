@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 · Day 4 review candidate
+
+- Independent AI and response preferences, original grounded conversation, deeper reasoning, delivery diagnostics and optional scheduled synthesis.
+- Private onboarding, shareable facts, evidence feedback, experiments and aggregate Workday reasoning. Fixed phantom minutes in “I am” and missed “another hour”.
+- Guided Mailopoly diagnostics and confirmed raw-key header construction against support guidance. Live compatibility remains unverified.
+- Schema 10, additive upgrades, rollback checks, offline evaluation and opt-in live synthetic probe.
+
 ## 0.3.0 · Day 3 review candidate
 
 - Optional workday summaries, authenticated button check-ins, explicit overlap corrections, separate meeting totals and combined reviews.
