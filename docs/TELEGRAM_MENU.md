@@ -47,3 +47,7 @@ app/capabilities.py supplies the vocabulary, alias expansion, descriptions, exam
 Polling requests messages and callback queries. If using a separately managed webhook, include both types in its allowed updates and keep the existing webhook secret. The private sender and chat must match the configured owner. A menu press carries an opaque nonce and index. Aurora checks the exact delivered message, age, stored action and current records inside the owner transaction. A keyboard expires after two hours or its first valid press. A later edit invalidates record-specific actions. The Undo button checks the latest eligible event again. Text remains usable when a keyboard expires. Workday retains its own dated nonce and feature checks.
 
 Use **Settings → Button preferences** to change optional shortcuts. Choose **Response style** separately. Enabling external AI through **AI processing** asks for confirmation. Local navigation, reconciliation, reports and settings do not use paid routing.
+
+## Day 5 additions
+
+Open **Today** for the plan, tomorrow, attention, preparation, decisions, experiments, commitments and proactive settings. **Settings** also offers proactive settings. The ten native commands remain unchanged. No registration is needed for the new inline routes. A plan action checks the date, current outcome list and revision. Attention actions refresh eligibility and compare the revision. A typed decision answer retires its draft keyboard. A schedule can offer fewer buttons in Minimal mode. See [the conversation guide](USER_GUIDE.md).

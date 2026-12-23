@@ -49,3 +49,9 @@ The existing jobs timer handles workday prompts and optional sync. Preview repor
 ## Day 4 diagnostics
 
 Use sudo -u aurora make -C /opt/aurora intelligence PERIOD=today for local route, usage and delivery counts. See [interpretation](INTELLIGENCE.md). Run sudo -u aurora make -C /opt/aurora email-verify for local configuration only. Follow the [staged operator guide](MAILOPOLY.md) before any discovery or search. The verifier never persists a search approval.
+
+## Telegram polling from 0.5.1
+
+Run `sudo -u aurora make -s -C /opt/aurora polling-status` for a read-only worker snapshot. It also appears in make health and /status. Compare the latest state with the whole session and check snapshot age. See [categories, latency and the controlled comparison](TELEGRAM_TROUBLESHOOTING.md).
+
+The optional TELEGRAM_POLL_TIMEOUT defaults to 25 seconds (1–50), TELEGRAM_POLL_READ_TIMEOUT to 40 (6–180, at least five above the poll) and TELEGRAM_POLL_CONNECT_TIMEOUT to 40 (1–120). Pool and write retain 40 seconds. TELEGRAM_POLL_KEEPALIVE defaults to true. False disables idle connections for getUpdates only. TELEGRAM_POLL_DIAGNOSTICS defaults to true. False suppresses per-message and AI informational timings and loop monitoring. Safe failure, recovery, aggregate status and delivery errors remain available. Configuration changes require a worker restart.

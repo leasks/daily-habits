@@ -536,3 +536,40 @@ async def test_refuse_conflicting_mailbox_health():
     )
     with pytest.raises(CoverageError):
         await api.accounts()
+
+
+async def test_attention_mail_revocation(conn):
+    from app import attention, briefings, jobs, proactive, reasoning
+
+    idx = Index([message(A, 1, "Please send details for CanaryRequest")])
+    await email_sync.sync(conn, cfg, NOW, fixture=idx)
+    options = cfg.model_copy(
+        update={
+            "morning": NOW.astimezone(cfg.zone).strftime("%H:%M"),
+            "workday_prompt": "off",
+            "weekly": "off",
+            "evening": "off",
+        }
+    )
+    with db.transaction(conn, options) as c:
+        attention.refresh(c, options, NOW)
+        assert not attention.ranked(c)
+        c.execute("UPDATE follow_ups SET status='CONFIRMED',due=%s", (day,))
+        jobs.tick(c, options, NOW)
+        (row,) = c.execute("SELECT * FROM outbox").fetchall()
+        assert "CanaryRequest" not in row["body"]
+        assert proactive.valid(c, options, row, NOW)
+        assert "CanaryRequest" not in str(
+            reasoning.packet(c, options, NOW, "review", "review", 2)
+        )
+        for changes in (
+            {"mailopoly_enabled": False},
+            {"mailopoly_search_verified": False},
+            {"mailopoly_allowed_accounts": B},
+        ):
+            other = options.model_copy(update=changes)
+            assert not proactive.valid(c, other, row, NOW)
+            assert not attention.ranked(c)
+            assert "Personal administration" not in briefings.render(
+                c, other, NOW, "morning", {}
+            )

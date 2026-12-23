@@ -1,5 +1,6 @@
 """Build a bounded, positive-list evidence packet. No outbox or combined summary input."""
 
+import hashlib
 import json
 import re
 from collections import Counter
@@ -94,6 +95,26 @@ def aggregate(c, cfg, day):
     }
 
 
+def digest(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def shared_scope(c, cfg, day):
+    # Invalidate derivative chat history when a shared fact expires or changes.
+    return digest(
+        [
+            intelligence.mode(c, cfg),
+            cfg.workday_ai_enabled,
+            cfg.workday_enabled,
+            [
+                (f["id"], f["content"], f["revision"])
+                for f in memory.facts(c, day)
+                if f["shareable"]
+            ],
+        ]
+    )
+
+
 def packet(c, cfg, now, text, role, ref, reply=None):
     day = now.astimezone(cfg.zone).date()
     deep = role in ("ask", "review")
@@ -117,6 +138,23 @@ def packet(c, cfg, now, text, role, ref, reply=None):
         ):
             evidence[key] = value
 
+    if role == "proactive":
+        # Only the selected, still-open manual promises. No digest, work or mail.
+        rows = c.execute(
+            """SELECT a.id,a.title FROM conversation_turns t
+          JOIN attention q ON t.subject->'surface' @> jsonb_build_array(jsonb_build_array(q.id,q.revision))
+          JOIN activities a ON q.source='promise:'||a.id
+          JOIN commitments k ON a.id=k.activity_id
+          WHERE t.ref=%s AND NOT k.done AND NOT k.muted AND NOT a.cancelled
+          AND q.status='READY' AND q.band='IMMEDIATE' AND NOT a.ai_excluded
+          AND NOT EXISTS (SELECT FROM activity_events e WHERE e.activity_id=a.id AND e.action='commitment' AND NOT e.undone)
+          AND a.source_type IN ('text','voice') ORDER BY k.due_at,a.id LIMIT 3""",
+            (str(ref),),
+        )
+        for row in rows:
+            if not PRIVATE.search(row["title"]):
+                add(f"promise{row['id']}", row["title"][:120])
+        return data
     if role == "work":
         add("aggregates", aggregate(c, cfg, day))
         return data
@@ -146,10 +184,17 @@ def packet(c, cfg, now, text, role, ref, reply=None):
     if role != "review":
         turns = c.execute(
             """SELECT t.message,t.response FROM conversation_turns t JOIN reply_metrics m USING(user_id,ref)
-        WHERE m.reusable AND m.delivered IS NOT NULL AND t.occurred BETWEEN %s AND %s
+        WHERE m.reusable AND m.delivered IS NOT NULL AND t.subject->>'scope'=%s AND t.occurred BETWEEN %s AND %s
         AND (%s::bigint IS NULL OR incoming_id=%s OR %s=ANY(sent_ids))
         ORDER BY t.serial DESC LIMIT 3""",
-            (now - timedelta(hours=12 if reply else 2), now, reply, reply, reply),
+            (
+                shared_scope(c, cfg, day),
+                now - timedelta(hours=12 if reply else 2),
+                now,
+                reply,
+                reply,
+                reply,
+            ),
         ).fetchall()
         for i, t in enumerate(turns):
             add(
@@ -179,7 +224,9 @@ def packet(c, cfg, now, text, role, ref, reply=None):
     ]
     opened = {
         a["activity_id"]
-        for a in c.execute("SELECT activity_id FROM commitments WHERE NOT done")
+        for a in c.execute(
+            "SELECT activity_id FROM commitments k WHERE NOT done AND NOT waiting AND NOT muted AND NOT EXISTS (SELECT FROM activity_events e WHERE e.activity_id=k.activity_id AND e.action='commitment' AND NOT e.undone)"
+        )
     }
     for a in [a for a in rows if a.id in opened][:3]:
         add(f"promise{a.id}", a.title[:120])
@@ -229,6 +276,7 @@ def citation(key, value):
 def instruction(role):
     extra = {
         "ask": "Reason carefully about alternatives, test alignment with stated priorities and explain the trade-off and next action. Do not reveal private reasoning.",
+        "proactive": "Suggest one short way to handle competing promises, in deadline order. Do not infer durations or take action.",
         "review": "Give one useful suggestion for this briefing. Weekly reviews should compare periods only with sufficient observations and propose one measurable trial.",
         "work": "Use only high-level aggregates. Meetings and categories can overlap. Do not judge productivity or add time.",
         "chat": "Reply naturally and proportionately. Keep a simple activity acknowledgement very short.",
@@ -318,8 +366,32 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
                 return local, "work_private", {}, None
             text = "Consider one possible improvement from reported work this week."
         data = packet(c, cfg, now, text.removeprefix("/ask "), role, ref, reply)
+        if role == "proactive" and (
+            not cfg.proactive_daily_cap
+            or not cfg.briefing_ai_enabled
+            or len(data["evidence"]) < 3
+        ):
+            return local, "deterministic", {}, None
         if role in ("review", "work") and len(data["evidence"]) <= 1:
             return local, "deterministic", {}, None
+        context = digest(data)
+        scope = shared_scope(c, cfg, now.astimezone(cfg.zone).date())
+        if not c.execute(
+            """UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s
+        AND (NOT subject ? 'packet' OR subject->>'packet'=%s)""",
+            (
+                Jsonb(
+                    {
+                        "packet": context,
+                        "scope": scope,
+                        "retrieved": len(data["evidence"]) - 1,
+                    }
+                ),
+                str(ref),
+                context,
+            ),
+        ).rowcount:
+            return local, "private", {}, None
     try:
         output = await ai.request(
             conn,
@@ -336,6 +408,11 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
             validate=lambda out: guard(out, data, cfg),
         )
         guard(output, data, cfg)
+        with db.transaction(conn, cfg) as c:
+            if digest(
+                packet(c, cfg, now, text.removeprefix("/ask "), role, ref, reply)
+            ) != context or intelligence.mode(c, cfg) not in ("smart", "ai_first"):
+                return local, "private", {}, None
     except ai.Deferred as exc:
         reason = (
             str(exc) if str(exc) in ("budget", "duplicate", "disabled") else "disabled"
@@ -366,7 +443,7 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
                 + ", ".join(citation(x, data["evidence"][x]) for x in citations)
                 + "."
             )
-        if role in ("work", "review"):
+        if role in ("work", "review", "proactive"):
             body = local + "\n\n" + body
         return (
             body,

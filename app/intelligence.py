@@ -66,6 +66,37 @@ def explain(c):
     )
 
 
+def initiative(c, span):
+    runs = c.execute(
+        """SELECT count(*) checks,count(*) FILTER(WHERE delivered IS NOT NULL) sent,
+        count(*) FILTER(WHERE result NOT IN ('idle','queued')) suppressed
+        FROM proactive_runs WHERE stamp>=%s AND stamp<%s""",
+        span,
+    ).fetchone()
+    rows = c.execute(
+        """SELECT count(*) FILTER(WHERE created_at>=%s AND created_at<%s) created,
+        count(*) FILTER(WHERE updated_at>=%s AND updated_at<%s AND feedback IS NOT NULL) feedback FROM attention""",
+        span + span,
+    ).fetchone()
+    usage = c.execute(
+        """SELECT count(*) calls,coalesce(sum(CASE WHEN completed AND estimated_usd>0 THEN estimated_usd ELSE reserved_usd END),0) cost
+        FROM ai_usage WHERE role='proactive' AND created_at>=%s AND created_at<%s""",
+        span,
+    ).fetchone()
+    metrics = c.execute(
+        """SELECT count(*) FILTER(WHERE reason IN ('work_private','private','mail_private')) restricted,
+        count(*) FILTER(WHERE route='proactive' AND reply_metrics.fallback) fallback,
+        coalesce(sum((subject->>'retrieved')::int),0) context_count FROM reply_metrics LEFT JOIN conversation_turns USING(user_id,ref)
+        WHERE stamp>=%s AND stamp<%s""",
+        span,
+    ).fetchone()
+    return (
+        f"Proactive · {runs['checks']} checks · {rows['created']} items created · {runs['sent']} extra delivered · {runs['suppressed']} checks suppressed · {rows['feedback']} items with feedback\n"
+        f"Proactive AI · {usage['calls']} calls · USD {usage['cost']} estimated or held · {metrics['fallback']} fallbacks\n"
+        f"All routes · {metrics['restricted']} privacy exclusions · {metrics['context_count']} context entries in retained turns"
+    )
+
+
 def report(c, cfg, now, period="today"):
     day = now.astimezone(cfg.zone).date()
     first = {
@@ -80,7 +111,7 @@ def report(c, cfg, now, period="today"):
     span = (bounds(first, cfg.zone), bounds(day + timedelta(days=1), cfg.zone))
     r = c.execute(
         """SELECT count(*) FILTER(WHERE ref NOT LIKE 'job:%%') received,
-     count(*) FILTER(WHERE eligible AND route!='review') eligible,
+     count(*) FILTER(WHERE eligible AND route NOT IN ('review','proactive')) eligible,
      count(*) FILTER(WHERE generated) generated,
      count(*) FILTER(WHERE generated AND delivered IS NOT NULL) sent,
      count(*) FILTER(WHERE NOT generated AND delivered IS NOT NULL) local,
@@ -118,6 +149,7 @@ def report(c, cfg, now, period="today"):
     return "\n".join(
         [
             settings(c, cfg, day),
+            initiative(c, span),
             f"{period} · {r['received']} messages · {r['eligible']} eligible",
             f"Generated {r['generated']} · delivered AI {r['sent']} · local {r['local']} incl. {r['fallbacks']} fallbacks",
             f"Attempted {u['attempts']} · completed {u['completed']} · validated {u['validated']} · failures {u['failures']} · budget blocks {r['rejected']}",

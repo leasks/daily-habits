@@ -1,0 +1,18 @@
+# When Aurora interrupts
+
+The existing minute timer checks one UTC interval of PROACTIVE_INTERVAL_MINUTES (default 15, range 5–60). No catch-up loop runs after downtime. London dates govern schedules and caps. The owner’s saved /proactive choice takes precedence over PROACTIVE_MODE.
+
+| Mode | Additional behaviour |
+|---|---|
+| off | No scheduled attention evaluation or enhanced summaries. On-demand features, ordinary jobs and explicit reminders remain. |
+| briefings_only | Default. Add eligible items to scheduled summaries. No extra alert. |
+| balanced | Also allow a grouped alert for open, unmuted manual promises with an exact deadline over five and at most 90 minutes away. |
+| proactive | Also consider a clash or tight transition starting in the next two hours. |
+
+No speculative email, overdue date-only task or behavioural hypothesis triggers a standalone alert. Snoozing makes an issue eligible again after an hour if still relevant. A reminder request on a promise takes precedence over attention. A supplied deadline and a reminder are different.
+
+The default shared DAILY_NOTIFICATION_LIMIT is four jobs per local day. Keep a lower existing setting. The dispatcher considers a due explicit reminder first, then regular jobs. Additional alerts leave at least one slot or the number of outstanding explicit reminders due that day, whichever is greater. Up to three related items share an alert. Extra messages have a 180-minute cooldown from queueing (PROACTIVE_COOLDOWN_MINUTES, 60–1440). They are blocked within 30 minutes of an enabled briefing or prompt, during quiet hours, quiet mode, days off, protected periods and known occupied intervals. A slot can be consumed even if delivery fails. The cap counts jobs, not Telegram chunks. A zero cap disables scheduled sends including reminders.
+
+An alert expires after 20 minutes or at the first deadline, whichever comes first. The worker checks eligibility again, including after optional reasoning. It drops a stale batch as a unit. Ordinary briefings retain a two-hour local window. Changes to factual content can suppress that delivery. Use /attention, /plan and /review for a fresh view. After a transport timeout Telegram may have accepted a send even if the worker never got a receipt. The system cannot guarantee exactly-once display.
+
+See [queue semantics](ATTENTION_QUEUE.md), [permissions](PRIVACY.md) and [spending](AI_COSTS.md). Changing an environment switch requires restarting the worker. The next job reads its own settings.

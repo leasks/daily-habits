@@ -228,6 +228,11 @@ def test_backup_restore(conn, tmp_path):
         activities.handle(
             c, "/experiments start trial | reason | baseline | goal", now, settings(), 2
         )
+        activities.handle(c, "My main priority today is Test", now, settings(), 3)
+        activities.handle(c, "I will call today", now, settings(), 4)
+        activities.handle(c, "I've decided to delegate reporting", now, settings(), 5)
+        activities.handle(c, "yes", now, settings(), 6)
+        jobs.tick(c, settings(), now)
     subprocess.run(["scripts/backup.sh", "--fixture"], check=True)
     backup = next(Path(os.environ["PGHOST"]).glob("aurora-*.dump"))
     assert backup.stat().st_mode & 0o077 == 0
@@ -243,7 +248,11 @@ def test_backup_restore(conn, tmp_path):
     )
     assert (
         b"experiments|1" in output
-        and b"reply_metrics|2" in output
+        and b"reply_metrics|6" in output
+        and b"daily_plans|1" in output
+        and b"decisions|1" in output
+        and b"attention|1" in output
+        and b"proactive_runs|1" in output
         and b"follow_ups|1" in output
         and b"work_checkins|1" in output
         and b"checkins|2" in output
@@ -507,7 +516,7 @@ async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
         ("The second one.", "which"),
         ("Actually yesterday.", "which"),
         ("Can you expand on that?", "which"),
-        ("/version", "0.4.3"),
+        ("/version", "0.5.1"),
         ("/mode", "balanced"),
         ("/status", "configured" if cfg.daily_budget else "disabled"),
     ],
@@ -692,7 +701,7 @@ def test_week_one_upgrade(conn, tmp_path):
                 "SELECT max(version),(SELECT cursor_value FROM integration_sync_state) FROM aurora_versions",
             ]
         ).strip()
-        == b"11|98"
+        == b"12|98"
     )
 
 
@@ -831,13 +840,17 @@ def test_day_two_upgrade(conn, tmp_path):
         FROM aurora_owner,activities,commitments,knowledge,conversation_turns,integration_sync_state,outbox""",
             ]
         ).strip()
-        == b"11|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
+        == b"12|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
     )
 
 
 @pytest.mark.parametrize(
     "table",
     [
+        "attention",
+        "proactive_runs",
+        "daily_plans",
+        "decisions",
         "reply_metrics",
         "experiments",
         "work_checkins",
@@ -862,8 +875,10 @@ def test_passive_rls(conn, table):
         )
 
 
-@pytest.mark.parametrize("db_name,version", [("day_three", 10), ("day_four", 11)])
-def test_upgrade_to_day_four_one(conn, tmp_path, db_name, version):
+@pytest.mark.parametrize(
+    "db_name,version", [("day_three", 10), ("day_four", 11), ("day_four_one", 12)]
+)
+def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
     subprocess.run(["createdb", db_name], check=True)
     base = (
         Path("sql/migrate.sql")
@@ -915,5 +930,5 @@ def test_upgrade_to_day_four_one(conn, tmp_path, db_name, version):
     email_progress,ai_usage,integration_sync_state""",
             ]
         ).strip()
-        == b"11|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
+        == b"12|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
     )

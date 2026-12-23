@@ -13,3 +13,8 @@
 9. Keep legacy routing until explicit consent. Separate model use, response style, voice, scheduled synthesis and aggregate Workday permissions. Keep personal facts local until shared individually.
 10. Give the model original wording and a bounded inferred label. Retain numerical statements, record links, permission checks and actions in application code. Measure delivery separately from usage.
 11. Keep unknown expenditure reserved. Price validated calls using operator rates and returned usage. Require both an isolated mailbox and distinct search consent for provider compatibility checks. Never infer mailbox identity from a filter.
+12. Start with briefings only. An interval is a database key in the existing tick, independent of the daily job ledger. Counting each evaluation as a notification would consume the entire budget in the first hour.
+13. Keep date-only deadlines separate from UTC instants. Treat confirmed owner constraints conservatively and mark personal calendar gaps as possible. No employer data is sought. A calendar source cannot trigger an external action.
+14. Bind actions to the existing private callback nonce, record version and dated outcome list. Keep an accepted plan independent of calendar attendance and completion of a linked promise. Corrections invalidate stale drafts.
+15. Drop changed scheduled batches and validate again after optional synthesis. This can cost a slot and omit an update. It avoids replaying obsolete text. The provider call itself cannot be recalled.
+16. Calculate observed trial effort for comparable runs and require explicit owner verification of net time. Do not aggregate potentially overlapping savings.

@@ -48,19 +48,38 @@ DIALOGUE = [
 ]
 
 
+def comparison():
+    for mode in ("local", "smart", "first"):
+        yield "/ai " + mode, None
+        yield (
+            "Spent 20 minutes walking.",
+            ("Keep that time protected.", "question") if mode == "first" else None,
+        )
+        yield (
+            "How could I reduce reporting effort?",
+            ("Separate collection from approval.", "question")
+            if mode != "local"
+            else None,
+        )
+        yield "What is my confidential password?", None
+        yield "/intelligence today", None
+
+
 async def demo():
     print(
-        "OFFLINE • synthetic conversation • all model and Telegram responses are mocked"
+        "OFFLINE • synthetic conversation • all model and Telegram responses are mocked • illustrative usage and rates • cumulative counts"
     )
     cfg = Settings(
         telegram_user_id=1001,
         openai_api_key="offline",
         daily_budget=1,
+        input_usd_per_million=1,
+        output_usd_per_million=2,
         workday_enabled=True,
     )
     bot = SimpleNamespace(cfg=cfg, call=AsyncMock())
     with fixture() as conn:
-        for n, (text, expected) in enumerate(DIALOGUE, 1):
+        for n, (text, expected) in enumerate([*DIALOGUE, *comparison()], 1):
             msg = {
                 "message_id": n,
                 "from": {"id": 1001},
@@ -86,13 +105,18 @@ async def demo():
                     200,
                     request=httpx.Request("POST", "https://example.invalid"),
                     json={
+                        "usage": {
+                            "input_tokens": 120,
+                            "output_tokens": 40,
+                            "total_tokens": 160,
+                        },
                         "output": [
                             {
                                 "content": [
                                     {"type": "output_text", "text": json.dumps(answer)}
                                 ]
                             }
-                        ]
+                        ],
                     },
                 )
 

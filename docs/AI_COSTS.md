@@ -13,3 +13,9 @@ Today the owner transaction takes advisory lock 831209, checks the reference and
 For an owner choosing a USD 15 monthly ceiling, consider DAILY_BUDGET=0.75, MONTHLY_BUDGET=15, CONVERSATION_DAILY_CAP=0.60 and REQUEST_RESERVE=0.05. Do not lower an appropriate higher reservation. The example limits total spend and allows some headroom for voice and classification. Unpriced calls can consume the day's capacity quickly. No prices or number of useful calls are promised. Verify [current rates](https://openai.com/api/pricing/) before activation. The development network blocked current pricing.
 
 The optional intelligence-live-eval has its own temporary budget, three synthetic calls, an owner quote, an explicit LIVE confirmation and a maximum USD 0.50 ceiling per run. Repeated invocations have independent budgets. Use a separate spend-limited test project.
+
+## Day 5 allowance
+
+PROACTIVE_DAILY_CAP=0 blocks proactive synthesis. The scheduled check uses local SQL. A positive value permits at most one optional reasoning attempt on initial delivery of a qualifying group of at least two eligible manual promises, subject to BRIEFING_AI_ENABLED, SMART or AI_FIRST, a usable key, the shared daily and monthly limits and any conversation cap. The model follows the review role. Spending uses the same UTC reservation lock and reconciliation rules. No increased allowance is required for planning or attention. Regular opt-in review synthesis and voice costs remain separate. A zero overall daily budget still blocks all paid work.
+
+A conservative reserve can exceed the price of a short completed response. Compare budget blocks with held and priced usage before changing settings. Never estimate a production invoice from the demo. [Public pricing](https://openai.com/api/pricing/) was inaccessible from development. Review actual model-specific charges, including cache pricing and any additional fees, before enabling the paid evaluation.

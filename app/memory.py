@@ -28,10 +28,12 @@ def recent(c, now, reply=None):
     ).fetchone()
     if not row:
         return {}
-    if any(k in row["subject"] for k in ("placing", "batch", "consent")):
+    if any(
+        k in row["subject"] for k in ("placing", "batch", "consent", "decision_draft")
+    ):
         # A written reply ends this particular question, including its old buttons.
         c.execute(
-            """UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'proposal'-'placing'-'batch'
+            """UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'proposal'-'placing'-'batch'-'decision_draft'
                      WHERE ref=%s""",
             (row["ref"],),
         )

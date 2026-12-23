@@ -1,6 +1,7 @@
 """Reserve before sending. Successful responses are reused across crash recovery."""
 
 import asyncio
+import logging
 from decimal import Decimal
 from typing import Literal
 
@@ -31,6 +32,7 @@ def model_for(cfg, role):
         "voice": cfg.transcription_model,
         "note": cfg.classification_model or cfg.llm_model,
         "ask": cfg.reasoning_model or chat,
+        "proactive": cfg.review_model or cfg.reasoning_model or chat,
         "review": cfg.review_model or cfg.reasoning_model or chat,
     }.get(role, chat)
 
@@ -78,7 +80,8 @@ def spending(c):
     return c.execute("""SELECT
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',now())),0) AS today,
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',now()) AND role IN
-        ('chat','ask','review','work','advice','coach')),0) AS conversation,
+        ('chat','ask','review','work','advice','coach','proactive')),0) AS conversation,
+        coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',now()) AND role='proactive'),0) AS proactive,
         coalesce(sum(cost),0) AS month FROM (
         SELECT created_at,role,CASE WHEN completed AND estimated_usd>0 THEN estimated_usd
         ELSE reserved_usd END cost FROM ai_usage WHERE created_at>=date_trunc('month',now())) u""").fetchone()
@@ -97,12 +100,16 @@ def reserve_call(conn, cfg, ref, role, model, reserve):
         if (
             any(r["completed"] for r in rows)
             or len(rows) >= 3
-            or (rows and role in ("chat", "ask", "review", "work"))
+            or (rows and role in ("chat", "ask", "review", "work", "proactive"))
         ):
             raise Deferred("duplicate")
         costs = spending(c)
         if (
             costs["today"] + reserve > cfg.daily_budget
+            or (
+                role == "proactive"
+                and costs["proactive"] + reserve > cfg.proactive_daily_cap
+            )
             or (cfg.monthly_budget and costs["month"] + reserve > cfg.monthly_budget)
             or (
                 cfg.conversation_daily_cap
@@ -234,6 +241,10 @@ async def request(
                 incoming * cfg.input_usd_per_million
                 + outgoing * cfg.output_usd_per_million
             ) / 1000000
+        if cfg.telegram_poll_diagnostics:
+            logging.getLogger("aurora").info(
+                "AI request ai_seconds=%.3f", monotonic() - start
+            )
         with transaction(conn, cfg) as c:
             c.execute(
                 """UPDATE ai_usage SET completed=%s,provider_completed=%s,validated=%s,tokens=%s,

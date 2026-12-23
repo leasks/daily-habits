@@ -468,3 +468,19 @@ def test_duration_boundaries(text, minutes):
     from app.parsing import duration
 
     assert duration(text) == minutes
+
+
+async def test_delayed_answer_after_withdrawal(conn, post):
+    cfg = config()
+    await turn(conn, cfg, 1, "/priorities PrivateAfterReview")
+    await turn(conn, cfg, 2, "/share 1")
+    await turn(conn, cfg, 3, "What should I avoid?", deliver=False)
+    with db.transaction(conn, cfg) as c:
+        activities.handle(c, "/private 1", NOW, cfg, 4)
+    bot = SimpleNamespace(cfg=cfg, call=AsyncMock())
+    assert await worker.deliver(conn, bot)
+    assert not bot.call.called
+    with db.transaction(conn, cfg) as c:
+        assert not c.execute(
+            "SELECT delivered FROM reply_metrics WHERE ref='3'"
+        ).fetchone()["delivered"]

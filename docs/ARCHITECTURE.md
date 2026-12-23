@@ -95,3 +95,26 @@ Activities retain their IDs. Migration 011 adds nullable precision, estimate end
 A transaction stores the keyboard and nonce-indexed actions on the conversation turn. The normal outbox sends the keyboard on the last chunk and records the returned message ID. A callback acquires the same advisory lock as text, checks the delivered private message and expiry, then consumes the keyboard and records the next turn atomically. Record buttons compare the row transaction ID and latest activity event. Old Undo buttons cannot undo a different event. A typed reply retires an outstanding review question. Telegram acknowledgements and optional message edits occur outside the transaction. A transport retry can still duplicate a displayed message. Its nonce can only be consumed once.
 
 An explicit one-hour commitment reminder records reminder_at through the existing event history. The minute timer checks outstanding commitments, quiet hours and the daily limit, then clears the request and enqueues a bounded reminder in one transaction. No new timer or public endpoint is required.
+
+## Day 5 · schema 12
+
+```mermaid
+flowchart LR
+  Tick[Existing minute timer] --> Lock[Owner transaction]
+  Chat[Text and verified buttons] --> Lock
+  Lock --> Facts[Commitments, protected hours and selected local observations]
+  Facts --> Issues[(Attention by source)]
+  Lock --> Plans[(Dated plans and confirmed decisions)]
+  Issues --> Policy[Eligibility, cooldown and shared cap]
+  Plans --> Brief[Local factual briefing]
+  Policy --> Out[(Private outbox)]
+  Brief --> Out
+  Out --> Gate[Worker rechecks permissions and evidence]
+  Gate -->|optional, bounded| Synthesis[Separate approved evidence only]
+  Synthesis --> Gate2[Check again]
+  Gate --> Gate2
+  Gate2 --> Telegram[Private delivery]
+  Telegram -->|final receipt| State[Surface and count]
+```
+
+Migration 012 adds forced owner policies to attention, proactive_runs, daily_plans and decisions. Existing commitments gain nullable due_at and waiting and muted flags. experiments gains a measurement snapshot. No historical dates are guessed. Restore verification includes all four tables. The normal owner transaction precedes source selection, schedule reservation and outbox creation. The worker checks a digest of regenerated scheduled content before sending, with a separate hash for model evidence. No provider await holds a transaction. See [attention](ATTENTION_QUEUE.md) and [delivery](PROACTIVE_ENGINE.md).

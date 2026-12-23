@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from psycopg.types.json import Jsonb
 
-from . import ai
+from . import ai, polling
 
 
 class Bot:
@@ -18,6 +18,10 @@ class Bot:
         self.cfg = cfg
 
     async def call(self, method, **payload):
+        if method == "getUpdates":
+            return polling.decode(
+                await self.client.post(self.api + method, json=payload)
+            )
         response = await self.client.post(self.api + method, json=payload, timeout=40)
         data = response.raise_for_status().json()
         if not data.get("ok"):
@@ -113,6 +117,7 @@ def allowed(update, cfg):
 
 
 def ingest(c, updates, cfg, poll=True):
+    inserted = []
     for u in updates:
         if not isinstance(u, dict) or type(u.get("update_id")) is not int:
             continue
@@ -136,11 +141,15 @@ def ingest(c, updates, cfg, poll=True):
             except (ValueError, OverflowError, KeyError, TypeError, OSError):
                 stamp = datetime.now(UTC)
                 payload["missing_stamp"] = True
-            c.execute(
+            result = c.execute(
                 """INSERT INTO personal_logs(user_id,update_id,payload,received)
                 VALUES(aurora_uid(),%s,%s,%s) ON CONFLICT DO NOTHING""",
                 (uid, Jsonb(payload), stamp),
             )
+            if result.rowcount:
+                inserted.append(
+                    None if payload.get("missing_stamp") else stamp.timestamp()
+                )
         if poll:
             c.execute(
                 """INSERT INTO integration_sync_state(user_id,name,cursor_value)
@@ -148,6 +157,8 @@ def ingest(c, updates, cfg, poll=True):
               cursor_value=CASE WHEN integration_sync_state.updated_at <= now()-interval '6 days' THEN excluded.cursor_value ELSE greatest(integration_sync_state.cursor_value,excluded.cursor_value) END,updated_at=now()""",
                 (uid + 1,),
             )
+
+    return inserted
 
 
 def offset(c):

@@ -2,6 +2,21 @@
 
 Say **Show me my options** in your private chat. Tap a section, then an action. **Back** returns to the previous menu and **Home** opens all twelve sections. You can also tap Telegram’s command menu once the operator has [installed it](TELEGRAM_MENU.md).
 
+## Plan in the private chat
+
+| Start with | Then try |
+|---|---|
+| Plan my day. | **Accept plan** or **Adjust priorities**. An empty plan invites your first priority. |
+| My main priority today is Aurora. | Add priority exercise. Replace priority 2 with football planning. |
+| Help me plan tomorrow. | **Accept tomorrow’s plan**. Open today’s plan before moving an outcome forward. |
+| What needs attention? | Read the first item, then **Remind later**, **Useful**, **Not useful**, **Too frequent** or **Incorrect**. Use the A number for another item. |
+| Do I have any clashes tomorrow? | **Today → Meeting preparation**. Check the schedule before relying on a gap. |
+| What have I promised people? | **Complete #…** or **Remind in 1h**. With one promise, say “That’s done” or “I’m waiting for someone else”. |
+| I’ve decided to delegate reporting because collection takes too long. | **Save decision**, then “Remind me to revisit this in a month”. |
+| Proactive settings | Start with **Briefings Only**. **Off** leaves your existing schedules in place. |
+
+See [planning](DAILY_PLANNING.md), [attention](ATTENTION_QUEUE.md), [decisions](DECISION_JOURNAL.md) and [trial measurement](EXPERIMENTS.md). Voice uses the existing separate transcription permission.
+
 ## Record something once
 
 | Say | What happens |

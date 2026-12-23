@@ -35,6 +35,21 @@ class Settings(BaseModel):
     telegram_user_id: int = Field(gt=0)
     telegram_bot_token: SecretStr = SecretStr("")
     transport: Literal["polling", "webhook"] = "polling"
+    telegram_poll_timeout: int = Field(default=25, ge=1, le=50)
+    telegram_poll_read_timeout: int = Field(
+        default=40, ge=6, le=180, validate_default=True
+    )
+    telegram_poll_connect_timeout: int = Field(default=40, ge=1, le=120)
+    telegram_poll_keepalive: bool = True
+    telegram_poll_diagnostics: bool = True
+
+    @field_validator("telegram_poll_read_timeout")
+    @classmethod
+    def poll_margin(cls, value, info):
+        if value < info.data.get("telegram_poll_timeout", 0) + 5:
+            raise ValueError("Allow five seconds above the long poll")
+        return value
+
     webhook_secret: SecretStr = SecretStr("")
     timezone: str = "Europe/London"
     morning: str = "06:45"
@@ -72,6 +87,20 @@ class Settings(BaseModel):
     workday_categories: str = ""
     quiet_start: str = "off"
     quiet_end: str = "off"
+    proactive_mode: Literal["off", "briefings_only", "balanced", "proactive"] = (
+        "briefings_only"
+    )
+    proactive_interval_minutes: int = Field(default=15, ge=5, le=60)
+    proactive_cooldown_minutes: int = Field(default=180, ge=60, le=1440)
+    preparation_minutes: int = Field(default=15, ge=0, le=180)
+    transition_minutes: int = Field(default=10, ge=0, le=120)
+    proactive_daily_cap: Decimal = Field(default=Decimal(0), ge=0)
+
+    @field_validator("proactive_mode", mode="before")
+    @classmethod
+    def normalise_proactive(cls, value):
+        return value.lower() if isinstance(value, str) else value
+
     daily_notification_limit: int = Field(default=4, ge=0, le=10)
     mailopoly_enabled: bool = False
     mailopoly_api_key: SecretStr = SecretStr("")

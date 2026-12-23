@@ -15,3 +15,11 @@ Aurora uses a separate developer credential and sends the selected address, date
 Text and button workdays use local rules. Telegram transports the input. Voice still goes through FFmpeg and OpenAI transcription with normal spend and cache controls. Structured labels, estimates and check-in selections remain in PostgreSQL and backups. The inbox still holds processed text until RAW_DAYS pruning. Workday activity titles and debrief messages are excluded from routine AI context. An explicit coaching request or a message outside a recognised workday flow can take the normal AI path. Use buttons or prefix text with /workday. For zero external AI use text with DAILY_BUDGET=0. No automated redaction guarantee.
 
 Optional Workday synthesis is restricted to seven-day counts and reported durations. See [Workday controls](WORKDAY_DEBRIEF.md). Older code cannot enforce Day 4 privacy controls. Disable paid processing before reverting.
+
+## Day 5 controls
+
+Attention titles and evidence, plan outcomes, decision reasons, revisions, feedback and trial measurements are durable personal records under owner RLS. Backups include them. Dismissal, snoozing and closing a trial are not deletion operations. Removing a fact does not erase an independently accepted outcome or an earlier backup. Proactive run metrics hold slot, timestamp, status and reference. Turn records can contain draft text and keyboard actions until expiry.
+
+Only authorised, search-verified mailbox hashes qualify for local follow-ups. Revoking access drops the affected content from the next evaluation. Review generation uses a positive list, separate from the message text. Proactive synthesis accepts only eligible manual promises already in a selected batch. No mail, event titles, decisions, plans, raw Workday text, attention prose or unapproved knowledge is supplied by these paths. Aggregate work counts need both Workday permissions. Personal text you retype is a new input. Avoid including anything confidential.
+
+The worker checks the factual digest and any evidence hash before scheduled sends, including retries. A change after the last check can race an in-flight request. Restart the worker promptly after changing environment settings. Telegram history and provider processing already in flight cannot be withdrawn from Aurora.
