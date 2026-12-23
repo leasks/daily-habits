@@ -168,7 +168,9 @@ def build(p, kind, objective, minutes, mode="disabled", launch="supervised"):
         "base": p["base"],
         "scope": p["files"],
         "writable": write,
-        "workspace": "Fresh local Git snapshot. No repository credentials.",
+        "workspace": "Isolated systemd client. Approved source via stdin. Separate offline validation."
+        if mode == "chatgpt"
+        else "Fresh local Git snapshot. No repository credentials.",
         "excluded": "Everything outside the listed files. No deployment, sending, external integrations or publishing.",
         "capabilities": "Review supplied source"
         if not write

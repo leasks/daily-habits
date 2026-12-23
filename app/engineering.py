@@ -193,6 +193,11 @@ def finish(c, ident, now, result):
         "missing credentials",
         "unsafe login storage",
         "sandbox failed",
+        "native namespace denied",
+        "native isolation failed",
+        "client isolation failed",
+        "client unavailable",
+        "validation sandbox failed",
     }:
         from .activities import remember
 

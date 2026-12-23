@@ -143,7 +143,7 @@ def pin(target):
     sha = output("git", "rev-parse", "FETCH_HEAD^{commit}")
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
-        'VERSION = "0.6.1"' in metadata and "SCHEMA = 13" in metadata,
+        'VERSION = "0.6.1.1"' in metadata and "SCHEMA = 13" in metadata,
         "Expected a compatible Day 6 release",
     )
     return sha
@@ -157,7 +157,7 @@ def plan(command, target):
     )
     sha = pin(target)
     installed = version()
-    print("Installed", installed, "\nProposed", sha, "0.6.1 · schema 13")
+    print("Installed", installed, "\nProposed", sha, "0.6.1.1 · schema 13")
     previous = installed.split()[0]
     if re.fullmatch("[a-f0-9]{40}", previous):
         run("git", "diff", "--stat", previous, sha)
@@ -480,6 +480,8 @@ def apply(args):
                 "aurora-commission.service",
                 "aurora-engineering.socket",
                 "aurora-engineering@*.service",
+                "aurora-codex.socket",
+                "aurora-codex@*.service",
             )
         ),
         "Stop the optional builder before upgrading or rolling back.",
@@ -510,7 +512,7 @@ def apply(args):
             files(candidate)["requirements.txt"] == before["requirements.txt"],
             "Dependencies changed",
         )
-        label = sha + " 0.6.1"
+        label = sha + " 0.6.1.1"
     else:
         candidate = STORE / (STORE / "previous").read_text().strip()
         require(
@@ -554,7 +556,7 @@ if __name__ == "__main__":
         action = sys.argv[1]
         if action == "version":
             print(
-                "Aurora 0.6.1 · source",
+                "Aurora 0.6.1.1 · source",
                 output("git", "rev-parse", "--short", "HEAD")
                 if Path(".git").exists()
                 else "installed files",

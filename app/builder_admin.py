@@ -58,8 +58,9 @@ def probe():
     import time
 
     runner.discover(runner.CLI)
-    chat.probe(runner.CLI, time.monotonic() + 25, lambda: False)
-    print("PASS nested child denied identity marker, work writes and sockets")
+    restriction = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+    if restriction.exists():
+        print("AppArmor user namespace restrictions", restriction.read_text().strip())
     with tempfile.TemporaryDirectory() as d:
         work = Path(d)
         (work / ".git").mkdir()
@@ -71,8 +72,11 @@ def probe():
             lambda: False,
         )
         if code or any(k.endswith("_API_KEY") for k in runner.ENV):
-            raise runner.Stop("sandbox failed")
-        print("PASS isolated validation. No API env or gateway mounts.")
+            raise runner.Stop("validation sandbox failed")
+        print("PASS disconnected validation. No API env or gateway mounts.")
+    print("Checking isolated systemd client and standalone Codex child")
+    chat.probe(time.monotonic() + 45, lambda: False)
+    print("PASS native child denied private marker, work writes and sockets")
 
 
 def smoke(model):
@@ -149,6 +153,14 @@ if __name__ == "__main__":
             raise ValueError
     except runner.Stop as e:
         print("FAIL", str(e))
+        if str(e) == "client unavailable":
+            print(
+                "Check aurora-codex.socket and the aurora-codex@ service journal. No model retry."
+            )
+        if str(e) in {"native namespace denied", "validation sandbox failed"}:
+            print(
+                "Check kernel AppArmor denials for bwrap. Keep execution disabled and host protections intact."
+            )
         sys.exit(1)
     except Exception as e:
         print("FAIL", type(e).__name__)

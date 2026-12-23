@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 base=/opt/aurora-builder
 state=/var/lib/aurora-builder
 etc=/etc/aurora-builder
-modules=(app/builder_{admin,policy,runner,proxy,service,demo,chat}.py app/version.py)
+modules=(app/builder_{admin,policy,runner,proxy,service,demo,chat,client}.py app/version.py)
 stage_builder_files() {
   local directory=$1 package=$2
   install -d -m755 "$directory/app"
@@ -33,7 +33,7 @@ case ${1:---dry-run} in
   --dry-run)
     echo 'Optional builder only. Creates aurora-builder, installs native CLI and inactive units.'
     /usr/bin/python3 -I scripts/builder_package.py url
-    echo 'Requires python3 >=3.11, git, bubblewrap, systemd, curl. ChatGPT mode needs no API key.'
+    echo 'Requires python3 >=3.11, git, bubblewrap, systemd >=257 for the private subscription client, curl. ChatGPT mode needs no API key.'
     exit ;;
   --download)
     (( EUID != 0 )) || exit 1
@@ -47,7 +47,7 @@ umask 077
 id aurora >/dev/null
 for path in /usr/bin/{git,bwrap,python3,systemctl}; do test -x "$path"; done
 /usr/bin/python3 -I -c 'import sys;sys.exit(sys.version_info<(3,11))'
-for path in "$state/codex-home" "$state/results" "$base/app" "$base/sources" "$etc/projects.json"; do
+for path in "$base/client-root" "$state/codex-home" "$state/results" "$base/app" "$base/sources" "$etc/projects.json"; do
   [[ ! -L $path ]] || exit 1
 done
 for path in "$base" "$state" "$etc"; do
@@ -60,7 +60,7 @@ for unit in builder/aurora-*; do
   dest="/etc/systemd/system/${unit##*/}"
   [[ ! -L $dest && ( ! -e $dest || -f $etc/.managed ) ]] || exit 1
 done
-if systemctl is-active --quiet aurora-commission.timer aurora-commission.service aurora-engineering.socket 'aurora-engineering@*.service'; then
+if systemctl is-active --quiet aurora-commission.timer aurora-commission.service aurora-engineering.socket aurora-codex.socket 'aurora-codex@*.service' 'aurora-engineering@*.service'; then
   echo 'Stop optional timer and socket before installing'; exit 1
 fi
 tmp=$(mktemp -d)
@@ -75,6 +75,22 @@ fi
 install -d -o aurora-builder -g aurora-builder -m700 "$state" "$state/results"
 if [[ ! -e "$state/codex-home" ]]; then
   install -d -o aurora-builder -g aurora-builder -m700 "$state/codex-home"
+fi
+root="$base/client-root"
+# The client refuses to run outside this root.
+install -d -m755 "$root" "$root"/{dev,proc,sys,usr,etc,work,tmp,scratch,identity,app}
+install -m644 /dev/null "$root/.aurora-client-root"
+install -d -m755 "$root/etc/ssl/certs"
+for placeholder in codex etc/hosts etc/resolv.conf; do
+  install -m644 /dev/null "$root/$placeholder"
+done
+for name in bin lib lib64; do
+  if [[ ! -L "$root/$name" ]]; then ln -s "usr/$name" "$root/$name"; fi
+  [[ $(readlink "$root/$name") == "usr/$name" ]] || exit 1
+done
+if [[ ! -d "$root/work/.git" ]]; then
+  env -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 /usr/bin/git init --template= -q "$root/work"
+  chmod -R a+rX "$root/work/.git"
 fi
 install -m755 "$tmp/codex" "$base/codex"
 (cd "$base" && sha256sum codex >codex.sha256 && chmod 644 codex.sha256)

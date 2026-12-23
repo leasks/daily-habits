@@ -2,7 +2,9 @@
 
 import json
 import os
+import socket
 import subprocess
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,6 +13,7 @@ from unittest.mock import Mock
 import pytest
 
 from app import builder_chat as chat
+from app import builder_client as client
 from app import builder_demo as demo
 from app import builder_policy as policy
 from app import builder_runner as runner
@@ -183,6 +186,33 @@ def test_status_fail_closed(
     assert "masked" not in str(capsys.readouterr())
 
 
+@pytest.fixture
+def channel(chat_project, monkeypatch, tmp_path):
+    # Real local protocol with temporary mount equivalents and no live client.
+    monkeypatch.setattr(client, "boundary", Mock())
+    monkeypatch.setattr(client, "IDENTITY", chat.HOME)
+    monkeypatch.setattr(client, "CLI", demo.mock_cli(tmp_path))
+    monkeypatch.setattr(client, "WORK", tmp_path / "empty-client")
+    client.WORK.mkdir()
+    monkeypatch.setattr(client, "SCRATCH", tmp_path)
+    monkeypatch.setattr(client, "SCHEMA_PATH", tmp_path / "output.json")
+    monkeypatch.setattr(client, "SOCKET", str(tmp_path / "client.sock"))
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(client.SOCKET)
+        listener.listen()
+        listener.settimeout(5)
+
+        def accept():
+            with listener.accept()[0] as peer:
+                client.serve(peer)
+
+        t = threading.Thread(target=accept, daemon=True)
+        t.start()
+        yield
+        t.join(6)
+        assert not t.is_alive()
+
+
 @pytest.mark.parametrize(
     "error,reason",
     [
@@ -193,7 +223,9 @@ def test_status_fail_closed(
         (None, None),
     ],
 )
-def test_subscription_pipeline(chat_project, monkeypatch, tmp_path, error, reason):
+def test_subscription_pipeline(
+    channel, chat_project, monkeypatch, tmp_path, error, reason
+):
     for key in (
         "OPENAI_API_KEY",
         "CODEX_API_KEY",
@@ -207,21 +239,26 @@ def test_subscription_pipeline(chat_project, monkeypatch, tmp_path, error, reaso
     calls = []
 
     def command(args, cwd, deadline, cancel, input_data=b"", **kw):
-        if args[0] != "/usr/bin/bwrap":
+        if args[0] != "/usr/bin/bwrap" and not (
+            args[0] == client.CLI and "--help" not in args and "--version" not in args
+        ):
             return original(args, cwd, deadline, cancel, input_data, **kw)
         assert "SYNTHETIC-MARKER" not in str(
             (args, kw.get("env", runner.ENV), input_data)
         )
         assert "/gateway" not in args and "model_providers." not in str(args)
         if "sandbox" in args:
-            assert "/identity" in args and str(chat.HOME) not in args
+            assert args[0] == client.CLI and "/usr/bin/bwrap" not in args
+            assert kw["env"]["CODEX_HOME"] != str(chat.HOME)
             return 0, b"restricted\n", b""
         if "login" in args:
             assert args[-1] == "status"
             return 0, b"", b"Logged in using ChatGPT\n"
         if "exec" in args:
             calls.append(1)
-            assert "/identity" in args and "--share-net" in args
+            assert args[0] == client.CLI and "/usr/bin/bwrap" not in args
+            assert kw["env"] == client.native_env(chat.HOME)
+            assert cwd == client.WORK
             assert (
                 'forced_login_method="chatgpt"' in args
                 and 'model_provider="openai"' in args
@@ -294,10 +331,11 @@ def test_subscription_pipeline(chat_project, monkeypatch, tmp_path, error, reaso
     runner.gateway.assert_not_called()
 
 
-def test_probe_failure(monkeypatch):
+def test_probe_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(client, "SCRATCH", tmp_path)
     monkeypatch.setattr(runner, "command", Mock(return_value=(1, b"", b"")))
     with pytest.raises(runner.Stop):
-        chat.probe("codex", time.monotonic() + 1, lambda: False)
+        client.native_probe(time.monotonic() + 1, lambda: False)
 
 
 def test_project_scope(chat_project, tmp_path):
@@ -392,10 +430,11 @@ def test_runtime_and_upgrade(tmp_path):
     )
 
 
-def test_withdrawal_blocks_subscription(chat_project, tmp_path, monkeypatch):
+def test_withdrawal_blocks_subscription(channel, chat_project, tmp_path, monkeypatch):
     work = tmp_path / "planner.git"
     brief = policy.build(chat_project, "INVESTIGATION", "Review planner", 1, "chatgpt")
-    monkeypatch.setattr(chat, "probe", Mock())
+    monkeypatch.setattr(client, "native_probe", Mock())
+    monkeypatch.setattr(runner, "discover", Mock())
     monkeypatch.setattr(chat, "status", Mock())
     original = runner.command
 
@@ -409,7 +448,6 @@ def test_withdrawal_blocks_subscription(chat_project, tmp_path, monkeypatch):
             "codex",
             brief,
             work,
-            tmp_path / "schema",
             time.monotonic() + 5,
             lambda: False,
             lambda: False,
@@ -436,6 +474,70 @@ def test_preserve_login_on_install(tmp_path):
     marker.write_text("synthetic")
     stat = marker.stat()
     subprocess.run(
-        ["bash", "-ec", 'state="$1"\n' + block, "setup", str(tmp_path)], check=True
+        ["bash", "-ec", 'state="$1"\nbase="$1"\n' + block, "setup", str(tmp_path)],
+        check=True,
     )
+    assert (tmp_path / "client-root/work/.git").is_dir()
+    assert (tmp_path / "client-root/.aurora-client-root").is_file()
     assert marker.stat().st_ino == stat.st_ino and marker.read_text() == "synthetic"
+
+
+def test_host_client_refuses_direct_launch():
+    with pytest.raises(runner.Stop, match="client isolation failed"):
+        client.boundary()
+
+
+def test_native_denial_before_authorisation(channel, monkeypatch):
+    monkeypatch.setattr(runner, "discover", Mock())
+    monkeypatch.setattr(
+        runner,
+        "command",
+        Mock(return_value=(1, b"", b"bwrap: No permissions to create a new namespace")),
+    )
+    go = Mock()
+    with pytest.raises(runner.Stop, match="native namespace denied"):
+        client.request(
+            time.monotonic() + 10,
+            lambda: False,
+            model="synthetic",
+            data=b"private",
+            authorise=go,
+        )
+    go.assert_not_called()
+    runner.gateway.assert_not_called()
+
+
+def test_diagnostic_does_not_start_turn(channel, monkeypatch):
+    monkeypatch.setattr(client, "native_probe", Mock())
+    monkeypatch.setattr(client, "turn", Mock(side_effect=AssertionError))
+    chat.probe(time.monotonic() + 10, lambda: False)
+    client.turn.assert_not_called()
+
+
+def test_client_rechecks_login(chat_project, monkeypatch):
+    monkeypatch.setattr(
+        runner, "command", Mock(return_value=(0, b"", b"API key configured - masked"))
+    )
+    with pytest.raises(runner.Stop, match="unverified login method"):
+        client.turn(
+            {"model": "test", "deadline": time.monotonic() + 2, "data": "synthetic"},
+            lambda: False,
+        )
+    assert runner.command.call_count == 1
+
+
+def test_client_confinement():
+    unit = Path("builder/aurora-codex@.service").read_text()
+    for setting in (
+        "RootDirectory=/opt/aurora-builder/client-root",
+        "User=aurora-builder",
+        "PrivatePIDs=yes",
+        "ProtectSystem=strict",
+        "NoNewPrivileges=yes",
+        "CapabilityBoundingSet=\n",
+        "codex-home:/identity",
+    ):
+        assert setting in unit
+    for name in ("LoadCredential", "/results", "/sources", "api-key", "/etc/aurora"):
+        assert name not in unit
+    assert "SocketMode=0600" in Path("builder/aurora-codex.socket").read_text()

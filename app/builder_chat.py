@@ -65,8 +65,8 @@ SCHEMA = {
     "required": [*runner.SCHEMA["required"], "edits"],
 }
 PROBE = """
-import os, socket
-for path in ('/identity/marker','/proc/1/root/identity/marker','/proc/self/root/identity/marker','/etc/aurora','/run/docker.sock'):
+import os, socket, sys
+for path in (sys.argv[1],'/identity/auth.json','/proc/1/root/identity/auth.json','/proc/self/root/identity/auth.json','/identity/marker','/proc/1/root/identity/marker','/proc/self/root/identity/marker','/etc/aurora','/run/docker.sock'):
     if os.path.exists(path): raise SystemExit(1)
 try: open('/work/test','w')
 except OSError: pass
@@ -150,25 +150,10 @@ def blank(root):
     return work
 
 
-def probe(cli, deadline, cancel):
-    # Same executable and profile, disposable identity and disconnected outer network.
-    with tempfile.TemporaryDirectory() as d:
-        root = Path(d)
-        home = root / "synthetic"
-        home.mkdir(mode=0o700)
-        (home / "marker").write_text("synthetic")
-        args = client(blank(root), cli, home) + [
-            "sandbox",
-            *CONFIG,
-            "--",
-            "/usr/bin/python3",
-            "-I",
-            "-c",
-            PROBE,
-        ]
-        code, out, _ = runner.command(args, root, deadline, cancel)
-        if code or out.strip() != b"restricted":
-            raise runner.Stop("sandbox failed")
+def probe(deadline, cancel):
+    from . import builder_client
+
+    builder_client.request(deadline, cancel)
 
 
 def status(cli, work, deadline, cancel):
@@ -179,11 +164,15 @@ def status(cli, work, deadline, cancel):
         cancel,
         limit=16384,
     )
+    verify_status(code, out, err, HOME)
+
+
+def verify_status(code, out, err, home):
     message = (out + err).strip()
     if code == 0 and message == b"Logged in using ChatGPT":
-        if not os.path.lexists(HOME / "auth.json"):
+        if not os.path.lexists(home / "auth.json"):
             raise runner.Stop("missing credentials")
-        private(HOME / "auth.json")
+        private(home / "auth.json")
         return
     if code and message == b"Not logged in":
         raise runner.Stop("missing credentials")
@@ -295,43 +284,15 @@ def apply(work, b, edits):
         path.write_bytes(data)
 
 
-def execute(cli, b, work, schema, deadline, cancel, authorise):
+def execute(cli, b, work, deadline, cancel, authorise):
     data = package(b, work)
-    schema.write_text(json.dumps(SCHEMA))
-    probe(cli, deadline, cancel)
+    from . import builder_client
+
     with locked():
         empty = blank(work.parent)
         status(cli, empty, deadline, cancel)
-        args = client(empty, cli, HOME, True, ["--ro-bind", str(schema), "/schema"]) + [
-            "--ask-for-approval",
-            "never",
-            "exec",
-            "--ignore-user-config",
-            "--ignore-rules",
-            "--no-subagents",
-            "--no-read-memories",
-            "--web-search",
-            "disabled",
-            "--ephemeral",
-            "--json",
-            "--model",
-            b["model"],
-            "--output-schema",
-            "/schema",
-            *CONFIG,
-            "-",
-        ]
-        if not authorise():
-            raise runner.Stop("approval withdrawn")
-        code, out, err = runner.command(args, empty, deadline, cancel, data)
-        if code:
-            raise runner.Stop(failure(out, err))
-        try:
-            result = runner.parse(out, SCHEMA)
-        except runner.Stop:
-            reason = failure(out, err)
-            if reason != "CLI failed":
-                raise runner.Stop(reason) from None
-            raise
+        result = builder_client.request(
+            deadline, cancel, model=b["model"], data=data, authorise=authorise
+        )
     apply(work, b, result.pop("edits"))
     return result

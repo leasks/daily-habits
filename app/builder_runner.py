@@ -382,14 +382,12 @@ def execute(
             return out
 
         seed(job["policy"], source, work, git)
-        schema = folder / "schema.json"
         if mode == "chatgpt":
             from . import builder_chat
 
-            result = builder_chat.execute(
-                cli, b, work, schema, deadline, cancel, authorise
-            )
+            result = builder_chat.execute(cli, b, work, deadline, cancel, authorise)
         else:
+            schema = folder / "schema.json"
             schema.write_text(json.dumps(SCHEMA))
             sock = folder / "gateway"
             if fixture:
