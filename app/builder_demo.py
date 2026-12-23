@@ -64,7 +64,7 @@ def mock_cli(root, mode="success"):
 import json, sys, os, time
 from pathlib import Path
 if '--version' in sys.argv: print('codex-cli {policy.VERSION}')
-elif '--help' in sys.argv: print('{" ".join(runner.FLAGS)} --ask-for-approval')
+elif '--help' in sys.argv: print('{" ".join(runner.FLAGS)} --ask-for-approval --device-auth status codex logout')
 else:
     assert os.getcwd().endswith('/work') and not os.getenv('OPENAI_API_KEY')
     assert 'objective' in sys.stdin.read() and sys.argv[-1]=='-'
@@ -109,7 +109,13 @@ async def demo(root, conn):
     with patch.object(policy, "registry", return_value={"planner": p}):
         bot = Chat(conn)
         bot.cfg = bot.cfg.model_copy(
-            update={"builder_enabled": True, "builder_execution_enabled": True}
+            update={
+                "builder_enabled": True,
+                "builder_execution_enabled": True,
+                "builder_auth_mode": "api_key",
+                "builder_scheduled_enabled": True,
+                "builder_max_jobs_per_night": 2,
+            }
         )
 
         async def say(s):

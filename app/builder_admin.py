@@ -1,4 +1,4 @@
-"""Read-only compatibility probe and explicitly confirmed disposable paid smoke test."""
+"""Read-only compatibility probe and explicitly confirmed disposable subscription smoke test."""
 
 import json
 import os
@@ -9,9 +9,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import builder_chat as chat
 from . import builder_policy as policy
 from . import builder_runner as runner
 from .builder_service import credential
+from .version import VERSION
 
 
 def doctor():
@@ -33,7 +35,7 @@ def doctor():
     try:
         account = pwd.getpwnam("aurora-builder")
         print("Builder UID", account.pw_uid)
-        for p in [policy.ROOT, policy.ROOT / "results"]:
+        for p in [policy.ROOT, policy.ROOT / "results", chat.HOME]:
             print(
                 p,
                 "private",
@@ -43,25 +45,34 @@ def doctor():
         print("Account or protected directories absent")
     runner.discover(runner.CLI)
     print("CLI", policy.VERSION, "required flags present")
+    print("Automatic API fallback disabled. Use builder-status for core settings.")
+    if pwd.getpwuid(os.geteuid()).pw_name == "aurora-builder":
+        try:
+            chat.manage("status")
+        except runner.Stop as exc:
+            print("Subscription login unavailable", str(exc))
     probe()
 
 
 def probe():
     import time
 
+    runner.discover(runner.CLI)
+    chat.probe(runner.CLI, time.monotonic() + 25, lambda: False)
+    print("PASS nested child denied identity marker, work writes and sockets")
     with tempfile.TemporaryDirectory() as d:
         work = Path(d)
         (work / ".git").mkdir()
-        mounts = ["--ro-bind", str(runner.CLI), "/codex"]
-        args = runner.jail(work, mounts) + [
-            "/bin/sh",
-            "-ec",
-            "mkdir -m700 /session/home; test ! -e /etc/aurora; test ! -e /run/docker.sock; /codex sandbox -- /usr/bin/true",
-        ]
-        code, _, _ = runner.command(args, work, time.monotonic() + 20, lambda: False)
-        if code:
+        check = 'test ! -e /identity && test ! -e /etc/aurora && test ! -e /run/docker.sock && test ! -e /gateway && test ! -e /var/lib/aurora-builder && test -z "${OPENAI_API_KEY-}${CODEX_API_KEY-}"'
+        code, _, _ = runner.command(
+            runner.jail(work, readonly=True) + ["/bin/sh", "-ec", check],
+            work,
+            time.monotonic() + 10,
+            lambda: False,
+        )
+        if code or any(k.endswith("_API_KEY") for k in runner.ENV):
             raise runner.Stop("sandbox failed")
-        print("PASS nested offline sandbox")
+        print("PASS isolated validation. No API env or gateway mounts.")
 
 
 def smoke(model):
@@ -71,16 +82,20 @@ def smoke(model):
         raise PermissionError
     os.umask(0o077)
     probe()
+    chat.manage("status")
+    print("Provider openai · forced ChatGPT · gateway excluded · no publication")
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
         p = policy.validate(
-            {**project(root), "model": model, "minutes": 2, "profile": "inspect"}
+            {**project(root), "model": model, "minutes": 2, "write": ["planner.py"]}
         )
         brief = policy.build(
             p,
-            "INVESTIGATION",
-            "Describe the missing function in one sentence. No changes.",
+            "PROTOTYPE",
+            "Implement missing(team, replies) in planner.py to return team members who have not replied, in original order.",
             2,
+            "chatgpt",
+            "supervised",
         )
         job = {"brief": brief, "policy": p, "id": 1, "revision": 1}
         result = runner.execute(
@@ -88,27 +103,47 @@ def smoke(model):
             root / "planner.git" / ".git",
             root,
             runner.CLI,
-            credential(),
+            None,
             lambda: False,
             lambda: True,
             seconds=120,
         )
         print(json.dumps(result))
-        if result["status"] != "complete":
+        print(
+            "Check plan and API usage separately. Billing and remaining allowance unknown."
+        )
+        if (
+            result["status"] != "complete"
+            or result["files"] != ["planner.py"]
+            or result["tests"] != "passed"
+        ):
             sys.exit(1)
 
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["doctor"]:
+        os.umask(0o077)
+        if len(sys.argv) == 2 and sys.argv[1] in (
+            "login",
+            "logout",
+            "status",
+            "verify",
+        ):
+            if pwd.getpwuid(os.geteuid()).pw_name != "aurora-builder":
+                raise PermissionError
+            if sys.argv[1] == "verify":
+                probe()
+            else:
+                chat.manage(sys.argv[1])
+        elif sys.argv[1:] == ["doctor"]:
             doctor()
         elif sys.argv[1:] == ["version"]:
             runner.discover(runner.CLI)
-            print(policy.VERSION)
+            print("Codex", policy.VERSION, "· Aurora", VERSION)
         elif sys.argv[1:] == ["auth"]:
             credential()
             print("Dedicated API credential present. Provider validity untested.")
-        elif len(sys.argv) == 4 and sys.argv[1:3] == ["smoke", "CONFIRM-PAID"]:
+        elif len(sys.argv) == 4 and sys.argv[1:3] == ["smoke", "CONFIRM-SUBSCRIPTION"]:
             smoke(sys.argv[3])
         else:
             raise ValueError

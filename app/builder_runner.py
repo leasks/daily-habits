@@ -48,8 +48,34 @@ FLAGS = (
     "--output-schema",
     "--web-search",
     "--model",
+    "--no-read-memories",
+    "--no-subagents",
 )
 TEST = ["/usr/bin/python3", "-B", "-m", "unittest", "discover"]
+
+
+CHECKS = {
+    "unittest": TEST,
+    "pytest": ["/usr/bin/python3", "-B", "-m", "pytest", "-p", "no:cacheprovider"],
+    "python_static": [
+        "/usr/bin/python3",
+        "-I",
+        "-B",
+        "-c",
+        "import ast,pathlib; paths=list(pathlib.Path('.').rglob('*.py')); assert paths; [ast.parse(p.read_bytes()) for p in paths]",
+    ],
+    "node_test": ["/usr/bin/node", "--test"],
+    "typescript": [
+        "/usr/bin/tsc",
+        "--noEmit",
+        "--incremental",
+        "false",
+        "--pretty",
+        "false",
+        "--project",
+        "tsconfig.json",
+    ],
+}
 
 
 class Stop(Exception):
@@ -108,6 +134,8 @@ def discover(cli):
         (["--version"], ["codex-cli " + policy.VERSION]),
         (["exec", "--help"], FLAGS),
         (["--help"], ["--ask-for-approval"]),
+        (["login", "--help"], ["--device-auth", "status"]),
+        (["logout", "--help"], ["codex logout"]),
     ]:
         code, out, _ = command(
             [cli, *args], "/", time.monotonic() + 8, lambda: False, limit=100000
@@ -198,7 +226,7 @@ def arguments(cli, b, schema):
     ]
 
 
-def parse(out):
+def parse(out, schema=SCHEMA):
     try:
         events = [json.loads(x) for x in out.splitlines()]
         if (
@@ -214,7 +242,7 @@ def parse(out):
         ]
         final = json.loads(messages[-1])
         if (
-            set(final) != set(SCHEMA["required"])
+            set(final) != set(schema["required"])
             or final["status"] not in SCHEMA["properties"]["status"]["enum"]
             or not all(
                 isinstance(final[k], str)
@@ -319,7 +347,12 @@ def execute(
     start = time.monotonic()
     started = datetime.now(UTC).isoformat()
     deadline = start + min(b["minutes"] * 60, seconds if seconds is not None else 3600)
-    if not key:
+    mode = b.get("auth_mode")
+    if mode not in ("api_key", "chatgpt") or (
+        mode == "chatgpt" and (key is not None or fixture)
+    ):
+        raise Stop("authentication disabled")
+    if mode == "api_key" and not key:
         raise Stop("missing credentials")
     discover(cli)
     if shutil.disk_usage(results).free < 512 * 1024**2:
@@ -350,50 +383,59 @@ def execute(
 
         seed(job["policy"], source, work, git)
         schema = folder / "schema.json"
-        schema.write_text(json.dumps(SCHEMA))
-        sock = folder / "gateway"
-        if fixture:
-            args = arguments(cli, b, schema)
+        if mode == "chatgpt":
+            from . import builder_chat
+
+            result = builder_chat.execute(
+                cli, b, work, schema, deadline, cancel, authorise
+            )
         else:
-            mounts = [
-                "--ro-bind",
-                str(cli),
-                "/codex",
-                "--ro-bind",
-                str(schema),
-                "/schema",
-                "--ro-bind",
-                str(sock),
-                "/gateway",
-                "--ro-bind",
-                str(Path(__file__).with_name("builder_proxy.py")),
-                "/relay.py",
-            ]
-            args = jail(work, mounts, not b["writable"]) + [
-                "/usr/bin/python3",
-                "-I",
-                "/relay.py",
-                *arguments("/codex", b, "/schema"),
-            ]
-        if not authorise():
-            raise Stop("approval withdrawn")
-        with gateway(sock, key, b["model"]) as server:
-            code, out, err = run(args, policy.payload(b).encode())
-            if server.failure:
-                raise Stop(server.failure)
-            if code:
-                raise Stop(
-                    "sandbox failed"
-                    if re.search(b"sandbox|bwrap|namespace", err, re.IGNORECASE)
-                    else "CLI failed"
-                )
-        result = parse(out)
+            schema.write_text(json.dumps(SCHEMA))
+            sock = folder / "gateway"
+            if fixture:
+                args = arguments(cli, b, schema)
+            else:
+                mounts = [
+                    "--ro-bind",
+                    str(cli),
+                    "/codex",
+                    "--ro-bind",
+                    str(schema),
+                    "/schema",
+                    "--ro-bind",
+                    str(sock),
+                    "/gateway",
+                    "--ro-bind",
+                    str(Path(__file__).with_name("builder_proxy.py")),
+                    "/relay.py",
+                ]
+                args = jail(work, mounts, not b["writable"]) + [
+                    "/usr/bin/python3",
+                    "-I",
+                    "/relay.py",
+                    *arguments("/codex", b, "/schema"),
+                ]
+            if not authorise():
+                raise Stop("approval withdrawn")
+            with gateway(sock, key, b["model"]) as server:
+                code, out, err = run(args, policy.payload(b).encode())
+                if server.failure:
+                    raise Stop(server.failure)
+                if code:
+                    raise Stop(
+                        "sandbox failed"
+                        if re.search(b"sandbox|bwrap|namespace", err, re.IGNORECASE)
+                        else "CLI failed"
+                    )
+            result = parse(out)
         names, patch = collect(work, b, git)
         result.update(
             files=names,
             tests="not run",
             cli=policy.VERSION,
             model=b["model"],
+            auth_mode=mode,
+            launch=b["launch"],
             base=b["base"],
             revision=job["revision"],
             assignment=job["id"],
@@ -407,15 +449,31 @@ def execute(
         target = results / f"{job['id']}-v{job['revision']}"
         target.mkdir(mode=0o700)
         (target / "changes.patch").write_bytes(patch)
-        if b["validation"] == "unittest" and result["status"] == "complete":
-            result["test_command"] = TEST
-            code, _stdout, stderr = run(
-                TEST if fixture else jail(work, readonly=True) + TEST
+        profile = b["validation"]
+        if profile != "inspect" and result["status"] == "complete":
+            check = CHECKS[profile]
+            result["test_command"] = check
+            code, stdout, stderr = run(
+                check
+                if fixture
+                else jail(
+                    work,
+                    ["--setenv", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1"],
+                    readonly=True,
+                )
+                + check
             )
-            count = re.search(rb"Ran ([1-9]\d*) tests? in ", stderr)
+            count = None
+            verified = not code
+            if profile == "unittest":
+                count = re.search(rb"Ran ([1-9]\d*) tests? in ", stderr)
+                verified = verified and bool(count)
+            elif profile == "node_test":
+                count = re.search(rb"^# pass ([1-9]\d*)$", stdout, re.MULTILINE)
+                verified = verified and bool(count)
             result["test_exit"] = code
             result["test_count"] = int(count[1]) if count else None
-            result["tests"] = "passed" if not code and count else "failed"
+            result["tests"] = "passed" if verified else "failed"
             if result["tests"] == "failed":
                 result["status"] = "tests failed"
         result.update(

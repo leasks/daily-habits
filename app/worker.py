@@ -11,6 +11,7 @@ from . import (
     buttons,
     correspondence,
     db,
+    engineering,
     intelligence,
     jobs,
     memory,
@@ -482,6 +483,8 @@ async def run(cfg):
         while not stop.is_set():
             try:
                 with db.connect() as conn:
+                    with db.transaction(conn, cfg) as c:
+                        engineering.invalidate(c, cfg)
                     await session(conn, bot, stop)
             except Exception as exc:
                 log.warning("Worker restarting (%s)", type(exc).__name__)

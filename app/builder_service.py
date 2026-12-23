@@ -24,6 +24,13 @@ REASONS = {
     "permission required",
     "clarification",
     "missing credentials",
+    "unverified login method",
+    "authentication expired",
+    "subscription exhausted",
+    "unsafe login storage",
+    "source limit",
+    "authentication disabled",
+    "login busy",
     "missing CLI",
     "unsupported CLI",
     "authentication failed",
@@ -42,7 +49,7 @@ REASONS = {
 }
 
 
-def receive(peer, limit=32768):
+def receive(peer, limit=131072):
     data = bytearray()
     while len(data) < limit:
         chunk = peer.recv(4096)
@@ -85,7 +92,7 @@ def check(result, brief):
     if result["status"] == "complete" and (
         (brief["writable"] and not files)
         or result.get("tests")
-        != ("passed" if brief["validation"] == "unittest" else "not run")
+        != ("passed" if brief["validation"] != "inspect" else "not run")
     ):
         raise ValueError
     return result
@@ -102,7 +109,11 @@ def validated(job):
         p != job["policy"]
         or type(b["minutes"]) is not int
         or b["minutes"] < 1
-        or b != policy.build(p, b["type"], b["objective"], b["minutes"])
+        or b["auth_mode"] not in ("chatgpt", "api_key")
+        or b
+        != policy.build(
+            p, b["type"], b["objective"], b["minutes"], b["auth_mode"], b["launch"]
+        )
     ):
         raise ValueError
     return p
@@ -115,6 +126,17 @@ def credential():
     if not key.startswith("sk-") or len(key) < 16 or not key.isprintable():
         raise runner.Stop("missing credentials")
     return key
+
+
+def selected_key(mode):
+    if mode == "api_key":
+        try:
+            return credential()
+        except (OSError, KeyError):
+            raise runner.Stop("missing credentials") from None
+    if mode != "chatgpt" or os.environ.get("CREDENTIALS_DIRECTORY"):
+        raise runner.Stop("authentication disabled")
+    return None
 
 
 def serve(peer):
@@ -138,7 +160,7 @@ def serve(peer):
             runner.SOURCES / (project["key"] + ".git"),
             policy.ROOT / "results",
             runner.CLI,
-            credential(),
+            selected_key(job["brief"]["auth_mode"]),
             cancelled,
             authorise,
         )
@@ -191,7 +213,7 @@ def dispatch(conn, cfg, row, peer):
     return {"status": "timeout"}
 
 
-def tick():
+def tick(job_id=None):
     from datetime import UTC, datetime
 
     from . import db, engineering
@@ -200,7 +222,12 @@ def tick():
     cfg = Settings.load()
     with db.connect() as conn:
         with db.transaction(conn, cfg) as c:
-            row = engineering.claim(c, cfg, datetime.now(UTC))
+            row = engineering.claim(c, cfg, datetime.now(UTC), job_id)
+        if not row and job_id is not None:
+            print(
+                "No eligible supervised approval. Check window, mode, pause and caps."
+            )
+            sys.exit(1)
         if row:
             try:
                 with socket.socket(socket.AF_UNIX) as peer:
@@ -212,6 +239,8 @@ def tick():
             with db.transaction(conn, cfg) as c:
                 engineering.finish(c, row["id"], datetime.now(UTC), result)
             print("Builder attempt", row["id"], result["status"])
+            if job_id is not None and result["status"] != "complete":
+                sys.exit(1)
 
 
 if __name__ == "__main__":
@@ -224,11 +253,41 @@ if __name__ == "__main__":
             from .config import Settings
 
             config = Settings.load()
+            from datetime import UTC, datetime
+
+            from . import engineering
+
             with db.connect() as connection, db.transaction(connection, config) as c:
+                print(
+                    "Configured",
+                    policy.BILLING[config.builder_auth_mode],
+                    "Launch",
+                    engineering.launch(config),
+                )
+                print(
+                    "Execution",
+                    engineering.enabled(config),
+                    "Paused",
+                    engineering.paused(c, datetime.now(UTC)),
+                    "Automatic API fallback disabled",
+                )
+                print(
+                    "Scheduled",
+                    c.execute(
+                        "SELECT count(*) AS n FROM engineering_jobs WHERE status='scheduled'"
+                    ).fetchone()["n"],
+                )
+                print(engineering.usage(c, datetime.now(UTC)))
                 for r in c.execute(
                     "SELECT status,count(*) AS n FROM engineering_jobs GROUP BY status ORDER BY status"
                 ):
                     print(r["status"], r["n"])
+        elif (
+            len(sys.argv) == 3
+            and sys.argv[1] == "run-approved"
+            and 0 < int(sys.argv[2]) < 2**63
+        ):
+            tick(int(sys.argv[2]))
         elif sys.argv[1:] == ["tick"]:
             tick()
         else:

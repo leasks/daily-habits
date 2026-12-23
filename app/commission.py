@@ -65,9 +65,13 @@ def show(c, cfg, now, state, row, when=None):
     if status in ("draft", "deferred"):
         lines.extend(
             [
-                "Exact Codex input",
+                "Approved brief",
                 policy.payload(b),
-                "Only listed source files, including their contents, may be shared. Dedicated API billing. Cost and effort unknown. Review sensitive changes separately.",
+                "Only listed source files, including their contents, may be shared. Review sensitive changes separately.",
+                policy.BILLING.get(
+                    b.get("auth_mode"), "Legacy approval invalid. Revise first."
+                ),
+                "Launch · " + b.get("launch", "unavailable"),
             ]
         )
         if when:
@@ -284,7 +288,18 @@ def action(c, cfg, now, old, state, value, *, button=False):
                 )
             ],
         )
-        return f"Engineering · execution {'enabled' if jobs.enabled(cfg) else 'disabled'} · {'paused' if jobs.paused(c, now) else 'no pause'} · {cfg.builder_window_start:%H:%M}–{cfg.builder_window_end:%H:%M} London · {cfg.builder_max_jobs_per_night}/night · {cfg.builder_monthly_jobs}/month. Use builder-doctor on Ubuntu. /builder stop revokes all pending runs."
+        pending = c.execute(
+            "SELECT count(*) AS n FROM engineering_jobs WHERE status='scheduled'"
+        ).fetchone()["n"]
+        last = c.execute(
+            "SELECT brief->>'auth_mode' AS mode,result->>'status' AS outcome FROM engineering_jobs WHERE finished IS NOT NULL AND started IS NOT NULL ORDER BY finished DESC LIMIT 1"
+        ).fetchone()
+        outcome = (
+            f"Last attempt · {last['mode'] or 'legacy API'} · {last['outcome']}."
+            if last
+            else "No finished attempts."
+        )
+        return f"{outcome} Configured · {policy.BILLING[cfg.builder_auth_mode]} {jobs.launch(cfg)} · {pending} pending · login and live access unverified here. Engineering · execution {'enabled' if jobs.enabled(cfg) else 'disabled'} · {'paused' if jobs.paused(c, now) else 'no pause'} · {cfg.builder_window_start:%H:%M}–{cfg.builder_window_end:%H:%M} London · {cfg.builder_max_jobs_per_night}/night · {cfg.builder_monthly_jobs}/month. Use builder-doctor on Ubuntu. /builder stop revokes all pending runs."
     if op == "schedule":
         arg, _, when = arg.partition(" ")
     else:

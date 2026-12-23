@@ -1,18 +1,49 @@
-# Authentication choices
+# Builder sign-in
 
-**Unattended Aurora jobs require a dedicated project API key.** Use [Stage D](../DAY_SIX_HANDOVER.md) to create the root-only credential. Restrict the project to the necessary Responses access and model. Compare the account’s usage, rate limits and billing before and after one small test. API spend is independent of ChatGPT subscriptions and Aurora's conversational budget. Provider limits, expiry and model access can change.
+Read the [evidence](BUILDER_AUTH_REVIEW.md) and [Ubuntu instructions](../DAY_SIX_ONE_HANDOVER.md). An existing installation with no authentication setting remains able to draft work. Execution requires an explicit choice. Both core execution switches and the independent scheduler switch default false. Setting BUILDER_ALLOW_API_FALLBACK=true fails configuration validation.
 
-The runner receives a read-only systemd credential. Only its gateway adds the Bearer header to HTTPS requests. The key never enters the disposable workspace, CLI arguments, tool environment or raw event logs. builder-auth-status checks local availability and shape, without testing provider access. After a 401 or 403 stop starts, check scope, model and project, rotate through sudoedit, revoke the old key in the provider console and recheck. Each new activation reloads the credential. A local file deletion does not revoke a provider key.
+## ChatGPT on the Mac mini
 
-**Separate interactive CLI use.** Codex supports ChatGPT sign-in on eligible plans. Headless device login depends on account and workspace policy. Use a browser on a trusted device to follow the link and enter the one-time code from the terminal. Never share the code. Only in a separate ordinary user's private CLI session, outside Aurora and project trees, use
+Use a private SSH terminal without recording, screen sharing or shell tracing. After installing the separate runner, select BUILDER_AUTH_MODE=chatgpt and BUILDER_ALLOW_API_FALLBACK=false in /etc/aurora/aurora.env. Keep execution disabled during setup. No API file or systemd credential override is needed. Stop the timer and socket and remove any previous API override from the unit search path before switching. Restart the worker after editing config.
 
 ~~~bash
-umask 077
-export CODEX_HOME="$HOME/.codex-manual"
-mkdir -p "$CODEX_HOME"
-cd "$HOME"
-/opt/aurora-builder/codex login --device-auth
-/opt/aurora-builder/codex login status
+make builder-login
+make builder-auth-status
+make builder-verify
+make builder-status
 ~~~
 
-If unavailable, use ordinary browser login on a trusted workstation. For a standalone manual API login the pinned CLI also accepts a key via stdin with `codex login --with-api-key`. Never type a key as a command argument. Local login may use a keyring or CODEX_HOME/auth.json. Keep any such files at mode 600 and directories 700. Use `/opt/aurora-builder/codex logout` in the same home, revoke access in the account as appropriate, and repeat login if expired. ChatGPT plan quotas and overages vary. Subscription access is not unlimited. Neither login cache is imported by the unattended service. An unattended ChatGPT path needs independently verified credential isolation.
+The wrappers use aurora-builder, a clean environment and the pinned CLI inside Bubblewrap. The command is codex login --device-auth with the release's file-store override. Follow the official link in a trusted browser, enter the one-time code privately and check the account and workspace. Device login may need enabling by the owner or administrator. If unavailable, leave the builder disabled. Never copy a browser session, a login file, a key, a code or status output into Telegram, a ticket or the repository.
+
+The CLI alone reads and refreshes its protected file under /var/lib/aurora-builder/codex-home, mounted as /identity. Aurora checks ownership and permissions, excludes user config and serialises use with a directory lock. A pre-existing login file blocks a new device login. Status calls codex login status offline. Success only establishes the locally recognised method. A real successful turn establishes service availability at that time. Check usage and billing separately.
+
+For expiry or suspected compromise send /builder stop, stop services, run make builder-logout (codex logout), verify make builder-auth-status reports missing credentials and revoke sessions through account security as needed. For reauthentication repeat login and verification. Review existing scheduled work and approve a new revision. Never rely solely on deleting a file.
+
+## Opting into separate API charges
+
+Only if choosing paid API usage, stop and revoke existing work first. Provision a restricted project with appropriate model access, spend monitoring and minimal Responses permissions. Keep its key outside all environment files. Preserve any existing root-only key. Inspect existing overrides before adding this dedicated file.
+
+~~~bash
+sudo test -e /etc/aurora-builder/api-key || sudo install -o root -g root -m600 /dev/null /etc/aurora-builder/api-key
+sudoedit /etc/aurora-builder/api-key
+sudo stat -c '%U:%G %a' /etc/aurora-builder/api-key
+sudo install -d -m755 /etc/systemd/system/aurora-engineering@.service.d
+sudoedit /etc/systemd/system/aurora-engineering@.service.d/api.conf
+~~~
+
+The key file contains just the key, root:root 600. In api.conf put
+
+~~~ini
+[Service]
+LoadCredential=builder-key:/etc/aurora-builder/api-key
+~~~
+
+~~~bash
+sudo systemctl daemon-reload
+make builder-api-status
+sudoedit /etc/aurora/aurora.env
+sudo systemctl restart aurora.service
+make builder-status
+~~~
+
+Set BUILDER_AUTH_MODE=api_key and keep automatic fallback false. Local shape checks cannot verify billing or access. Each paid activation reads a new systemd credential. Only the gateway attaches it to requests. The API jail has a fresh home. Revoke old keys with the provider when rotating. To return to ChatGPT, stop work, move api.conf outside the drop-in directory, reload systemd, edit the mode, restart and verify again. A loaded credentials directory blocks ChatGPT dispatch. Review and reapprove under the new mode.

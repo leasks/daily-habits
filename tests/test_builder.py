@@ -20,7 +20,11 @@ from app.config import Settings
 from app.usability_demo import Chat
 
 CFG = Settings(
-    telegram_user_id=1001, builder_enabled=True, builder_execution_enabled=True
+    telegram_user_id=1001,
+    builder_enabled=True,
+    builder_execution_enabled=True,
+    builder_auth_mode="api_key",
+    builder_scheduled_enabled=True,
 )
 NOW = datetime(2026, 3, 28, 18, tzinfo=UTC)
 
@@ -39,7 +43,9 @@ def request(p):
         "id": 123,
         "revision": 1,
         "policy": p,
-        "brief": policy.build(p, "PROTOTYPE", "Show missing replies", 1),
+        "brief": policy.build(
+            p, "PROTOTYPE", "Show missing replies", 1, "api_key", "scheduled"
+        ),
     }
 
 

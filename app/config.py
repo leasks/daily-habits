@@ -11,11 +11,15 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 class Settings(BaseModel):
     builder_enabled: bool = False
     builder_execution_enabled: bool = False
-    builder_max_jobs_per_night: int = Field(default=2, ge=0, le=5)
+    builder_auth_mode: Literal["disabled", "chatgpt", "api_key"] = "disabled"
+    builder_allow_api_fallback: bool = False
+    builder_scheduled_enabled: bool = False
+    builder_max_concurrent: int = Field(default=1, ge=1, le=1)
+    builder_max_jobs_per_night: int = Field(default=1, ge=0, le=5)
     builder_monthly_jobs: int = Field(default=10, ge=0, le=100)
     builder_window_start: time = time(0)
     builder_window_end: time = time(5)
-    builder_max_runtime_minutes: int = Field(default=60, ge=1, le=60)
+    builder_max_runtime_minutes: int = Field(default=30, ge=1, le=60)
     preferred_name: str = Field(default="Stephen", max_length=50)
     response_mode: Literal["quiet", "balanced", "chief"] = "balanced"
     ai_processing_mode: Literal["legacy", "local", "smart", "ai_first"] = "legacy"
@@ -136,6 +140,13 @@ class Settings(BaseModel):
         if v != "off" and time.fromisoformat(v).strftime("%H:%M") != v:
             raise ValueError("Expected HH:MM or off")
         return v
+
+    @field_validator("builder_allow_api_fallback")
+    @classmethod
+    def prohibit_fallback(cls, value):
+        if value:
+            raise ValueError("Automatic API fallback is unsupported")
+        return False
 
     @field_validator("builder_window_start", "builder_window_end")
     @classmethod

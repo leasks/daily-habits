@@ -81,11 +81,25 @@ builder-demo:
 builder-install-plan:
 	@scripts/setup_builder.sh --dry-run
 builder-doctor:
-	@/usr/bin/python3 -B -m app.builder_admin doctor
+	@if test -d /opt/aurora-builder/app; then cd /opt/aurora-builder && sudo -u aurora-builder env -i PATH=/usr/bin:/bin /usr/bin/python3 -B -m app.builder_admin doctor; else /usr/bin/python3 -B -m app.builder_admin doctor; fi
 builder-version:
-	@/usr/bin/python3 -B -m app.builder_admin version
-builder-auth-status:
+	@cd /opt/aurora-builder && /usr/bin/python3 -B -m app.builder_admin version
+export JOB MODEL CONFIRM
+.PHONY: builder-install builder-upgrade builder-check-update builder-login builder-logout builder-verify builder-run-approved builder-smoke builder-api-status
+builder-install builder-upgrade:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	scripts/setup_builder.sh --download "$$tmp/package"; \
+	sudo scripts/setup_builder.sh --install "$$tmp/package"; \
+	scripts/setup_builder.sh --check
+builder-check-update:
+	@scripts/setup_builder.sh --check
+builder-login builder-logout builder-auth-status:
+	@cd /opt/aurora-builder && sudo -u aurora-builder env -i PATH=/usr/bin:/bin /usr/bin/python3 -B -m app.builder_admin $(if $(filter builder-auth-status,$@),status,$(subst builder-,,$@))
+builder-verify builder-smoke:
+	@scripts/builder_verify.sh $(subst builder-,,$@)
+builder-api-status:
 	@sudo systemd-run --quiet --pipe --wait --collect -p User=aurora-builder -p WorkingDirectory=/opt/aurora-builder -p LoadCredential=builder-key:/etc/aurora-builder/api-key /usr/bin/python3 -B -m app.builder_admin auth
 builder-status:
-	@cd /opt/aurora && sudo -u aurora .venv/bin/python -B -m app.builder_service status
-	@systemctl list-units --all 'aurora-engineering*' 'aurora-commission*' --no-pager
+	@cd /opt/aurora && sudo -u aurora env -i PATH=/usr/bin:/bin .venv/bin/python -B -m app.builder_service status
+builder-run-approved:
+	@[[ "$$JOB" =~ ^[1-9][0-9]{0,17}$$ ]] && cd /opt/aurora && sudo -u aurora env -i PATH=/usr/bin:/bin .venv/bin/python -B -m app.builder_service run-approved "$$JOB"

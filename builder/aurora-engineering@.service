@@ -7,7 +7,6 @@ User=aurora-builder
 Group=aurora-builder
 WorkingDirectory=/opt/aurora-builder
 ExecStart=/usr/bin/python3 -B -m app.builder_service serve
-LoadCredential=builder-key:/etc/aurora-builder/api-key
 StandardInput=socket
 StandardOutput=null
 StandardError=journal
@@ -21,7 +20,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateDevices=yes
 TemporaryFileSystem=/tmp:rw,size=256M,mode=1777
-ReadWritePaths=/var/lib/aurora-builder/results
+ReadWritePaths=/var/lib/aurora-builder/results /var/lib/aurora-builder/codex-home
 InaccessiblePaths=-/opt/aurora -/etc/aurora -/var/lib/aurora -/var/backups/aurora -/run/postgresql -/run/docker.sock
 ProtectKernelModules=yes
 ProtectControlGroups=yes

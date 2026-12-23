@@ -16,7 +16,17 @@ STALE = "This assignment changed or expired. Open /assignments and review again.
 
 
 def enabled(cfg):
-    return cfg.builder_enabled and cfg.builder_execution_enabled
+    return (
+        cfg.builder_enabled
+        and cfg.builder_execution_enabled
+        and cfg.builder_auth_mode in ("api_key", "chatgpt")
+        and not cfg.builder_allow_api_fallback
+        and cfg.builder_max_concurrent == 1
+    )
+
+
+def launch(cfg):
+    return "scheduled" if cfg.builder_scheduled_enabled else "supervised"
 
 
 def paused(c, now):
@@ -54,7 +64,14 @@ def draft(c, cfg, now, project, kind, objective, topic=None, parent=None):
     p = policy.registry().get(project)
     if not p:
         raise ValueError
-    brief = policy.build(p, kind, objective, cfg.builder_max_runtime_minutes)
+    brief = policy.build(
+        p,
+        kind,
+        objective,
+        cfg.builder_max_runtime_minutes,
+        cfg.builder_auth_mode,
+        launch(cfg),
+    )
     if parent:
         if (
             parent["status"] == "running"
@@ -86,6 +103,9 @@ def token(row, cfg, due, expires):
     values = [row[k] for k in ("user_id", "id", "revision", "policy", "brief")]
     values += [
         cfg.telegram_user_id,
+        cfg.builder_auth_mode,
+        launch(cfg),
+        cfg.builder_max_concurrent,
         policy.payload(row["brief"]),
         due.astimezone(UTC).isoformat(),
         expires.astimezone(UTC).isoformat(),
@@ -107,7 +127,12 @@ def current(row, cfg):
             and row["policy"] == p
             and b
             == policy.build(
-                p, b["type"], b["objective"], cfg.builder_max_runtime_minutes
+                p,
+                b["type"],
+                b["objective"],
+                cfg.builder_max_runtime_minutes,
+                cfg.builder_auth_mode,
+                launch(cfg),
             )
         )
     except (KeyError, ValueError, TypeError):
@@ -137,7 +162,12 @@ def approve(c, cfg, now, row, offer):
     ).rowcount
     if not changed:
         return STALE
-    return f"Approved once · #{row['id']} · {due.astimezone(ZONE):%d %b %H:%M %Z}. /builder cancel {row['id']}"
+    note = (
+        ""
+        if cfg.builder_scheduled_enabled
+        else f" Start with make builder-run-approved JOB={row['id']} during the approved window."
+    )
+    return f"Approved once · #{row['id']} · {due.astimezone(ZONE):%d %b %H:%M %Z}. /builder cancel {row['id']}{note}"
 
 
 def valid(row, cfg, now):
@@ -151,14 +181,35 @@ def valid(row, cfg, now):
 
 def finish(c, ident, now, result):
     ok = result["status"] == "complete"
-    c.execute(
+    changed = c.execute(
         """UPDATE engineering_jobs SET status=%s,result=%s,finished=%s WHERE id=%s AND status='running'""",
         ("review" if ok else "failed", Jsonb(result), now, ident),
     )
 
+    if changed.rowcount and result["status"] in {
+        "authentication expired",
+        "subscription exhausted",
+        "unverified login method",
+        "missing credentials",
+        "unsafe login storage",
+        "sandbox failed",
+    }:
+        from .activities import remember
 
-def claim(c, cfg, now):
+        remember(c, ":builder_pause", "yes")
+
+
+def invalidate(c, cfg):
+    c.execute(
+        """UPDATE engineering_jobs SET status='expired',result='{"status":"approval changed"}'
+        WHERE status='scheduled' AND (brief->>'auth_mode' IS DISTINCT FROM %s OR brief->>'launch' IS DISTINCT FROM %s)""",
+        (cfg.builder_auth_mode, launch(cfg)),
+    )
+
+
+def claim(c, cfg, now, job_id=None):
     c.execute("SELECT pg_advisory_xact_lock(817361)")
+    invalidate(c, cfg)
     c.execute(
         "UPDATE engineering_jobs SET status='expired' WHERE status='scheduled' AND expires<=%s",
         (now,),
@@ -172,6 +223,8 @@ def claim(c, cfg, now):
             finish(c, running["id"], now, {"status": "lease expired"})
         return
     if not enabled(cfg) or paused(c, now):
+        return
+    if (job_id is None) != cfg.builder_scheduled_enabled:
         return
     local = now.astimezone(ZONE)
     a, b = cfg.builder_window_start, cfg.builder_window_end
@@ -192,8 +245,8 @@ def claim(c, cfg, now):
     ):
         return
     row = c.execute(
-        """SELECT * FROM engineering_jobs WHERE status='scheduled' AND due_at<=%s ORDER BY due_at,id LIMIT 1 FOR UPDATE""",
-        (now,),
+        """SELECT * FROM engineering_jobs WHERE status='scheduled' AND due_at<=%s AND (%s::bigint IS NULL OR id=%s) ORDER BY due_at,id LIMIT 1 FOR UPDATE""",
+        (now, job_id, job_id),
     ).fetchone()
     if not row:
         return
@@ -229,20 +282,21 @@ def usage(c, now):
         now.astimezone(ZONE).date().replace(day=1), datetime.min.time(), ZONE
     )
     rows = c.execute(
-        """SELECT status,count(*) n,sum(extract(epoch FROM least(coalesce(finished,%s),deadline)-started)) seconds,
-       sum((result->>'tokens')::bigint) tokens FROM engineering_jobs WHERE started>=%s GROUP BY status""",
+        """SELECT status,coalesce(brief->>'auth_mode','api_key') AS mode,brief->>'model' AS model,
+        result->>'status' AS outcome,count(*) n,sum(extract(epoch FROM least(coalesce(finished,%s),deadline)-started)) seconds,
+       sum((result->>'tokens')::bigint) tokens FROM engineering_jobs WHERE started>=%s GROUP BY 1,2,3,4 ORDER BY 2,3,1,4""",
         (now, start),
     ).fetchall()
     return (
         "Month · "
         + (
             ", ".join(
-                f"{r['status']} {r['n']} ({int(r['seconds'])}s, {r['tokens'] if r['tokens'] is not None else 'unknown'} reported tokens)"
+                f"{r['mode']} {r['model']} · {r['status']} {r['n']} ({r['outcome'] or 'running'}, {int(r['seconds'])}s, {r['tokens'] if r['tokens'] is not None else 'unknown'} reported tokens)"
                 for r in rows
             )
             or "no attempts"
         )
-        + ". API cost unknown. Check billing."
+        + ". Shared allowance and paid credits unknown. Check account usage. API cost unknown for api_key runs."
     )
 
 
