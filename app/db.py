@@ -19,8 +19,10 @@ def connect():
 
 
 @contextmanager
-def transaction(conn, cfg):
+def transaction(conn, cfg, *, readonly=False):
     with conn.transaction():
+        if readonly:
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         conn.execute(
             "SELECT set_config('aurora.telegram_id',%s,true)",
             (str(cfg.telegram_user_id),),
