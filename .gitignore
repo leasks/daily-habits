@@ -30,3 +30,5 @@ data/
 *.bundle
 auth.json
 projects.json
+ledger.digest
+report.json
