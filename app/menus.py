@@ -243,6 +243,10 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "leave":
+        from . import holidays
+
+        return holidays.choose(c, day, state, old, value)
     if key == "plan":
         from . import planning
 

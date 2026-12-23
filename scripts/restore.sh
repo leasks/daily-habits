@@ -34,7 +34,7 @@ before=$(counts)
 psql -Xq -v ON_ERROR_STOP=1 -f sql/migrate.sql >/dev/null 2>&1 || fail 'Staging migration failed'
 [[ $(counts) == "$before" ]] || fail 'Row counts changed'
 passive_counts(){
- psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'follow_ups',count(*) FROM follow_ups UNION ALL SELECT 'work_checkins',count(*) FROM work_checkins UNION ALL SELECT 'email_sources',count(*) FROM email_sources UNION ALL SELECT 'email_progress',count(*) FROM email_progress UNION ALL SELECT 'experiments',count(*) FROM experiments UNION ALL SELECT 'reply_metrics',count(*) FROM reply_metrics UNION ALL SELECT 'attention',count(*) FROM attention UNION ALL SELECT 'proactive_runs',count(*) FROM proactive_runs UNION ALL SELECT 'daily_plans',count(*) FROM daily_plans UNION ALL SELECT 'decisions',count(*) FROM decisions"
+ psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'follow_ups',count(*) FROM follow_ups UNION ALL SELECT 'work_checkins',count(*) FROM work_checkins UNION ALL SELECT 'email_sources',count(*) FROM email_sources UNION ALL SELECT 'email_progress',count(*) FROM email_progress UNION ALL SELECT 'experiments',count(*) FROM experiments UNION ALL SELECT 'reply_metrics',count(*) FROM reply_metrics UNION ALL SELECT 'attention',count(*) FROM attention UNION ALL SELECT 'proactive_runs',count(*) FROM proactive_runs UNION ALL SELECT 'daily_plans',count(*) FROM daily_plans UNION ALL SELECT 'decisions',count(*) FROM decisions UNION ALL SELECT 'holidays',count(*) FROM holidays UNION ALL SELECT 'engineering_jobs',count(*) FROM engineering_jobs"
 }
 passive=$(passive_counts)
 echo "$passive"
@@ -46,7 +46,7 @@ if [[ ${3:-} == --export-data ]]; then
  [[ ${4:-} == /* && ! -e $4 && ! -L $4 ]] || fail 'Supply a new absolute destination'
  export_tmp=$(mktemp "$(dirname "$4")/.transfer.XXXXXXXX")
  trap 'rm -f -- "$export_tmp"; cleanup' EXIT
- tables=(users daily_checkins daily_reflections memories coach_outputs activities projects activity_events personal_logs commitments automation_opportunities user_preferences integration_sync_state scheduled_job_runs ai_usage interpretation_queue aurora_owner knowledge conversation_turns work_checkins email_progress email_sources follow_ups experiments reply_metrics attention proactive_runs daily_plans decisions)
+ tables=(users daily_checkins daily_reflections memories coach_outputs activities projects activity_events personal_logs commitments automation_opportunities user_preferences integration_sync_state scheduled_job_runs ai_usage interpretation_queue aurora_owner knowledge conversation_turns work_checkins email_progress email_sources follow_ups experiments reply_metrics attention proactive_runs daily_plans decisions holidays engineering_jobs)
  args=()
  for t in "${tables[@]}"; do args+=(-t "public.$t"); done
  pg_dump -Fc --data-only --no-privileges "${args[@]}" -d aurora_stage -f "$export_tmp" 2>/dev/null || fail 'Data export failed'

@@ -374,6 +374,7 @@ add(
 )
 add("proactive", "Proactive settings", "today settings", "proactive settings")
 add("due", "Change a deadline", parameters="ID DD/MM/YYYY [HH:MM]")
+add("holiday", "Holiday Mode", "settings work", "show my upcoming holidays")
 ALIASES = {
     alias: cap.handler
     for cap in REGISTRY.values()

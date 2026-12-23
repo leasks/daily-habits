@@ -143,7 +143,7 @@ def pin(target):
     sha = output("git", "rev-parse", "FETCH_HEAD^{commit}")
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
-        'VERSION = "0.5.1"' in metadata and "SCHEMA = 12" in metadata,
+        'VERSION = "0.6.0"' in metadata and "SCHEMA = 13" in metadata,
         "Expected a compatible Day 5 release",
     )
     return sha
@@ -157,7 +157,7 @@ def plan(command, target):
     )
     sha = pin(target)
     installed = version()
-    print("Installed", installed, "\nProposed", sha, "0.5.1 · schema 12")
+    print("Installed", installed, "\nProposed", sha, "0.6.0 · schema 13")
     previous = installed.split()[0]
     if re.fullmatch("[a-f0-9]{40}", previous):
         run("git", "diff", "--stat", previous, sha)
@@ -279,11 +279,11 @@ def checks(root, required_schema=None):
     require(int(psql("SHOW server_version_num")) >= 140000, "PostgreSQL 14+ required")
     schema = int(psql("SELECT max(version) FROM aurora_versions"))
     require(
-        schema in (8, 9, 10, 11, 12)
+        schema in (8, 9, 10, 11, 12, 13)
         and (
             required_schema is None
             or schema == required_schema
-            or (required_schema in (10, 11) and required_schema < schema <= 12)
+            or (required_schema in (10, 11, 12) and required_schema < schema <= 13)
         ),
         "Incompatible schema. Stop and review migrations.",
     )
@@ -340,12 +340,15 @@ def health(expected):
         or "SCHEMA = 9" in metadata
         or "SCHEMA = 10" in metadata
         or "SCHEMA = 11" in metadata
-        or "SCHEMA = 12" in metadata,
+        or "SCHEMA = 12" in metadata
+        or "SCHEMA = 13" in metadata,
         "Unknown installed code",
     )
     checks(
         LIVE,
-        12
+        13
+        if "SCHEMA = 13" in metadata
+        else 12
         if "SCHEMA = 12" in metadata
         else 11
         if "SCHEMA = 11" in metadata
@@ -394,7 +397,7 @@ def install(root):
 
 
 def rollback_compatible():
-    return psql("SELECT max(version) FROM aurora_versions") == "12"
+    return psql("SELECT max(version) FROM aurora_versions") == "13"
 
 
 def rotate(candidate, previous, enabled, migrate):
@@ -495,13 +498,13 @@ def apply(args):
             files(candidate)["requirements.txt"] == before["requirements.txt"],
             "Dependencies changed",
         )
-        label = sha + " 0.5.1"
+        label = sha + " 0.6.0"
     else:
         candidate = STORE / (STORE / "previous").read_text().strip()
         require(
             candidate.parent == STORE
             and candidate.name.endswith("-previous")
-            and schema == 12
+            and schema == 13
             and (candidate / "app/version.py").is_file(),
             "Review rollback compatibility",
         )
@@ -528,7 +531,7 @@ def apply(args):
     print("Snapshot", previous, "· previously active", enabled, flush=True)
     rotate(candidate, previous, enabled, bool(args))
     (LIVE / "DEPLOYED").write_text(
-        f"{label} deployed={stamp} schema=12 previous={previous.name}\n"
+        f"{label} deployed={stamp} schema=13 previous={previous.name}\n"
     )
     (STORE / "previous").write_text(previous.name + "\n")
     print("Verified", version())
@@ -539,7 +542,7 @@ if __name__ == "__main__":
         action = sys.argv[1]
         if action == "version":
             print(
-                "Aurora 0.5.1 · source",
+                "Aurora 0.6.0 · source",
                 output("git", "rev-parse", "--short", "HEAD")
                 if Path(".git").exists()
                 else "installed files",

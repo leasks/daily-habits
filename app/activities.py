@@ -400,6 +400,11 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     day = now.astimezone(cfg.zone).date()
     old = memory.recent(c, now, reply)
     phrase = capabilities.normal(text)
+    from . import holidays
+
+    if answer := holidays.respond(c, day, phrase, old, state):
+        state["_reason"] = "private"
+        return answer
     if old.get("placing") and phrase == "change time":
         return reconcile.respond(c, phrase, now, cfg, old, state)
     if old.get("batch") and phrase == "review activities":

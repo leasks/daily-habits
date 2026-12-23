@@ -45,6 +45,9 @@ def tick(c, cfg, now):
         "DELETE FROM conversation_turns WHERE occurred < %s - %s*interval '1 day'",
         (now, min(7, cfg.raw_days)),
     )
+    from . import holidays
+
+    cfg = holidays.effective(c, cfg, day)
     email_sync.prune(c, cfg, now)
     # Owner-requested reminders use the same notification cap and private outbox.
     if cfg.daily_notification_limit and not quiet(cfg, now):
