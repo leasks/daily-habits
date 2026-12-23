@@ -1,10 +1,11 @@
 import asyncio
 import logging
 import signal
+from datetime import UTC, datetime
 
 import httpx
 
-from . import ai, db, telegram
+from . import ai, db, jobs, memory, telegram, workday
 from .activities import handle
 
 log = logging.getLogger("aurora")
@@ -14,7 +15,12 @@ async def receive(conn, bot, timeout=25):
     with db.transaction(conn, bot.cfg) as c:
         start = telegram.offset(c)
     batch = await bot.call(
-        "getUpdates", offset=start, timeout=timeout, allowed_updates=["message"]
+        "getUpdates",
+        offset=start,
+        timeout=timeout,
+        allowed_updates=["message", "callback_query"]
+        if bot.cfg.workday_enabled
+        else ["message"],
     )
     with db.transaction(conn, bot.cfg) as c:
         telegram.ingest(c, batch, bot.cfg)
@@ -22,7 +28,15 @@ async def receive(conn, bot, timeout=25):
 
 def finish_message(c, ref, reply):
     if reply != "Coaching queued.":
-        db.queue(c, reply, turn_ref=str(ref))
+        turn = c.execute(
+            "SELECT subject FROM conversation_turns WHERE ref=%s", (str(ref),)
+        ).fetchone()
+        db.queue(
+            c,
+            reply,
+            turn_ref=str(ref),
+            keyboard=turn["subject"].get("keyboard") if turn else None,
+        )
     c.execute("UPDATE personal_logs SET processed=true WHERE update_id=%s", (ref,))
 
 
@@ -36,6 +50,23 @@ async def process(conn, bot):
     ref = row["update_id"]
     payload = row["payload"]
     try:
+        if "callback" in payload:
+            with db.transaction(conn, cfg) as c:
+                c.execute("SELECT pg_advisory_xact_lock(817361)")
+                state = {}
+                stamp = datetime.now(UTC)
+                result = workday.callback(
+                    c, payload["callback"], stamp, cfg, ref, state
+                )
+                memory.record(c, ref, stamp, "", result, state)
+                finish_message(c, ref, result)
+            try:
+                await bot.call(
+                    "answerCallbackQuery", callback_query_id=payload["callback_id"]
+                )
+            except Exception:
+                log.warning("Button acknowledgement expired")
+            return True
         text = payload.get("text")
         if "voice" in payload:
             text = await bot.voice(conn, ref, payload["voice"])
@@ -85,7 +116,8 @@ async def process(conn, bot):
 async def deliver(conn, bot):
     with db.transaction(conn, bot.cfg) as c:
         row = c.execute(
-            "SELECT * FROM outbox WHERE sent_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND attempts<5 AND retry_at<=now() ORDER BY id LIMIT 1"
+            "SELECT * FROM outbox WHERE sent_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND attempts<5 AND retry_at<=now() AND (NOT %s OR turn_ref IS NULL OR left(turn_ref,4)!='job:') ORDER BY id LIMIT 1",
+            (jobs.quiet(bot.cfg, datetime.now(UTC)),),
         ).fetchone()
         if not row:
             return False
@@ -96,7 +128,14 @@ async def deliver(conn, bot):
     part, remaining = telegram.next_message(row["body"])
     try:
         sent = await bot.call(
-            "sendMessage", chat_id=bot.cfg.telegram_user_id, text=part
+            "sendMessage",
+            chat_id=bot.cfg.telegram_user_id,
+            text=part,
+            **(
+                {"reply_markup": row["keyboard"]}
+                if not remaining and row["keyboard"] and bot.cfg.workday_enabled
+                else {}
+            ),
         )
     except Exception as exc:
         log.warning("Reply deferred (%s)", type(exc).__name__)

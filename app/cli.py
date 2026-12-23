@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx
 
-from . import calendar_sync, db, jobs, worker
+from . import calendar_sync, db, email_sync, jobs, workday, worker
 from .activities import report
 from .config import Settings
 from .telegram import Bot
@@ -29,6 +29,12 @@ def main():
     parser.add_argument(
         "command",
         choices=[
+            "email-status",
+            "email-accounts",
+            "email-preview",
+            "email-sync",
+            "email-purge",
+            "workday-preview",
             "worker",
             "tick",
             "calendar",
@@ -42,10 +48,34 @@ def main():
     )
     parser.add_argument("arg", nargs="?")
     args = parser.parse_args()
-    cfg = Settings.load()
     cmd = args.command
     now = datetime.now(UTC)
+    if cmd == "workday-preview":
+        print(workday.PROMPT)
+        for step, (_, labels) in workday.STEPS.items():
+            print(step, " · ".join(labels))
+        return
+    cfg = Settings.load()
     day = now.astimezone(cfg.zone).date()
+    if cmd.startswith("email-"):
+        if cmd == "email-purge" and args.arg != "DELETE":
+            parser.error("Confirm with DELETE")
+        with db.connect() as conn:
+            asyncio.run(email_sync.command(conn, cfg, now, cmd))
+        return
+    if cmd == "tick":
+        with db.connect() as conn:
+            with db.transaction(conn, cfg) as c:
+                jobs.tick(c, cfg, now)
+            if cfg.mailopoly_enabled and cfg.mailopoly_scheduled:
+                try:
+                    if result := asyncio.run(
+                        email_sync.sync(conn, cfg, now, scheduled=True)
+                    ):
+                        print(result)
+                except Exception as exc:
+                    print(f"Email sync incomplete ({type(exc).__name__})")
+        return
     if cmd == "calendar-status":
         print(
             "Direct subscription configured"
@@ -87,8 +117,6 @@ def main():
             Path(args.arg).read_bytes(), "local", first, last, cfg
         )
     with db.connect() as conn, db.transaction(conn, cfg) as c:
-        if cmd == "tick":
-            jobs.tick(c, cfg, now)
         if cmd == "import-ics":
             calendar_sync.store(c, items)
             print(f"Processed {len(items)} calendar entries")
@@ -97,6 +125,7 @@ def main():
                 parser.error("Use morning, evening or weekly")
             print(report(c, day, cfg, args.arg))
         if cmd == "check":
+            print(email_sync.diagnostics(cfg))
             if not cfg.telegram_bot_token:
                 raise ValueError("Missing bot token")
             print("Database owner verified. Mode", cfg.transport)

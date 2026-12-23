@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import date, time
 from decimal import Decimal
 from os import environ
 from typing import Literal
@@ -47,12 +47,67 @@ class Settings(BaseModel):
     categories: str = ""
     projects: str = "Aurora"
 
-    @field_validator("morning", "evening", "weekly")
+    workday_enabled: bool = False
+    workday_prompt: str = "17:30"
+    workday_start: time = time(9)
+    workday_end: time = time(17)
+    workday_days: str = "0,1,2,3,4"
+    workday_exclude: str = ""
+    workday_include: str = ""
+    workday_categories: str = ""
+    quiet_start: str = "off"
+    quiet_end: str = "off"
+    daily_notification_limit: int = Field(default=4, ge=0, le=10)
+    mailopoly_enabled: bool = False
+    mailopoly_api_key: SecretStr = SecretStr("")
+    mailopoly_mcp_url: Literal[
+        "https://mcp.mailopoly.com", "https://mcp.mailopoly.com/"
+    ] = "https://mcp.mailopoly.com"
+    mailopoly_allowed_accounts: str = ""
+    mailopoly_search_verified: bool = False
+    mailopoly_scheduled: bool = False
+    mailopoly_sync_interval_minutes: int = Field(default=60, ge=15, le=1440)
+    mailopoly_initial_lookback_days: int = Field(default=7, ge=1, le=30)
+    mailopoly_max_messages_per_sync: int = Field(default=50, ge=1, le=500)
+    mailopoly_content_mode: Literal["metadata", "snippet"] = "metadata"
+    mailopoly_retention_days: int = Field(default=30, ge=1, le=365)
+    mailopoly_exclude_senders: str = ""
+    mailopoly_exclude_domains: str = ""
+    mailopoly_exclude_categories: str = ""
+    mailopoly_include_bulk: bool = False
+
+    @field_validator(
+        "morning", "evening", "weekly", "workday_prompt", "quiet_start", "quiet_end"
+    )
     @classmethod
     def schedule(cls, v):
         if v != "off" and time.fromisoformat(v).strftime("%H:%M") != v:
             raise ValueError("Expected HH:MM or off")
         return v
+
+    @field_validator("workday_days", "workday_include", "workday_exclude")
+    @classmethod
+    def work_schedule(cls, value, info):
+        parts = [x.strip() for x in value.split(",") if x.strip()]
+        if info.field_name == "workday_days":
+            if any(x not in set("0123456") for x in parts):
+                raise ValueError("Use weekdays 0 to 6")
+        else:
+            parts = [date.fromisoformat(x).isoformat() for x in parts]
+        return ",".join(parts)
+
+    @field_validator("workday_categories")
+    @classmethod
+    def work_labels(cls, value):
+        if value:
+            names = [x.strip() for x in value.split(",")]
+            if (
+                len(names) != 10
+                or len(set(names)) != 10
+                or not all(0 < len(x) <= 50 and x.isprintable() for x in names)
+            ):
+                raise ValueError("Supply ten unique short labels")
+        return value
 
     @property
     def zone(self):

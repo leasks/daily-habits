@@ -4,7 +4,7 @@ from datetime import timedelta
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from . import dialogue, insights, memory
+from . import correspondence, dialogue, insights, memory, workday
 from .parsing import Activity, categories, duration, parse
 from .review import bounds, describe, opportunities, weekly
 from .version import version
@@ -29,10 +29,12 @@ def promises(c):
 
 def report(c, day, cfg, mode, save=False):
     rows = history(c, day, cfg)
+    work = [a for a in rows if a.source_type == "workday"]
+    rows = [a for a in rows if a.source_type != "workday"]
     if save:
         insights.listed(c, day)
     if mode not in ("week", "weekly", "automate"):
-        return insights.brief(
+        body = insights.brief(
             c,
             rows,
             day,
@@ -40,7 +42,21 @@ def report(c, day, cfg, mode, save=False):
             mode,
             promises(c) if mode in ("evening", "morning", "today") else [],
         )
-    proposals = opportunities(rows, day, cfg)
+        if mode != "morning" and (
+            section := workday.summary([a for a in work if a.day == day])
+        ):
+            body = body.replace("\nNothing recorded here yet.", "") + "\n" + section
+        return body + (
+            correspondence.digest(c, cfg, day)
+            if mode in ("morning", "evening", "today")
+            else ""
+        )
+    proposals = opportunities(
+        rows
+        + [a for a in work if a.delegation or a.automation or a.topic == "reporting"],
+        day,
+        cfg,
+    )
     statuses = {
         r["topic"]: r["status"]
         for r in c.execute("SELECT topic,status FROM automation_opportunities")
@@ -53,7 +69,15 @@ def report(c, day, cfg, mode, save=False):
             ON CONFLICT(user_id,topic) DO UPDATE SET details=excluded.details,updated_at=now()""",
                 (p["topic"], Jsonb(p)),
             )
-    return weekly(rows, day, cfg, proposals)
+    body = weekly(rows, day, cfg, proposals)
+    section = workday.summary(
+        [a for a in work if a.day >= day - timedelta(days=6)], True
+    )
+    return (
+        body
+        + ("\n" + section if section else "")
+        + correspondence.digest(c, cfg, day, True)
+    )
 
 
 def event(c, aid, action, previous=None):
@@ -189,6 +213,26 @@ def correct(c, text, cfg):
         return "Which record? Try /today for IDs."
     a = Activity.model_validate(row)
     category = next((k for k in categories(cfg) if k.lower() in text), None)
+    if (
+        a.source_type == "workday"
+        and minutes is not None
+        and 0 <= minutes <= 1440
+        and text.startswith("/correct")
+    ):
+        change(
+            c,
+            a,
+            "work minutes",
+            minutes=minutes,
+            confidence="reported",
+            work_band=None,
+            useful_minutes=a.useful_minutes
+            if (a.useful_minutes or 0) <= minutes
+            else None,
+        )
+        return f"Updated #{a.id}. /undo to reverse."
+    if a.source_type == "workday" and not text.startswith("/skip"):
+        return "Use /correct ID 30 minutes or /skip ID for a work entry."
     if text.startswith("/done"):
         if not c.execute(
             "UPDATE commitments SET done=true WHERE activity_id=%s AND NOT done",
@@ -223,7 +267,8 @@ def correct(c, text, cfg):
     return f"Updated #{a.id}. /undo to reverse."
 
 
-HELP = """/mode quiet|balanced|chief · /memory · /remember · /forget
+HELP = """/workday · /email · /emailstatus · /followups · /waiting
+/mode quiet|balanced|chief · /memory · /remember · /forget
 /goals · /projects · /priorities · /opportunities · /delegate · /version
 /log text · /idea text · /friction text
 /today · /yesterday · /review · /week · /automate
@@ -248,7 +293,7 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
         c,
         ref,
         now,
-        text,
+        "" if any(k.startswith("work_") for k in state) else text,
         response,
         state,
         incoming,
@@ -263,6 +308,10 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     cmd, _, arg = s.partition(" ")
     day = now.astimezone(cfg.zone).date()
     old = memory.recent(c, now, reply)
+    if msg := correspondence.respond(c, s, day, cfg, old, state):
+        return msg
+    if msg := workday.respond(c, s, day, cfg, ref, old, state):
+        return msg
     if cmd == "/version":
         return version()
     if cmd in ("/opportunities", "/delegate"):
@@ -311,7 +360,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         latency = c.execute(
             "SELECT round(avg(latency_ms)) ms FROM conversation_turns WHERE occurred>now()-interval '24 hours'"
         ).fetchone()["ms"]
-        return f"{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} reserved today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
+        return f"{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'} · workday {'on' if cfg.workday_enabled else 'off'}\n{correspondence.status(c, cfg, day)}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} reserved today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
     if cmd == "/undo":
         return undo(c)
     if cmd in (

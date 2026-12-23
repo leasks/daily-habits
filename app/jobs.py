@@ -1,14 +1,35 @@
 from datetime import UTC, datetime, time, timedelta
 
-from . import memory
+from . import email_sync, memory, workday
 from .activities import history, report
 from .db import queue
 from .review import window
 
 
+def quiet(cfg, now):
+    if "off" in (cfg.quiet_start, cfg.quiet_end):
+        return False
+    clock = now.astimezone(cfg.zone).strftime("%H:%M")
+    start, end = cfg.quiet_start, cfg.quiet_end
+    return start <= clock < end if start < end else clock >= start or clock < end
+
+
 def due(cfg, now):
     local = now.astimezone(cfg.zone)
-    for name in ("morning", "evening", "weekly"):
+    if quiet(cfg, now):
+        return
+    for name in ("morning", "evening", "weekly", "workday_prompt"):
+        if name == "workday_prompt":
+            day = local.date()
+            if (
+                not cfg.workday_enabled
+                or str(day) in cfg.workday_exclude.split(",")
+                or (
+                    str(day) not in cfg.workday_include.split(",")
+                    and str(day.weekday()) not in cfg.workday_days.split(",")
+                )
+            ):
+                continue
         clock = getattr(cfg, name)
         if clock == "off" or (name == "weekly" and local.weekday() != cfg.weekly_day):
             continue
@@ -23,7 +44,22 @@ def tick(c, cfg, now):
         "DELETE FROM conversation_turns WHERE occurred < %s - %s*interval '1 day'",
         (now, min(7, cfg.raw_days)),
     )
+    c.execute("SELECT pg_advisory_xact_lock(817361)")
+    email_sync.prune(c, cfg, now)
     for name in due(cfg, now):
+        if (
+            c.execute(
+                "SELECT count(*) n FROM scheduled_job_runs WHERE day=%s", (day,)
+            ).fetchone()["n"]
+            >= cfg.daily_notification_limit
+        ):
+            break
+        if name == "workday_prompt" and (
+            c.execute("SELECT 1 FROM work_checkins WHERE day=%s", (day,)).fetchone()
+            or workday.entries(c, day, day)
+            or memory.mode(c, cfg, day) == "quiet"
+        ):
+            continue
         if c.execute(
             "INSERT INTO scheduled_job_runs(user_id,job,day) VALUES(aurora_uid(),%s,%s) ON CONFLICT DO NOTHING",
             (name, day),
@@ -32,8 +68,14 @@ def tick(c, cfg, now):
                 day, time.fromisoformat(getattr(cfg, name)), cfg.zone
             )
             expires = (target + timedelta(hours=2)).astimezone(UTC)
-            response = report(c, day, cfg, name, True)
             ref = f"job:{name}:{day}"
+            if name == "workday_prompt":
+                state = {}
+                prompt = workday.buttons(c, day, "prompt", state, cfg)
+                memory.record(c, ref, now, "", prompt, state)
+                queue(c, prompt, expires, ref, state["keyboard"])
+                continue
+            response = report(c, day, cfg, name, True)
             # Avoid repeating an empty daily digest on consecutive days.
             if name in ("morning", "evening") and response.splitlines()[1:] == [
                 "Nothing recorded here yet."

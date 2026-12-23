@@ -2,6 +2,7 @@ from contextlib import contextmanager
 
 import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 
 def connect():
@@ -29,8 +30,8 @@ def transaction(conn, cfg):
         yield conn
 
 
-def queue(c, body, expires_at=None, turn_ref=None):
+def queue(c, body, expires_at=None, turn_ref=None, keyboard=None):
     c.execute(
-        "INSERT INTO outbox(user_id,body,expires_at,turn_ref) VALUES(aurora_uid(),%s,%s,%s)",
-        (body, expires_at, turn_ref),
+        "INSERT INTO outbox(user_id,body,expires_at,turn_ref,keyboard) VALUES(aurora_uid(),%s,%s,%s,%s)",
+        (body, expires_at, turn_ref, Jsonb(keyboard) if keyboard else None),
     )

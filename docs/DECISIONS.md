@@ -5,3 +5,7 @@
 3. Keep conversation subjects separate from durable facts. An expired subject cannot silently fall back to the newest activity. Approval changes local records only. Explicit modes override defaults. Unknown time stays unknown.
 4. Host Git and live code separately. Validate a remote commit archive as the operator. Recheck its manifest before privileged use. Preserve the venv and schedules. Refuse mismatched dependencies and customised service definitions. A new dependency set needs a separately tested deployment path.
 5. Schema 8 adds owner-scoped tables and backwards-compatible columns. Keep a code snapshot for rollback and never roll back the database automatically. Git tags and merges remain operator decisions.
+
+6. Use one personal Mailopoly connection with an optional pinned SDK. Keep the Day 2 dependency guard. Metadata-first local rules and optional bounded snippets avoid sending correspondence to another AI vendor. The connector declarations alone cannot certify read state or live coverage, so indexed searches require an operator attestation.
+7. Store workday components in activities and button progress in work_checkins. A reported block can have a purpose and a format. Keep observations separate from confirmed timed intervals. Reject a second full debrief instead of adding duplicates.
+8. Run email after the existing tick transaction. This minimises services and leaves calendar sync independent. A slow provider can delay the next tick. Bound the MCP session to 90 seconds. Reminders appear in digests to limit interruptions.
