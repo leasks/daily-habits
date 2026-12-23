@@ -207,7 +207,7 @@ def seed(conn):
                         name,
                         "Administration",
                         60 if i > 15 else after,
-                        "20:00",
+                        "20:00" if topic == "receipts" else "16:00",
                         topic=topic,
                     ).id
                     for i in (32, 26, 19, 14, 12, 8)
@@ -252,4 +252,5 @@ if __name__ == "__main__":
     with fixture() as conn:
         seed(conn)
         report = json.loads(encode(collect(conn, CONFIG, NOW)))
+    print("Synthetic Ledger · http://127.0.0.1:8787 · Ctrl-C to stop", flush=True)
     serve(demo=report)

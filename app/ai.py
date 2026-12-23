@@ -76,15 +76,18 @@ def reservation(cfg, body):
     return max(cfg.request_reserve, ceiling)
 
 
-def spending(c):
-    return c.execute("""SELECT
-        coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',now())),0) AS today,
-        coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',now()) AND role IN
+def spending(c, *, as_of=None):
+    return c.execute(
+        """SELECT
+        coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now()))),0) AS today,
+        coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role IN
         ('chat','ask','review','work','advice','coach','proactive')),0) AS conversation,
-        coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',now()) AND role='proactive'),0) AS proactive,
+        coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role='proactive'),0) AS proactive,
         coalesce(sum(cost),0) AS month FROM (
         SELECT created_at,role,CASE WHEN completed AND estimated_usd>0 THEN estimated_usd
-        ELSE reserved_usd END cost FROM ai_usage WHERE created_at>=date_trunc('month',now())) u""").fetchone()
+        ELSE reserved_usd END cost FROM ai_usage WHERE created_at>=date_trunc('month',coalesce(%(as_of)s::timestamptz,now()))) u""",
+        {"as_of": as_of},
+    ).fetchone()
 
 
 def reserve_call(conn, cfg, ref, role, model, reserve):

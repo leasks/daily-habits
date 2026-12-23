@@ -61,7 +61,10 @@ def allocation(rows, first, last, zone):
         a
         for a in manual
         if not (a.start_at and a.end_at)
-        and a.kind not in ("idea", "commitment", "note", "reflection")
+        and (
+            a.minutes is not None
+            or a.kind not in ("idea", "commitment", "note", "reflection")
+        )
     ]
     overlaps = set()
     latest = None
@@ -93,6 +96,10 @@ def allocation(rows, first, last, zone):
             and a.relation not in ("inside", "overlap")
         ),
         "work": work,
+        "unknown_work": sum(
+            a.minutes is None and not a.work_band and not a.work_subset for a in work
+        ),
+        "work_count": len(counted),
         "reported": sum(a.minutes for a in counted if a.confidence != "estimated"),
         "approximate": sum(a.minutes for a in counted if a.confidence == "estimated"),
         "meetings": sum(a.minutes for a in counted if a.work_format == "Meeting"),

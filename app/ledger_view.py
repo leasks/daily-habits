@@ -160,18 +160,14 @@ def options(s):
 
 
 def title(p):
-    return {
-        "reporting": "Weekly reporting",
-        "availability": "Collecting team availability",
-        "invoices": "Sorting invoices",
-    }.get(p["topic"], p["topic"].capitalize())
+    return p["topic"].capitalize()
 
 
-def todo(r, day):
+def todo(r, day, away=False):
     due = date.fromisoformat(r["due"]) if r["due"] else None
     when = (
         "Overdue"
-        if r["late"]
+        if r["late"] and not away
         else "Today"
         if due == day
         else due.strftime("%d %b")
@@ -180,7 +176,7 @@ def todo(r, day):
     )
     return item(
         r["title"],
-        badge(when, "red" if r["late"] else "amber" if due == day else ""),
+        badge(when, "red" if r["late"] and not away else "amber" if due == day else ""),
         f"#{r['id']} · {due:%d %b} {r['time'] or ''}" if due else f"#{r['id']}",
     )
 
@@ -240,7 +236,7 @@ def today(s, rows, now, zone, q):
         brief,
     )
     attention = join(
-        h('<div class="priority"><span>{}</span>{}</div>', i, todo(r, day))
+        h('<div class="priority"><span>{}</span>{}</div>', i, todo(r, day, s["away"]))
         for i, r in enumerate(open_[:3], 1)
     ) or note("No open promises. Check /commitments in Telegram for follow-ups.")
     if len(open_) > 3:
@@ -250,7 +246,7 @@ def today(s, rows, now, zone, q):
                 h(
                     "<details><summary>{} more commitments</summary>{}</details>",
                     len(open_) - 3,
-                    join(todo(r, day) for r in open_[3:]),
+                    join(todo(r, day, s["away"]) for r in open_[3:]),
                 ),
             ]
         )
@@ -262,7 +258,7 @@ def today(s, rows, now, zone, q):
                     '<details class="waiting"><summary>{} Waiting for <b>{}</b></summary>{}</details>',
                     icon("wait"),
                     len(waiting),
-                    join(todo(r, day) for r in waiting),
+                    join(todo(r, day, s["away"]) for r in waiting),
                 ),
             ]
         )
@@ -406,17 +402,29 @@ def time_page(s, rows, now, zone, q):
     for i in range((last - first).days + 1):
         d = last - i * DAY
         subset = review.window(a["exact"], d, d, zone)
-        if subset:
-            timeline.append(h("<h4>{}</h4>", d.strftime("%a %-d %b")))
+        entries = []
         for r in subset:
             start = max(r.start_at, review.bounds(d, zone)).astimezone(zone)
             end = min(r.end_at, review.bounds(d + DAY, zone)).astimezone(zone)
-            timeline.append(
+            entries.append(
                 item(
                     r.title,
-                    f"{start:%H:%M} – {end:%H:%M}",
+                    f"{start:%H:%M %Z} – {end:%H:%M %Z}"
+                    if start.utcoffset() != end.utcoffset()
+                    else f"{start:%H:%M} – {end:%H:%M}",
                     f"#{r.id} · {r.category}"
                     + (" · Overlap" if r.id in a["overlaps"] else ""),
+                )
+            )
+        if entries:
+            minutes = sum(review.totals(subset, d, d, zone)[0].values())
+            timeline.append(
+                h(
+                    "<details {}><summary>{} · {}</summary>{}</details>",
+                    "open" if not timeline else "",
+                    d.strftime("%a %-d %b"),
+                    dur(minutes),
+                    join(entries),
                 )
             )
     loose = []
@@ -437,11 +445,14 @@ def time_page(s, rows, now, zone, q):
     work = (
         join(
             [
-                item("Reported", dur(a["reported"])),
-                item("Estimated", dur(a["approximate"])),
+                item("Reported", dur(a["reported"]) if a["work_count"] else UNKNOWN),
+                item(
+                    "Estimated", dur(a["approximate"]) if a["work_count"] else UNKNOWN
+                ),
+                item("Missing duration", a["unknown_work"]),
                 item(
                     "Meetings within these figures",
-                    dur(a["meetings"]),
+                    dur(a["meetings"]) if a["meetings"] else UNKNOWN,
                     f"{dur(a['useful'])} marked useful" if a["useful"] else "",
                 ),
                 *[
@@ -555,7 +566,12 @@ def opportunity(p, by_id, number=None):
     facts = [
         note(reason),
         item("Average recorded duration", dur(p["average"])),
-        item("Conservative effort · 7 days", dur(p["minutes"])),
+        item(
+            "Conservative effort · 7 days",
+            dur(p["minutes"]),
+            "Larger of confirmed intervals and the longest unplaced entry",
+        ),
+        item("Reported frequency", p["frequency"] or UNKNOWN),
     ]
     if not protected:
         facts.extend(
@@ -567,6 +583,7 @@ def opportunity(p, by_id, number=None):
                 ),
                 item("Setup estimate", dur(p["build"])),
                 item("Weekly maintenance", dur(p["upkeep"])),
+                item("Weekly potential after upkeep", dur(p["net"])),
                 item("Estimated payback", cost),
                 item("Confidence", p["confidence"].title()),
                 note(p["risk"]),

@@ -53,7 +53,7 @@ def trials(c, day):
     return result
 
 
-def operational(c, cfg, day):
+def operational(c, cfg, day, now):
     status = polling.status(c, cfg).split()[2]
     diagnostics = c.execute("""SELECT
         (SELECT max(received) FROM personal_logs WHERE processed) processed,
@@ -126,7 +126,7 @@ def operational(c, cfg, day):
         usage=usage,
         budget=cfg.monthly_budget,
         daily=cfg.daily_budget,
-        spent=ai.spending(c),
+        spent=ai.spending(c, as_of=now),
     )
     return diagnostics
 
@@ -170,10 +170,9 @@ def proposals(c, rows, day, cfg):
     eligible = [
         a
         for a in rows
-        if a.source_type != "workday"
-        or a.automation
-        or a.delegation
-        or a.topic == "reporting"
+        if a.day <= day
+        and a.kind not in ("note", "reflection", "commitment", "energy")
+        and (a.source_type != "workday" or a.topic == "reporting")
     ]
     ranked = rank(eligible, day, cfg, decisions, hidden)
     for p in ranked:
@@ -217,6 +216,9 @@ def collect(conn, cfg, now):
             if a.source_type == "workday":
                 a.title = "Professional activity"
                 a.category = "Professional"
+                a.work_subset = "included" if a.work_subset else None
+                a.work_format = "Meeting" if a.work_format == "Meeting" else None
+                a.work_band = label(a.work_band) if a.work_band else None
             elif a.kind in (
                 "note",
                 "reflection",
@@ -225,6 +227,8 @@ def collect(conn, cfg, now):
                 "commitment",
             ) and not (a.minutes or a.start_at):
                 continue
+            a.confidence = "estimated" if a.confidence == "estimated" else None
+            a.time_window = label(a.time_window) if a.time_window else None
             a.title = label(a.title)
             a.category = label(a.category)
             projected.append(
@@ -286,7 +290,7 @@ def collect(conn, cfg, now):
             "history": history,
             "trials": trials(c, day),
             "jobs": assignments(c, now),
-            "system": operational(c, cfg, day),
+            "system": operational(c, cfg, day, now),
         }
 
 
