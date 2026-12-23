@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 · Day 6 review candidate
+
+- Add private engineering briefs, one-use scheduled approvals, optional isolated Codex execution, local patch review and linked trials. Both execution switches default off.
+- Support temporary Holiday Mode with Workday suppression, optional late mornings and personal planning.
+- Add schema 13, retain 0.5.1 polling and protect transfer and rollback. See [handover](DAY_SIX_HANDOVER.md).
+
 ## 0.5.1 · Telegram polling
 
 - Isolate getUpdates, validate responses, honour rate limits and yield during local backlogs. Keep reuse enabled with an operator comparison switch.

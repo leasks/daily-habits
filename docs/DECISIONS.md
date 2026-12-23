@@ -18,3 +18,8 @@
 14. Bind actions to the existing private callback nonce, record version and dated outcome list. Keep an accepted plan independent of calendar attendance and completion of a linked promise. Corrections invalidate stale drafts.
 15. Drop changed scheduled batches and validate again after optional synthesis. This can cost a slot and omit an update. It avoids replaying obsolete text. The provider call itself cannot be recalled.
 16. Calculate observed trial effort for comparable runs and require explicit owner verification of net time. Do not aggregate potentially overlapping savings.
+
+17. A private button approves a specific assignment revision and window. Use the row as the paid attempt and retire uncertain work. This can waste a slot but prevents automatic repeat spend.
+18. Use local, fixed Git mirrors and selected blobs. Codex CLI runs with a fresh home behind a narrow API gateway. Only dedicated API billing is supported unattended. Interactive ChatGPT credentials would expand the trust boundary.
+19. Keep optional units out of the application release manifest. Use a second account, disconnected workspaces and operator publication. A separate installation must be reviewed again after builder changes.
+20. Use inclusive first day and exclusive return date. Overlaps combine restrictions and options. The underlying host settings remain authoritative after expiry.

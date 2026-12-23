@@ -25,3 +25,7 @@ The [synthetic week](PROACTIVE_WEEK.md) logs three 45-minute reporting runs on s
 Gross over two observed runs is (45 − 25) × 2 = 40 minutes. After ten setup and five maintenance minutes, estimated net is 25 minutes. Verify only when you personally confirm comparable scope, quality, effort and actual time returned. Negative results are allowed. No extrapolation to missing weeks. A later correction invalidates the displayed measurement until reviewed.
 
 Use one topic on different days with at least three observations before the trial and two from its start date onwards. Use positive manual or Workday observations with no estimate, range, overlap link or included subset. Same topic cannot guarantee equivalent scope. A trial can still record quality, energy or strategic capacity in its closing assessment when time evidence is insufficient.
+
+## Engineering adoption
+
+Accept result records a review decision. After adoption select Adopt & measure once. The linked trial is due in 14 days in normal reviews. Record actual comparable observations. Use `/experiments measure 1 7,10,12,13,14 10 5 4` with real IDs and implementation, maintenance and review minutes respectively. The final argument is optional for older trials. In the example above 40 gross less 10 setup, 5 maintenance and 4 review gives 21 net minutes. Verify only after personal confirmation. Document quality, frustration and capacity separately in the assessment. No model execution minutes are credited. The experiment is the source of verified evidence.

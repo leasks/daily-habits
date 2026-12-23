@@ -1,6 +1,3 @@
-# Proposed Day 6
+# Day 6
 
-1. Collect a week of private usefulness feedback in briefings-only mode. Review missed deadlines, rejected hypotheses, calendar coverage and stale delivery counts before increasing initiative.
-2. Verify current model access, rates, structured replies, latency and privacy with the capped synthetic probe. Review the two model lifecycle notices. Evaluate evidence quality against owner ratings.
-3. Improve scheduling exceptions, recurring protected periods, links between goals, decisions and trials, and corrections to dated plans. Rehearse restore and rollback on a staging host.
-4. Review a second reporting trial for comparable scope, quality and net effort. Prepare an implementation proposal for owner review. Keep external execution, employer connections and autonomous delegation out of scope.
+The [handover](../DAY_SIX_HANDOVER.md) supersedes the initial conservative roadmap. Controlled Codex CLI execution now requires separate operator installation and exact owner consent. Read the [audit](DAY_SIX_AUDIT.md), [delegation flow](DELEGATION.md), [permission boundaries](BUILDER_SECURITY.md) and [Holiday Mode](HOLIDAY_MODE.md). Existing attention and AI settings remain independent.

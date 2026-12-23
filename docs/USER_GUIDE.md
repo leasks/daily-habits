@@ -92,3 +92,7 @@ Use the number shown next to your own activity in place of 42.
 /undo
 /interaction balanced
 ```
+
+## Time away and engineering
+
+Try “I'm taking Friday off” and choose a mode. Review [dates and settings](HOLIDAY_MODE.md). Ask “What could I automate?”, open /builder opportunities and select a case. Follow [commissioning](ENGINEERING_ASSIGNMENTS.md) to prepare, edit and schedule a brief. A request to investigate never starts a job. Use /builder stop for an emergency stop. Review local results before accepting. No automatic publication or adoption follows.
