@@ -18,7 +18,8 @@ lint:
 	@$(PY) -m ruff format --check app tests scripts/release.py
 	@for f in scripts/*.sh; do bash -n "$$f" || exit; done
 	@shellcheck -x -P scripts scripts/*.sh
-telegram-status calendar-status remove-webhook worker:
+.PHONY: polling-status
+polling-status telegram-status calendar-status remove-webhook worker:
 	@$(PY) -m app.cli $@
 preview:
 	@$(PY) -m app.cli preview $(MODE)

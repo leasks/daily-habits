@@ -2,7 +2,7 @@ import asyncio
 import logging
 import signal
 from datetime import UTC, datetime
-from time import monotonic
+from time import monotonic, time
 
 import httpx
 
@@ -15,6 +15,7 @@ from . import (
     jobs,
     memory,
     menus,
+    polling,
     proactive,
     reasoning,
     telegram,
@@ -26,17 +27,65 @@ from .activities import handle
 log = logging.getLogger("aurora")
 
 
-async def receive(conn, bot, timeout=25):
-    with db.transaction(conn, bot.cfg) as c:
+async def receive(conn, bot, timeout=None, *, attempt=None, stats=None):
+    cfg = bot.cfg
+    attempt = attempt or polling.Attempt()
+    with db.transaction(conn, cfg) as c:
         start = telegram.offset(c)
-    batch = await bot.call(
-        "getUpdates",
-        offset=start,
-        timeout=timeout,
-        allowed_updates=["message", "callback_query"],
-    )
-    with db.transaction(conn, bot.cfg) as c:
-        telegram.ingest(c, batch, bot.cfg)
+    attempt.stage = "request"
+    sent = monotonic()
+    try:
+        batch = await bot.call(
+            "getUpdates",
+            offset=start,
+            timeout=cfg.telegram_poll_timeout if timeout is None else timeout,
+            allowed_updates=["message", "callback_query"],
+        )
+    finally:
+        received = monotonic()
+        attempt.elapsed = received - sent
+    attempt.status = 200
+    attempt.stage = "ingestion"
+    wall = time()
+    if not batch:
+        return
+    with db.transaction(conn, cfg) as c:
+        inserted = telegram.ingest(c, batch, cfg)
+    elapsed = monotonic() - received
+    for stamp in inserted:
+        lag = wall - stamp if stamp is not None else None
+        if stats:
+            stats.last_receipt = wall
+            if lag is not None:
+                stats.receipts += 1
+                stats.receipt_sum += lag
+        if cfg.telegram_poll_diagnostics:
+            log.info(
+                "Telegram receipt external_lag_seconds=%s ingest_seconds=%.3f",
+                "-" if lag is None else f"{lag:.2f}",
+                elapsed,
+            )
+
+
+async def poll(conn, cfg, stats):
+    async with polling.client(cfg) as client:
+        bot = telegram.Bot(cfg, client)
+        stats.save(conn, cfg)
+        while True:
+            attempt = polling.Attempt()
+            try:
+                await receive(conn, bot, attempt=attempt, stats=stats)
+            except Exception as exc:
+                stats.record(cfg, attempt, exc)
+                # Exit this session on database/programming faults. The session
+                # lock must be reacquired before another getUpdates.
+                if not isinstance(exc, (httpx.HTTPError, ValueError, KeyError)):
+                    raise
+            else:
+                stats.record(cfg, attempt)
+            stats.save(conn, cfg)
+            if stats.retry:
+                await asyncio.sleep(stats.retry)
 
 
 def finish_message(c, ref, reply, cfg):
@@ -68,6 +117,7 @@ async def process(conn, bot):
     if not row:
         return False
     started = monotonic()
+    wait = time() - row["retry_at"].timestamp()
     ref = row["update_id"]
     payload = row["payload"]
     try:
@@ -186,6 +236,13 @@ async def process(conn, bot):
                     if final
                     else "Saved for retry. You can continue logging.",
                 )
+    finally:
+        if cfg.telegram_poll_diagnostics:
+            log.info(
+                "Telegram processing ready_wait_seconds=%.3f processing_seconds=%.3f",
+                wait,
+                monotonic() - started,
+            )
     return True
 
 
@@ -242,7 +299,7 @@ def current_job(conn, cfg, row):
         return False
 
 
-async def deliver(conn, bot):
+async def deliver(conn, bot, stats=None):
     with db.transaction(conn, bot.cfg) as c:
         row = c.execute(
             "SELECT *, (SELECT subject->>'edit_id' FROM conversation_turns WHERE ref=outbox.turn_ref AND cardinality(sent_ids)=0) AS edit_id FROM outbox WHERE sent_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND attempts<5 AND retry_at<=now() AND (NOT %s OR turn_ref IS NULL OR left(turn_ref,4)!='job:') ORDER BY id LIMIT 1",
@@ -250,13 +307,19 @@ async def deliver(conn, bot):
         ).fetchone()
         if not row:
             return False
+        original = None
         if row["turn_ref"] and not row["turn_ref"].startswith("job:"):
             turn = c.execute(
-                """SELECT subject,generated FROM conversation_turns LEFT JOIN reply_metrics USING(user_id,ref)
+                """SELECT subject,generated,
+                (SELECT received FROM personal_logs
+                 WHERE update_id=CASE WHEN ref ~ '^[0-9]{1,18}$' THEN ref::bigint END
+                 AND NOT (payload ? 'missing_stamp')) AS original
+                FROM conversation_turns LEFT JOIN reply_metrics USING(user_id,ref)
                 WHERE ref=%s""",
                 (row["turn_ref"],),
             ).fetchone()
             if turn:
+                original = turn["original"]
                 subject = turn["subject"]
                 if (
                     "accounts" in subject
@@ -288,6 +351,8 @@ async def deliver(conn, bot):
             if not current_job(conn, bot.cfg, row):
                 return True
     part, remaining = telegram.next_message(row["body"])
+    wait = time() - row["created_at"].timestamp()
+    started = monotonic()
     try:
         kwargs = {"chat_id": bot.cfg.telegram_user_id, "text": part}
         if (
@@ -313,8 +378,27 @@ async def deliver(conn, bot):
         else:
             sent = await bot.call("sendMessage", **kwargs)
     except Exception as exc:
-        log.warning("Reply deferred (%s)", type(exc).__name__)
+        log.warning(
+            "Reply deferred (%s) delivery_seconds=%.3f",
+            type(exc).__name__,
+            monotonic() - started,
+        )
     else:
+        duration = monotonic() - started
+        if stats:
+            stats.last_delivery = time()
+        if bot.cfg.telegram_poll_diagnostics:
+            if original and not remaining.strip():
+                log.info(
+                    "Telegram reply external_total_seconds=%.2f",
+                    time() - original.timestamp(),
+                )
+            log.info(
+                "Telegram delivery outbox_age_seconds=%.3f delivery_seconds=%.3f final=%s",
+                wait,
+                duration,
+                not remaining.strip(),
+            )
         with db.transaction(conn, bot.cfg) as c:
             if isinstance(sent, dict) and sent.get("message_id") and row["turn_ref"]:
                 c.execute(
@@ -342,34 +426,38 @@ async def deliver(conn, bot):
     return True
 
 
+async def monitor_loop():
+    # Synchronous SQL, local processing and host suspension can delay both tasks.
+    while True:
+        start = monotonic()
+        await asyncio.sleep(1)
+        lag = monotonic() - start - 1
+        if lag >= 1:
+            log.warning("Worker event loop delayed lag_seconds=%.2f", lag)
+
+
 async def session(conn, bot, stop):
     if not conn.execute("SELECT pg_try_advisory_lock(481053) AS ok").fetchone()["ok"]:
         raise RuntimeError("Another worker")
 
-    async def poll():
-        delay = 1
-        while True:
-            try:
-                await receive(conn, bot)
-                delay = 1
-            except (httpx.HTTPError, ValueError, KeyError):
-                log.warning(
-                    "Polling unavailable. Check connectivity and webhook status."
-                )
-                await asyncio.sleep(delay)
-                delay = min(60, delay * 2)
+    stats = polling.Stats()
 
     async def drain():
         while True:
             busy = await process(conn, bot)
-            await deliver(conn, bot)
-            if not busy:
+            await deliver(conn, bot, stats)
+            if busy:
+                # Processing a local backlog may otherwise never suspend.
+                await asyncio.sleep(0)
+            else:
                 await ai.interpret(conn, bot.cfg)
                 await asyncio.sleep(1)
 
     tasks = [asyncio.create_task(drain()), asyncio.create_task(stop.wait())]
     if bot.cfg.transport == "polling":
-        tasks.append(asyncio.create_task(poll()))
+        tasks.append(asyncio.create_task(poll(conn, bot.cfg, stats)))
+        if bot.cfg.telegram_poll_diagnostics:
+            tasks.append(asyncio.create_task(monitor_loop()))
     try:
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:

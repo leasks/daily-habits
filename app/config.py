@@ -35,6 +35,21 @@ class Settings(BaseModel):
     telegram_user_id: int = Field(gt=0)
     telegram_bot_token: SecretStr = SecretStr("")
     transport: Literal["polling", "webhook"] = "polling"
+    telegram_poll_timeout: int = Field(default=25, ge=1, le=50)
+    telegram_poll_read_timeout: int = Field(
+        default=40, ge=6, le=180, validate_default=True
+    )
+    telegram_poll_connect_timeout: int = Field(default=40, ge=1, le=120)
+    telegram_poll_keepalive: bool = True
+    telegram_poll_diagnostics: bool = True
+
+    @field_validator("telegram_poll_read_timeout")
+    @classmethod
+    def poll_margin(cls, value, info):
+        if value < info.data.get("telegram_poll_timeout", 0) + 5:
+            raise ValueError("Allow five seconds above the long poll")
+        return value
+
     webhook_secret: SecretStr = SecretStr("")
     timezone: str = "Europe/London"
     morning: str = "06:45"

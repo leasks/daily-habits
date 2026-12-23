@@ -18,6 +18,7 @@ from . import (
     menus,
     personal,
     planning,
+    polling,
     reasoning,
     reconcile,
     workday,
@@ -522,7 +523,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         latency = c.execute(
             "SELECT round(avg(latency_ms)) ms FROM conversation_turns WHERE occurred>now()-interval '24 hours'"
         ).fetchone()["ms"]
-        return f"{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'} · workday {'on' if cfg.workday_enabled else 'off'}\n{correspondence.status(c, cfg, day)}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} held or priced today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
+        return f"{polling.status(c, cfg)}\n{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'} · workday {'on' if cfg.workday_enabled else 'off'}\n{correspondence.status(c, cfg, day)}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} held or priced today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
     if cmd == "/remind":
         if not re.fullmatch(r"#?[0-9]{1,18}", arg):
             return "Which commitment? Try “remind me about #12”."

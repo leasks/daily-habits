@@ -6,7 +6,16 @@ from pathlib import Path
 
 import httpx
 
-from . import calendar_sync, capabilities, db, email_sync, jobs, workday, worker
+from . import (
+    calendar_sync,
+    capabilities,
+    db,
+    email_sync,
+    jobs,
+    polling,
+    workday,
+    worker,
+)
 from .config import Settings
 from .telegram import Bot
 
@@ -43,6 +52,7 @@ def main():
             "calendar",
             "calendar-status",
             "import-ics",
+            "polling-status",
             "telegram-status",
             "telegram-menu-preview",
             "telegram-menu-status",
@@ -68,6 +78,10 @@ def main():
         return
     cfg = Settings.load()
     day = now.astimezone(cfg.zone).date()
+    if cmd == "polling-status":
+        with db.connect() as conn, db.transaction(conn, cfg) as c:
+            print(polling.status(c, cfg))
+        return
     if cmd == "intelligence":
         from .intelligence import report as diagnostic
 
@@ -163,6 +177,7 @@ def main():
                 cfg.icloud_username and cfg.icloud_password
             ):
                 raise ValueError("Missing calendar credential")
+            print(polling.status(c, cfg))
             print(
                 "Undelivered",
                 c.execute(
@@ -171,13 +186,20 @@ def main():
             )
 
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.WARNING)
+def configure_logging():
+    logging.basicConfig(level=logging.WARNING, force=True)
+    logging.getLogger("aurora").setLevel(logging.INFO)
     logging.getLogger().handlers[0].addFilter(
         lambda record: record.name.startswith("aurora")
     )
     for name in ("caldav", "httpx", "httpcore", "urllib3"):
         logging.getLogger(name).disabled = True
+        logging.getLogger(name).propagate = False
+        logging.getLogger(name).handlers = [logging.NullHandler()]
+
+
+if __name__ == "__main__":
+    configure_logging()
     try:
         main()
     except Exception as exc:

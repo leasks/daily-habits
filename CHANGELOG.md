@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 · Telegram polling
+
+- Isolate getUpdates, validate responses, honour rate limits and yield during local backlogs. Keep reuse enabled with an operator comparison switch.
+- Add safe failure and recovery records, stage timings and session reliability to /status, health and polling-status. Keep schema 12, credentials, offsets and dependencies unchanged. See [handover](DAY_FIVE_ONE_HANDOVER.md).
+
 ## 0.5.0 · Day 5 review candidate
 
 - Add schema 12, an owner attention queue, conservative local checks, precise deadlines and private plan and decision reviews.

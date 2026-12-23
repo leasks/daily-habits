@@ -1,6 +1,7 @@
 """Reserve before sending. Successful responses are reused across crash recovery."""
 
 import asyncio
+import logging
 from decimal import Decimal
 from typing import Literal
 
@@ -240,6 +241,10 @@ async def request(
                 incoming * cfg.input_usd_per_million
                 + outgoing * cfg.output_usd_per_million
             ) / 1000000
+        if cfg.telegram_poll_diagnostics:
+            logging.getLogger("aurora").info(
+                "AI request ai_seconds=%.3f", monotonic() - start
+            )
         with transaction(conn, cfg) as c:
             c.execute(
                 """UPDATE ai_usage SET completed=%s,provider_completed=%s,validated=%s,tokens=%s,
