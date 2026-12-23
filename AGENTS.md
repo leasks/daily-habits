@@ -88,3 +88,11 @@ Keep one locked getUpdates loop, its dedicated session client, default reuse, co
 ### Day 6.1.1 · Ubuntu builder isolation
 
 Read DAY_SIX_ONE_ONE_HANDOVER.md for the upgrade from 8e6f4c0. Keep schema 13 and CLI 0.180.0. Ubuntu 26.04 blocked nested Bubblewrap under unpriv_bwrap. The dedicated systemd client in app/builder_client.py receives a private root and a one-use socket. Keep native Codex outside runner.jail for subscription turns, retain Bubblewrap for login management and separate validation, and never disable host policy. Verify the same identity mount, native probe, live approval, strict login method and cancellation. The installer preserves login state. Stop both sockets, client instances, dispatcher and timer before changes. Check systemd 257+ on the actual host. Offline tests do not certify production systemd activation or billing.
+
+## Day 7 · Ledger
+
+0.7.0 stacks on Day 6.1.1 at 9153ba4, schema 13 unchanged. Read DAY_SEVEN_HANDOVER.md and docs/LEDGER{,_SECURITY,_METRICS,_INSTALLATION}.md. Keep ledger/ outside systemd/. Stop optional Ledger services before any code rotation or restore. Use the Day 7 driver. Do not re-enable the builder, alter polling or change holiday delivery.
+
+- app/ledger_export.py is the only production bridge. Use the bound owner, repeatable-read read-only transaction and allowlisted projection. Never export mailbox text, Workday transcripts, prompts, patches, configuration, raw logs or tokens. Keep app/ledger_web.py independent of DB and provider modules. Do not add execution routes. Report expiry, strict origins and loopback are required.
+- app/ledger_metrics.py uses app/review.py and the exporter rechecks app/measurement.py evidence. Never add floating time to the interval union, extrapolate estimates as savings or credit assignments. Preserve negative verified results and the separate decision states.
+- Run make ledger-test, make ledger-demo, make test, make lint and scripts/verify_units.sh. Test production-mode authentication only against synthetic reports. Verify the original units in system mode too. Keep CSS, SVG, release allowlists and fresh deploy paths in sync. No public preview or production data.

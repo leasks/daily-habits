@@ -2,7 +2,7 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 6.1.1 handover](DAY_SIX_ONE_ONE_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 7 handover](DAY_SEVEN_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 
@@ -64,3 +64,7 @@ Try “I'm off work next week” and review the dates. Use /holiday status or /h
 The core upgrade needs no builder package or key. [Register projects](docs/PROJECT_REGISTRY.md) and [review isolation](docs/BUILDER_SECURITY.md) before separately installing or enabling execution. No automatic publication, merge or deployment. Start with [Stephen’s handover](DAY_SIX_ONE_ONE_HANDOVER.md).
 
 For approved projects the preferred [ChatGPT login](docs/BUILDER_AUTHENTICATION.md) uses the official CLI with shared plan allowance or applicable credits. Execution, authentication and scheduling default off. The dedicated paid API route requires explicit selection. No fallback. Start with `make builder-install-plan`, read the [review](docs/BUILDER_AUTH_REVIEW.md) and complete the supervised test before scheduling. Chat and voice retain separate API budgets.
+
+## Aurora Ledger · 0.7.0
+
+[Today, Time, Opportunities, Progress and System](docs/LEDGER.md) are available through an optional read-only loopback dashboard. Run `make ledger-demo` from the development environment and open http://127.0.0.1:8787/ locally. The [installation guide](docs/LEDGER_INSTALLATION.md) covers a separate refresh timer, private authentication and SSH access. No schema or required package change. The web service and builder default off.

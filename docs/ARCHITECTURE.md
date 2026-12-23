@@ -147,3 +147,15 @@ flowchart LR
 ~~~
 
 The dispatcher commits the claim before connecting. It holds no transaction over the builder run. One revision is one queue row. The runner independently checks the local project definition and commit, then asks for a fresh go signal. No model action or network callback can create approval. See [scheduling](OVERNIGHT_WORK.md) and [threat model](BUILDER_SECURITY.md).
+
+## Day 7 · optional read-only Ledger
+
+~~~mermaid
+flowchart LR
+    DB[(Owner RLS)] -->|Read-only snapshot| Refresh[Two-minute timer as aurora]
+    Refresh -->|Atomic bounded projection| Data[Private runtime report]
+    Data --> Web[Dynamic web user on loopback]
+    Browser[Owner browser] <-->|Authenticated over SSH tunnel| Web
+~~~
+
+The worker has no dependency on Ledger. The server reads one short-lived report per authenticated request. It renders only local CSS, SVG and escaped HTML. The timer is independent of the regular jobs tick. See [security](LEDGER_SECURITY.md) and [metrics](LEDGER_METRICS.md).
