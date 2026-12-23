@@ -8,3 +8,5 @@ Both BUILDER_ENABLED and BUILDER_EXECUTION_ENABLED must be true. Select chatgpt 
 - Morning results cover finishes since 18:00 the previous London day, at most five. No extra overnight messages. Ask “What did Codex do last night?”, “What's running now?”, “Which assignments failed?” or /builder usage. Telegram reports status and local checks only. Full untrusted narratives stay in the protected result directory.
 
 Authentication mode, launch mode, model, scope, project definition and caps are bound to the approval. A worker restart or claim expires pending approvals with an incompatible authentication or launch mode. Revoke work before changing settings. For exhaustion or login failure, check the account and pause state, resolve the cause and create a new revision with fresh approval. The dispatcher never switches billing routes. See [operations](BUILDER_OPERATIONS.md).
+
+For subscription execution on 0.6.1.1 keep aurora-codex.socket active alongside aurora-engineering.socket. Enable both before the scheduled timer. Verify both after reboot. See the [Mac mini acceptance checks](../DAY_SIX_ONE_ONE_HANDOVER.md).

@@ -1,6 +1,6 @@
 # Builder sign-in
 
-Read the [evidence](BUILDER_AUTH_REVIEW.md) and [Ubuntu instructions](../DAY_SIX_ONE_HANDOVER.md). An existing installation with no authentication setting remains able to draft work. Execution requires an explicit choice. Both core execution switches and the independent scheduler switch default false. Setting BUILDER_ALLOW_API_FALLBACK=true fails configuration validation.
+Read the [evidence](BUILDER_AUTH_REVIEW.md) and [Ubuntu instructions](../DAY_SIX_ONE_ONE_HANDOVER.md). An existing installation with no authentication setting remains able to draft work. Execution requires an explicit choice. Both core execution switches and the independent scheduler switch default false. Setting BUILDER_ALLOW_API_FALLBACK=true fails configuration validation.
 
 ## ChatGPT on the Mac mini
 
@@ -9,11 +9,12 @@ Use a private SSH terminal without recording, screen sharing or shell tracing. A
 ~~~bash
 make builder-login
 make builder-auth-status
+sudo systemctl start aurora-codex.socket
 make builder-verify
 make builder-status
 ~~~
 
-The wrappers use aurora-builder, a clean environment and the pinned CLI inside Bubblewrap. The command is codex login --device-auth with the release's file-store override. Follow the official link in a trusted browser, enter the one-time code privately and check the account and workspace. Device login may need enabling by the owner or administrator. If unavailable, leave the builder disabled. Never copy a browser session, a login file, a key, a code or status output into Telegram, a ticket or the repository.
+The login, status and logout wrappers use aurora-builder, a clean environment and the pinned CLI inside Bubblewrap. The command is codex login --device-auth with the release's file-store override. Follow the official link in a trusted browser, enter the one-time code privately and check the account and workspace. Device login may need enabling by the owner or administrator. If unavailable, leave the builder disabled. Never copy a browser session, a login file, a key, a code or status output into Telegram, a ticket or the repository.
 
 The CLI alone reads and refreshes its protected file under /var/lib/aurora-builder/codex-home, mounted as /identity. Aurora checks ownership and permissions, excludes user config and serialises use with a directory lock. A pre-existing login file blocks a new device login. Status calls codex login status offline. Success only establishes the locally recognised method. A real successful turn establishes service availability at that time. Check usage and billing separately.
 

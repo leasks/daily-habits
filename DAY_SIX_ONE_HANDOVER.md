@@ -1,6 +1,8 @@
 QUICK START FOR STEPHEN
 =======================
 
+> For Ubuntu 26.04 use the [0.6.1.1 compatibility update](DAY_SIX_ONE_ONE_HANDOVER.md). Its separate client socket must be active during verification and ChatGPT execution. The installation and rollback commands below describe the older release.
+
 **Aurora 0.6.1 · schema 13 · Codex CLI 0.180.0 · [PR #23](https://github.com/leasks/daily-habits/pull/23)**
 
 Yes, Aurora can now start approved assignments on a schedule using the official CLI's saved ChatGPT login. **Leave scheduling off until you verify the Mac mini and your account.** No account was accessed and no model call was made in development. Use a private SSH session as your normal Ubuntu administrator. Run each block separately in the same Bash shell and stop on errors or unexpected results.

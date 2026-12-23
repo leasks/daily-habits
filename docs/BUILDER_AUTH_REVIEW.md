@@ -28,3 +28,7 @@ The cloud PATH CLI differed from the service pin. We staged the official Linux x
 4. **Optional API.** The earlier gateway remains available by explicit configuration and credential provisioning. It cannot process ChatGPT sessions. See [authentication](BUILDER_AUTHENTICATION.md). A new revision and fresh approval are required after changing modes.
 
 The networked CLI itself is trusted and has host network reach. This design does not provide an outbound domain firewall, kernel exploit containment or guaranteed resistance to a compromised official binary. The CLI home is sensitive even after logout. Use another isolated machine for hostile projects or if that trust model is unacceptable.
+
+## Ubuntu 26.04 follow-up
+
+The Mac mini passed outer Bubblewrap and standalone CLI checks but rejected a second namespace under the unpriv_bwrap profile. [Day 6.1.1](../DAY_SIX_ONE_ONE_HANDOVER.md) moves the networked subscription client to a private systemd root. The native CLI sandbox is now the only Bubblewrap layer during a subscription turn. Login management and validation remain separate. AppArmor stays enabled.

@@ -130,7 +130,7 @@ flowchart LR
     Dispatcher --> DB
     Dispatcher <-->|Narrow Unix socket| Runner[Single-use aurora-builder service]
     Mirror[Approved local bare repository] --> Runner
-    Runner -->|chatgpt| Client[Trusted CLI with empty checkout and restricted children]
+    Runner -->|Private subscription socket| Client[Systemd client root with standalone native Codex sandbox]
     Identity[Private Codex login] --> Client
     Client --> Subscription[Official ChatGPT provider]
     Client -->|Proposed text replacements| Check

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1.1 · Ubuntu builder compatibility
+
+- Move the ChatGPT client into a separate private systemd root. Run Codex's native sandbox directly and retain disconnected Bubblewrap checks for generated code. No AppArmor changes, extra capabilities, new API route, CLI upgrade or migration.
+- Diagnose namespace denial, native isolation, missing client and validation failures separately. Start aurora-codex.socket before checking the builder. See the [upgrade and acceptance guide](DAY_SIX_ONE_ONE_HANDOVER.md).
+
 ## 0.6.1 · Day 6.1 review candidate
 
 - Add explicit disabled, ChatGPT and separate API modes. Bind billing and supervised or timer launch to one-use approval. Expire incompatible approvals. No automatic API fallback.

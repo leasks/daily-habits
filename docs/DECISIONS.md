@@ -24,3 +24,5 @@
 19. Keep optional units out of the application release manifest. Use a second account, disconnected workspaces and operator publication. A separate installation must be reviewed again after builder changes.
 20. Use inclusive first day and exclusive return date. Overlaps combine restrictions and options. The underlying host settings remain authoritative after expiry.
 21. Keep project execution separate from the networked official client. Pass bounded reviewed source through stdin, accept only scoped replacements and run checks offline without credentials. Never fall back to paid API usage. See [authentication review](BUILDER_AUTH_REVIEW.md).
+
+22. Avoid nested Bubblewrap for ChatGPT on Ubuntu 26.04. Use a systemd private client root with no project or result mounts, a native permission probe and a separate validation jail. Keep host AppArmor policy unchanged.
