@@ -14,8 +14,8 @@ demo:
 test:
 	@scripts/disposable.sh
 lint:
-	@$(PY) -m ruff check app tests scripts/release.py
-	@$(PY) -m ruff format --check app tests scripts/release.py
+	@$(PY) -m ruff check app tests scripts/release.py scripts/builder_package.py
+	@$(PY) -m ruff format --check app tests scripts/release.py scripts/builder_package.py
 	@for f in scripts/*.sh; do bash -n "$$f" || exit; done
 	@shellcheck -x -P scripts scripts/*.sh
 .PHONY: polling-status
@@ -72,3 +72,20 @@ email-schema-local:
 .PHONY: proactive-demo simulate-week
 proactive-demo simulate-week:
 	@scripts/disposable.sh proactive_demo
+
+.PHONY: builder-demo
+builder-demo:
+	@scripts/disposable.sh builder_demo
+
+.PHONY: builder-doctor builder-version builder-auth-status builder-status builder-install-plan
+builder-install-plan:
+	@scripts/setup_builder.sh --dry-run
+builder-doctor:
+	@/usr/bin/python3 -B -m app.builder_admin doctor
+builder-version:
+	@/usr/bin/python3 -B -m app.builder_admin version
+builder-auth-status:
+	@sudo systemd-run --quiet --pipe --wait --collect -p User=aurora-builder -p WorkingDirectory=/opt/aurora-builder -p LoadCredential=builder-key:/etc/aurora-builder/api-key /usr/bin/python3 -B -m app.builder_admin auth
+builder-status:
+	@cd /opt/aurora && sudo -u aurora .venv/bin/python -B -m app.builder_service status
+	@systemctl list-units --all 'aurora-engineering*' 'aurora-commission*' --no-pager
