@@ -8,3 +8,5 @@
 Use /goals, /projects and /priorities alone to inspect or append text to add. Try “My main priority this week is getting Aurora working”, “I want to protect Saturday mornings for family”, “Pause that goal”, “Put Football Team Planner on hold” or “Resume Football Team Planner”. Pausing a project does not discard historical records.
 
 All new data is owner-scoped. Explicit facts take precedence over inferred labels. Week 1 legacy memories remain in place, separate from the new editable knowledge. The minute job prunes turns after the shorter of RAW_DAYS or seven days. Ordinary message and response excerpts are 500 characters each. A queued coaching prompt can retain the full input until pruning.
+
+Day 4 adds [the private interview](ONBOARDING.md) and [explicit sharing and revision controls](PERSONAL_KNOWLEDGE.md). Only eligible, delivered conversational excerpts can be reused. Controls, digests and work replies are excluded. Archived records and metrics have separate lifetimes.

@@ -33,14 +33,22 @@ def totals(rows, first, last, zone):
             if end > start:
                 timed[a.category] += int((end - start).total_seconds() // 60)
                 cursor = end
-        elif a.minutes is not None:
+        elif a.minutes is not None and a.relation not in ("inside", "overlap"):
             untimed[a.category] += a.minutes
     return timed, untimed
 
 
 def describe(a):
     length = f" · {a.minutes}m" if a.minutes is not None else ""
-    return f"#{a.id} {a.title[:120]}{length}"
+    hint = (
+        " · " + a.time_window
+        if a.time_window
+        else " · estimated time"
+        if a.estimate_start
+        else ""
+    )
+    link = f" · {a.relation} #{a.related_id}" if a.relation else ""
+    return f"#{a.id} {a.title[:120]}{length}{hint}{link}"
 
 
 def daily(rows, day, cfg, mode="today", promises=(), hidden=()):
@@ -59,7 +67,10 @@ def daily(rows, day, cfg, mode="today", promises=(), hidden=()):
             if matches:
                 lines.append(label + "\n" + "\n".join(matches[:12]))
         for label, values in zip(
-            ["Timed (overlap removed)", "Unplaced (may overlap)"],
+            [
+                "Timed (overlap removed)",
+                "Duration recorded, timing unknown (may overlap)",
+            ],
             totals(items, day, day, cfg.zone),
         ):
             if values:
@@ -172,7 +183,9 @@ def opportunities(rows, day, cfg):
             + [
                 a.minutes or 0
                 for a in group
-                if a.status == "CONFIRMED" and not a.start_at
+                if a.status == "CONFIRMED"
+                and not a.start_at
+                and a.relation not in ("inside", "overlap")
             ]
         )
         saving = known // 4 if known and not protected and len(past) > 1 else None
@@ -215,7 +228,7 @@ def weekly(rows, day, cfg, proposals):
         f"Seven days to {day} · {sum(a.status == 'CONFIRMED' for a in items)} confirmed records"
     ]
     for label, values in zip(
-        ["Timed", "Unplaced (may overlap)"],
+        ["Timed", "Duration recorded, timing unknown (may overlap)"],
         totals(items, day - timedelta(days=6), day, cfg.zone),
     ):
         if values:

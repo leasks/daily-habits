@@ -1,0 +1,151 @@
+"""Owner-only routing diagnostics. Do not store user content in metrics."""
+
+from datetime import timedelta
+
+from . import ai, memory
+
+
+def mode(c, cfg):
+    return memory.pref(c, "ai", cfg.ai_processing_mode)
+
+
+def settings(c, cfg, day):
+    active = mode(c, cfg)
+    enabled = bool(cfg.openai_api_key and cfg.daily_budget)
+    return (
+        f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
+        f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
+        f"Key and daily budget {'set' if enabled else 'missing'} · external voice {'enabled' if cfg.voice_enabled and enabled else 'off'}\n"
+        f"Work aggregates {'permitted' if cfg.workday_ai_enabled else 'off'} · briefing AI {'permitted' if cfg.briefing_ai_enabled else 'off'} · mail excluded"
+        + (
+            "\nLegacy · existing classification and optional coaching only."
+            if active == "legacy"
+            else ""
+        )
+    )
+
+
+def mark(c, ref, now, route, reason, eligible=False):
+    c.execute(
+        """INSERT INTO reply_metrics(user_id,ref,stamp,route,reason,eligible)
+    VALUES(aurora_uid(),%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+        (str(ref), now, route, reason, eligible),
+    )
+
+
+def explain(c):
+    r = c.execute("""SELECT * FROM reply_metrics WHERE route NOT IN ('control','review')
+      AND ref NOT LIKE 'job:%%' ORDER BY stamp DESC,length(ref) DESC,ref DESC LIMIT 1""").fetchone()
+    if not r:
+        return "No eligible reply recorded yet."
+    reason = {
+        "budget": "The spending limit blocked the request.",
+        "local_mode": "Local processing is selected.",
+        "work_private": "Workday text stays local. External analysis was not used.",
+        "mail_private": "Correspondence stays local.",
+        "private": "This input is restricted to local handling.",
+        "simple": "A simple acknowledgement needed no reasoning.",
+        "legacy": "Day 3 routing applies until you select /ai smart or /ai first.",
+        "disabled": "Check the API key and daily budget.",
+        "timeout": "The model timed out.",
+        "invalid_output": "The answer failed validation.",
+        "provider_error": "The model was unavailable.",
+        "duplicate": "A previous attempt was already reserved.",
+        "deterministic": "A local calculation, correction or confirmation was needed.",
+        "generated": "The model supplied a validated reply.",
+        "pending": "Awaiting processing.",
+        "coaching": "Explicit coaching was requested.",
+        "selection": "The model selected a local response.",
+    }.get(r["reason"], "Local handling.")
+    evidence = ", ".join(f"{n} {kind}" for kind, n in r["evidence"].items())
+    return (
+        f"{r['route']} · {r['reason']} · {reason}"
+        + (f"\nEvidence used · {evidence}." if evidence else "")
+        + ("\nLocal fallback." if r["fallback"] else "")
+        + (" Delivered." if r["delivered"] else " Delivery unconfirmed.")
+    )
+
+
+def report(c, cfg, now, period="today"):
+    day = now.astimezone(cfg.zone).date()
+    first = {
+        "today": day,
+        "week": day - timedelta(days=day.weekday()),
+        "month": day.replace(day=1),
+    }.get(period)
+    if not first:
+        return "Try /intelligence today, week or month."
+    from .review import bounds
+
+    span = (bounds(first, cfg.zone), bounds(day + timedelta(days=1), cfg.zone))
+    r = c.execute(
+        """SELECT count(*) FILTER(WHERE ref NOT LIKE 'job:%%') received,
+     count(*) FILTER(WHERE eligible AND route!='review') eligible,
+     count(*) FILTER(WHERE generated) generated,
+     count(*) FILTER(WHERE generated AND delivered IS NOT NULL) sent,
+     count(*) FILTER(WHERE NOT generated AND delivered IS NOT NULL) local,
+     count(*) FILTER(WHERE fallback AND delivered IS NOT NULL) fallbacks,
+     count(*) FILTER(WHERE reason='budget') rejected,round(avg(latency_ms)) latency
+     FROM reply_metrics WHERE stamp>=%s AND stamp<%s""",
+        span,
+    ).fetchone()
+    u = c.execute(
+        """SELECT count(*) attempts,count(*) FILTER(WHERE provider_completed) completed,
+     count(*) FILTER(WHERE validated) validated,count(*) FILTER(WHERE failure IS NOT NULL) failures,
+     coalesce(sum(input_tokens),0) incoming,coalesce(sum(output_tokens),0) outgoing,sum(cached_tokens) cached,
+     coalesce(sum(reserved_usd),0) reserved, sum(estimated_usd) estimate,
+     count(*) FILTER(WHERE estimated_usd IS NULL) unknown
+     FROM ai_usage WHERE created_at>=%s AND created_at<%s""",
+        span,
+    ).fetchone()
+    roles = {
+        a["role"]: a["n"]
+        for a in c.execute(
+            "SELECT role,count(*) n FROM ai_usage WHERE created_at>=%s AND created_at<%s GROUP BY role",
+            span,
+        )
+    }
+    waiting = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue)+
+         (SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}') n""").fetchone()[
+        "n"
+    ]
+    costs = ai.spending(c)
+    monthly = (
+        max(0, cfg.monthly_budget - costs["month"])
+        if cfg.monthly_budget
+        else "uncapped"
+    )
+    return "\n".join(
+        [
+            settings(c, cfg, day),
+            f"{period} · {r['received']} messages · {r['eligible']} eligible",
+            f"Generated {r['generated']} · delivered AI {r['sent']} · local {r['local']} incl. {r['fallbacks']} fallbacks",
+            f"Attempted {u['attempts']} · completed {u['completed']} · validated {u['validated']} · failures {u['failures']} · budget blocks {r['rejected']}",
+            " · ".join(
+                f"{k} {roles.get(k, 0)}"
+                for k in ("chat", "ask", "coach", "review", "work", "voice", "advice")
+            ),
+            f"Background classifications {roles.get('note', 0)} · pending {waiting} · mean reply {r['latency'] or 0} ms",
+            f"Tokens in {u['incoming']} · out {u['outgoing']} · cached {u['cached'] if u['cached'] is not None else 'unknown'}",
+            f"USD reserved {u['reserved']} · estimated {u['estimate'] if u['estimate'] is not None else 'unknown'} · {u['unknown']} unpriced",
+            f"Remaining USD (UTC) · daily {max(0, cfg.daily_budget - costs['today'])} · month {monthly}",
+        ]
+    )
+
+
+def command(c, cfg, now, s):
+    from .activities import remember
+
+    cmd, _, arg = s.partition(" ")
+    if cmd == "/ai":
+        if arg:
+            value = {"first": "ai_first", "local": "local", "smart": "smart"}.get(arg)
+            if not value:
+                return "Use /ai local, /ai smart or /ai first."
+            remember(c, ":ai", value)
+            c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
+        return settings(c, cfg, now.astimezone(cfg.zone).date())
+    if cmd == "/why":
+        return explain(c)
+    if cmd == "/intelligence":
+        return report(c, cfg, now, arg or "today")

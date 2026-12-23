@@ -63,7 +63,19 @@ def test_recovery(phase, monkeypatch):
     assert "pg_restore" not in str(events)
 
 
-def test_real_git_dry_run(tmp_path, monkeypatch):
+def test_version_tracks_selected_installation(tmp_path, monkeypatch):
+    installed = tmp_path / "installed"
+    installed.mkdir()
+    marker = "c3f3b6e67c57245056766fbf1201d6f521d28db4 0.2.0"
+    (installed / "DEPLOYED").write_text(marker + "\n")
+    monkeypatch.setattr(release, "LIVE", installed)
+    assert release.version() == marker
+    monkeypatch.setattr(release, "LIVE", tmp_path / "absent")
+    assert release.version() == "no deployment"
+    assert release.version(installed) == marker
+
+
+def test_real_git_dry_run(tmp_path, monkeypatch, capsys):
     # Exercise fetch and archive using only a local fixture origin.
     repo = tmp_path / "repository"
     release.copy_release(Path.cwd(), repo)
@@ -93,6 +105,7 @@ def test_real_git_dry_run(tmp_path, monkeypatch):
     monkeypatch.setattr(release, "REMOTES", {str(repo)})
     monkeypatch.setattr(release, "LIVE", tmp_path / "absent")
     release.plan("upgrade-plan", "candidate")
+    assert "Installed no deployment" in capsys.readouterr().out
     (repo / "app/worker.py").write_text("edited")
     with pytest.raises(RuntimeError, match="local changes"):
         release.pin("candidate")
@@ -104,13 +117,13 @@ def test_incompatible_schema_stops_recovery(monkeypatch):
     monkeypatch.setattr(release, "run", Mock())
     monkeypatch.setattr(release, "install", install)
     monkeypatch.setattr(release, "health", Mock(side_effect=RuntimeError))
-    monkeypatch.setattr(release, "psql", lambda _: "10")
+    monkeypatch.setattr(release, "psql", lambda _: "12")
     with pytest.raises(RuntimeError, match="Unexpected database schema"):
         release.rotate("new", "old", ["aurora.service"], True)
     install.assert_called_once_with("new")
 
 
-@pytest.mark.parametrize("schema,required", [(8, None), (9, 9)])
+@pytest.mark.parametrize("schema,required", [(8, None), (9, None), (10, 10), (11, 11)])
 def test_release_health_for_compatible_snapshot(
     tmp_path, monkeypatch, schema, required
 ):
@@ -123,5 +136,5 @@ def test_release_health_for_compatible_snapshot(
     monkeypatch.setattr(release, "checks", check)
     release.health([])
     check.assert_called_once_with(tmp_path, required)
-    monkeypatch.setattr(release, "psql", lambda _: "9")
+    monkeypatch.setattr(release, "psql", lambda _: "11")
     assert release.rollback_compatible()

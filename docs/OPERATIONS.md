@@ -45,3 +45,7 @@ sudo journalctl -u aurora-jobs.service -n 30 --no-pager
 With addresses selected, email-status checks two example pages against the discovered input schema locally. It lists mailbox health counts without running a message search. Keep search verification false until the independent read-state test passes.
 
 The existing jobs timer handles workday prompts and optional sync. Preview reports counts and writes no progress. Manual sync bypasses the schedule and retry delay. A tick logs counts or failure class only. Investigate incomplete counts, stale /emailstatus, repeated failures or a missing SDK before trusting any summary. The usual calendar and backup timers are unchanged.
+
+## Day 4 diagnostics
+
+Use sudo -u aurora make -C /opt/aurora intelligence PERIOD=today for local route, usage and delivery counts. See [interpretation](INTELLIGENCE.md). Run sudo -u aurora make -C /opt/aurora email-verify for local configuration only. Follow the [staged operator guide](MAILOPOLY.md) before any discovery or search. The verifier never persists a search approval.

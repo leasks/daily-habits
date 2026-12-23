@@ -5,7 +5,9 @@ from calendar import day_name
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
+
+from . import timing
 
 CATEGORIES = {
     "Career and leadership": "meeting|leadership|team|client",
@@ -35,6 +37,14 @@ class Activity(BaseModel):
     project: str | None = None
     start_at: AwareDatetime | None = None
     end_at: AwareDatetime | None = None
+    timing_precision: str | None = None
+    time_window: str | None = None
+    reminder_at: AwareDatetime | None = None
+    estimate_start: AwareDatetime | None = None
+    estimate_end: AwareDatetime | None = None
+    relation: str | None = None
+    related_id: int | None = None
+    clarification: str | None = Field(default=None, exclude=True)
     minutes: int | None = Field(default=None, ge=0, le=525600)
     status: Literal["CONFIRMED", "OBSERVED", "INFERRED", "PLANNED"] = "CONFIRMED"
     energy: str | None = None
@@ -44,7 +54,7 @@ class Activity(BaseModel):
     frequency: str | None = None
     automation: bool | None = None
     delegation: bool | None = None
-    confidence: str = "reported"
+    confidence: str | None = "reported"
     all_day: bool = False
     cancelled: bool = False
     work_format: str | None = None
@@ -52,6 +62,13 @@ class Activity(BaseModel):
     work_subset: str | None = None
     useful_minutes: int | None = None
     modified: AwareDatetime | None = None
+
+    @field_validator("start_at", "end_at", "estimate_start", "estimate_end")
+    @classmethod
+    def elapsed_utc(cls, value):
+        # DB session time zones can differ. London wall-time subtraction skips
+        # a repeated hour or counts a non-existent one at a clock change.
+        return value.astimezone(UTC) if value else None
 
 
 def categories(cfg):
@@ -61,6 +78,7 @@ def categories(cfg):
 
 
 def duration(text):
+    text = re.sub(r"(?<=\d)[-‑](?=minute|hour)", " ", text, flags=re.IGNORECASE)
     text = re.sub(
         r"\b(two|three|four|five)\b",
         lambda m: str(["two", "three", "four", "five"].index(m[0]) + 2),
@@ -69,7 +87,8 @@ def duration(text):
     if re.search(r"\bhalf an hour\b", text, re.IGNORECASE):
         return 30
     m = re.search(
-        r"\b(\d{1,5}|an?|one|half)\s*(hours?|hrs?|h|minutes?|mins?|m)\b", text.lower()
+        r"\b(\d{1,5}|(?:another|an?|one|half)(?=\s))\s*(hours?|hrs?|h|minutes?|mins?|m)\b",
+        text.lower(),
     )
     if not m:
         return None
@@ -173,7 +192,7 @@ def parse(text, now, cfg):
         ):
             title = result.pop().title + ". " + title
             s = title.lower()
-        day = relative(s, local.date())
+        day = timing.on_day(s, relative(s, local.date()), local.date())
         if "tomorrow" in s and re.search(r"spent|worked|prepared", s):
             day = local.date()
         a = Activity(title=title[:4096], day=day, topic=topic(s), minutes=duration(s))
@@ -212,33 +231,7 @@ def parse(text, now, cfg):
         f = re.search(r"every \w+|daily|weekly|monthly", s)
         if f:
             a.frequency = f[0]
-        span = re.search(
-            r"(?:from|between) (\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:and|to|-)\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?",
-            s,
-        )
-        if span:
-
-            def stamp(i, span=span, day=day):
-                h = int(span[i])
-                suffix = span[i + 2]
-                if suffix:
-                    h = h % 12 + (12 if suffix == "pm" else 0)
-                elif h < 12 and not span[i + 1]:
-                    return None
-                return local_time(day, h, int(span[i + 1] or 0), cfg.zone)
-
-            start, end = stamp(1), stamp(4)
-            if start and end and end >= start:
-                a.start_at, a.end_at = start, end
-                a.minutes = int((end - start).total_seconds() / 60)
-            elif (
-                not span[2]
-                and not span[5]
-                and not span[3]
-                and not span[6]
-                and 0 < int(span[4]) - int(span[1]) < 12
-            ):
-                a.minutes = (int(span[4]) - int(span[1])) * 60
+        span = timing.capture_time(a, s, now, cfg.zone)
         if (
             re.search(r"promis|need to|i will|i'll|remember to|must |plan to", s)
             or day > local.date()

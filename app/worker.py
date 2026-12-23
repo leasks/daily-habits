@@ -2,10 +2,23 @@ import asyncio
 import logging
 import signal
 from datetime import UTC, datetime
+from time import monotonic
 
 import httpx
 
-from . import ai, db, jobs, memory, telegram, workday
+from . import (
+    ai,
+    buttons,
+    db,
+    intelligence,
+    jobs,
+    memory,
+    menus,
+    reasoning,
+    telegram,
+    timing,
+    workday,
+)
 from .activities import handle
 
 log = logging.getLogger("aurora")
@@ -18,9 +31,7 @@ async def receive(conn, bot, timeout=25):
         "getUpdates",
         offset=start,
         timeout=timeout,
-        allowed_updates=["message", "callback_query"]
-        if bot.cfg.workday_enabled
-        else ["message"],
+        allowed_updates=["message", "callback_query"],
     )
     with db.transaction(conn, bot.cfg) as c:
         telegram.ingest(c, batch, bot.cfg)
@@ -47,6 +58,7 @@ async def process(conn, bot):
           ORDER BY update_id LIMIT 1""").fetchone()
     if not row:
         return False
+    started = monotonic()
     ref = row["update_id"]
     payload = row["payload"]
     try:
@@ -54,15 +66,34 @@ async def process(conn, bot):
             with db.transaction(conn, cfg) as c:
                 c.execute("SELECT pg_advisory_xact_lock(817361)")
                 state = {}
-                stamp = datetime.now(UTC)
-                result = workday.callback(
-                    c, payload["callback"], stamp, cfg, ref, state
-                )
-                memory.record(c, ref, stamp, "", result, state)
-                finish_message(c, ref, result)
+                stamp = datetime.now(UTC).replace(microsecond=0)
+                if payload["callback"].startswith("wd:"):
+                    result = (
+                        workday.callback(c, payload["callback"], stamp, cfg, ref, state)
+                        if cfg.workday_enabled
+                        else None
+                    )
+                else:
+                    result = menus.callback(c, payload, stamp, cfg, ref, state)
+                if result:
+                    buttons.build(state)
+                    intelligence.mark(c, ref, stamp, "control", "deterministic")
+                    memory.record(c, ref, stamp, "", result, state)
+                    finish_message(c, ref, result)
+                else:
+                    c.execute(
+                        "UPDATE personal_logs SET processed=true WHERE update_id=%s",
+                        (ref,),
+                    )
             try:
                 await bot.call(
-                    "answerCallbackQuery", callback_query_id=payload["callback_id"]
+                    "answerCallbackQuery",
+                    callback_query_id=payload["callback_id"],
+                    **(
+                        {}
+                        if result
+                        else {"text": "This button has expired. Open the menu again."}
+                    ),
                 )
             except Exception:
                 log.warning("Button acknowledgement expired")
@@ -70,6 +101,18 @@ async def process(conn, bot):
         text = payload.get("text")
         if "voice" in payload:
             text = await bot.voice(conn, ref, payload["voice"])
+        if (
+            payload.get("missing_stamp")
+            and text
+            and (timing.RELATIVE.search(text.lower()) or " ago" in text.lower())
+        ):
+            with db.transaction(conn, cfg) as c:
+                finish_message(
+                    c,
+                    ref,
+                    "The original message time is missing. Please resend with a duration or exact times.",
+                )
+            return True
         with db.transaction(conn, cfg) as c:
             reply = (
                 handle(
@@ -85,14 +128,37 @@ async def process(conn, bot):
                 if text
                 else "Send text or a shorter Telegram voice note."
             )
-            if reply != "Advice pending.":
+            metric = c.execute(
+                "SELECT * FROM reply_metrics WHERE ref=%s", (str(ref),)
+            ).fetchone()
+            role = metric["route"] if metric else "local"
+            if role not in ("chat", "ask", "work", "advice"):
+                if not metric:
+                    intelligence.mark(c, ref, row["received"], "local", "deterministic")
+                c.execute(
+                    "UPDATE reply_metrics SET latency_ms=%s WHERE ref=%s",
+                    (round(1000 * (monotonic() - started)), str(ref)),
+                )
                 finish_message(c, ref, reply)
                 return True
-        reply, fallback = await ai.advise(conn, cfg, ref, text, row["received"])
+        if role == "advice":
+            reply, fallback = await ai.advise(conn, cfg, ref, text, row["received"])
+            reason = "provider_error" if fallback else "selection"
+            counts, output = {}, None
+        else:
+            reply, reason, counts, output = await reasoning.complete(
+                conn, cfg, ref, row["received"], text, reply, role, payload.get("reply")
+            )
         with db.transaction(conn, cfg) as c:
-            c.execute(
-                "UPDATE conversation_turns SET response=%s,fallback=%s WHERE ref=%s",
-                (reply[:500], fallback, str(ref)),
+            reasoning.persist(
+                c,
+                ref,
+                reply,
+                reason,
+                counts,
+                role,
+                round(1000 * (monotonic() - started)),
+                output,
             )
             finish_message(c, ref, reply)
     except Exception as exc:
@@ -113,10 +179,42 @@ async def process(conn, bot):
     return True
 
 
+async def synthesise(conn, cfg, row):
+    ref = row["turn_ref"]
+    name = ref.split(":")[1]
+    if not cfg.briefing_ai_enabled or name not in ("morning", "evening", "weekly"):
+        return
+    now = datetime.now(UTC)
+    with db.transaction(conn, cfg) as c:
+        if intelligence.mode(c, cfg) not in ("smart", "ai_first"):
+            return
+        if c.execute("SELECT 1 FROM reply_metrics WHERE ref=%s", (ref,)).fetchone():
+            return
+        intelligence.mark(c, ref, now, "review", "pending", True)
+    start = monotonic()
+    # Never send the local digest, which may contain email or calendar material.
+    body, reason, counts, output = await reasoning.complete(
+        conn, cfg, ref, now, name + " briefing", row["body"], "review"
+    )
+    with db.transaction(conn, cfg) as c:
+        reasoning.persist(
+            c,
+            ref,
+            body,
+            reason,
+            counts,
+            "review",
+            round(1000 * (monotonic() - start)),
+            output,
+        )
+        c.execute("UPDATE outbox SET body=%s WHERE id=%s", (body, row["id"]))
+    row["body"] = body
+
+
 async def deliver(conn, bot):
     with db.transaction(conn, bot.cfg) as c:
         row = c.execute(
-            "SELECT * FROM outbox WHERE sent_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND attempts<5 AND retry_at<=now() AND (NOT %s OR turn_ref IS NULL OR left(turn_ref,4)!='job:') ORDER BY id LIMIT 1",
+            "SELECT *, (SELECT subject->>'edit_id' FROM conversation_turns WHERE ref=outbox.turn_ref AND cardinality(sent_ids)=0) AS edit_id FROM outbox WHERE sent_at IS NULL AND (expires_at IS NULL OR expires_at>now()) AND attempts<5 AND retry_at<=now() AND (NOT %s OR turn_ref IS NULL OR left(turn_ref,4)!='job:') ORDER BY id LIMIT 1",
             (jobs.quiet(bot.cfg, datetime.now(UTC)),),
         ).fetchone()
         if not row:
@@ -125,18 +223,33 @@ async def deliver(conn, bot):
             "UPDATE outbox SET attempts=attempts+1,retry_at=now()+%s*interval '1 second' WHERE id=%s",
             (45 * 2 ** row["attempts"], row["id"]),
         )
+    if (row["turn_ref"] or "").startswith("job:") and not row["attempts"]:
+        await synthesise(conn, bot.cfg, row)
     part, remaining = telegram.next_message(row["body"])
     try:
-        sent = await bot.call(
-            "sendMessage",
-            chat_id=bot.cfg.telegram_user_id,
-            text=part,
-            **(
-                {"reply_markup": row["keyboard"]}
-                if not remaining and row["keyboard"] and bot.cfg.workday_enabled
-                else {}
-            ),
-        )
+        kwargs = {"chat_id": bot.cfg.telegram_user_id, "text": part}
+        if (
+            not remaining
+            and row["keyboard"]
+            and (
+                bot.cfg.workday_enabled
+                or row["keyboard"]["inline_keyboard"][0][0]["callback_data"].startswith(
+                    "au:"
+                )
+            )
+        ):
+            kwargs["reply_markup"] = row["keyboard"]
+        if not remaining and row["edit_id"] and not row["attempts"]:
+            try:
+                sent = await bot.call(
+                    "editMessageText", message_id=int(row["edit_id"]), **kwargs
+                )
+            except httpx.HTTPStatusError as error:
+                if error.response.status_code != 400:
+                    raise
+                sent = await bot.call("sendMessage", **kwargs)
+        else:
+            sent = await bot.call("sendMessage", **kwargs)
     except Exception as exc:
         log.warning("Reply deferred (%s)", type(exc).__name__)
     else:
@@ -154,6 +267,10 @@ async def deliver(conn, bot):
                     (remaining, row["id"]),
                 )
             else:
+                c.execute(
+                    "UPDATE reply_metrics SET delivered=now() WHERE ref=%s",
+                    (row["turn_ref"],),
+                )
                 c.execute(
                     "UPDATE outbox SET sent_at=now(),body=NULL WHERE id=%s",
                     (row["id"],),

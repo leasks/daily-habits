@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.3 · Day 4.3 review candidate
+
+- Support timestamp_received and a per-address opt-in for missing email source. Report both assumptions during verification.
+- Allow null or omitted optional coverage and next_call fields and informational coverage notes. Continue rejecting conflicting responses and incomplete windows.
+- See [the upgrade and verification guide](MAILOPOLY_SCHEMA_FIX.md). No schema or SDK change.
+
+
+## 0.4.2 · Day 4.2 review candidate
+
+- Add consent-gated Mailopoly schema probes, filtered field names and separate checks for account, ID, time, email channel and unread flags.
+- Compare MCP response representations and reject conflicts. Share message validation across verification and sync, including zoned email dates and bounded Unix timestamps.
+- Keep unidentified channels and missing dates blocked. See [operator steps](MAILOPOLY_SCHEMA_FIX.md). No migration, credential change or additional dependency.
+
+
+## 0.4.1 · Day 4.1 review candidate
+
+- Record relative intervals from the original message, clarify ambiguous British clocks and keep estimates separate from timed totals.
+- Edit existing records, link overlaps and undo timing changes. Review historical records and calendar plans in a local timeline.
+- Navigate with conversational shortcuts, a private inline menu and configurable action buttons. Install ten native commands explicitly. Add optional one-hour commitment reminders.
+- Add schema 11, preserve the Day 4 release safeguards and rehearse the new journeys offline with make usability-demo. See [the operator handover](DAY_FOUR_ONE_HANDOVER.md).
+
+## 0.4.0 · Day 4 review candidate
+
+- Independent AI and response preferences, original grounded conversation, deeper reasoning, delivery diagnostics and optional scheduled synthesis.
+- Private onboarding, shareable facts, evidence feedback, experiments and aggregate Workday reasoning. Fixed phantom minutes in “I am” and missed “another hour”.
+- Guided Mailopoly diagnostics and confirmed raw-key header construction against support guidance. Live compatibility remains unverified.
+- Schema 10, additive upgrades, rollback checks, offline evaluation and opt-in live synthetic probe.
+
 ## 0.3.0 · Day 3 review candidate
 
 - Optional workday summaries, authenticated button check-ins, explicit overlap corrections, separate meeting totals and combined reviews.

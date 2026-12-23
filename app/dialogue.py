@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from psycopg.types.json import Jsonb
 
-from . import memory
+from . import memory, timing
 from .parsing import Activity, duration
 from .review import opportunities
 
@@ -80,7 +80,22 @@ def answer(c, items, day, cfg, state):
 
     state["ids"] = [a.id for a in items]
     mode = memory.mode(c, cfg, day)
-    msg = "\n".join(describe(a).rstrip(".") + "." for a in items)
+
+    def acknowledgement(a):
+        msg = describe(a).rstrip(".") + "."
+        if a.start_at and a.end_at and a.status == "CONFIRMED":
+            return msg + " " + timing.display(a.start_at, a.end_at, cfg.zone)
+        if a.estimate_start:
+            return (
+                msg
+                + " Estimated "
+                + timing.display(a.estimate_start, a.estimate_end, cfg.zone)
+            )
+        if a.time_window:
+            return msg + " Approximate window · " + a.time_window
+        return msg
+
+    msg = "\n".join(map(acknowledgement, items))
     if len(items) != 1:
         return msg
     a = items[0]

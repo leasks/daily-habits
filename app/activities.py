@@ -1,10 +1,23 @@
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from . import correspondence, dialogue, insights, memory, workday
+from . import (
+    buttons,
+    capabilities,
+    correspondence,
+    dialogue,
+    insights,
+    intelligence,
+    memory,
+    menus,
+    personal,
+    reasoning,
+    reconcile,
+    workday,
+)
 from .parsing import Activity, categories, duration, parse
 from .review import bounds, describe, opportunities, weekly
 from .version import version
@@ -241,12 +254,33 @@ def correct(c, text, cfg):
             return "No open promise there."
         event(c, a.id, "done")
     elif text.startswith("/skip"):
+        if c.execute(
+            "SELECT 1 FROM activities WHERE related_id=%s AND NOT cancelled", (a.id,)
+        ).fetchone():
+            return "Unlink the activities that refer to this entry before skipping it."
         change(c, a, "skip", cancelled=True)
     elif text.startswith("/confirm"):
         if a.all_day:
             return "All-day plan. Log actual minutes with /correct ID 30 minutes."
         change(c, a, "confirm", status="CONFIRMED")
     elif minutes is not None and minutes <= 525600:
+        if (
+            a.estimate_start
+            or a.relation
+            or c.execute(
+                "SELECT 1 FROM activities WHERE related_id=%s AND NOT cancelled",
+                (a.id,),
+            ).fetchone()
+        ):
+            if not minutes:
+                return "Please use a positive duration."
+            updates = reconcile.edit_time(
+                a, f"{minutes} minutes", datetime.now(UTC), cfg
+            )
+            if not reconcile.compatible(c, a.model_copy(update=updates)):
+                return "Check the duration against the linked activity."
+            change(c, a, "duration", **updates)
+            return f"Updated #{a.id}. /undo to reverse."
         change(
             c,
             a,
@@ -259,22 +293,17 @@ def correct(c, text, cfg):
             else None,
             start_at=None if a.all_day else a.start_at,
             all_day=False,
+            timing_precision="explicit"
+            if a.start_at and not a.all_day
+            else "window"
+            if a.time_window
+            else "duration",
         )
     elif category:
         change(c, a, "category", category=category)
     else:
         return "Which duration or category? Try /correct 42 30 minutes."
     return f"Updated #{a.id}. /undo to reverse."
-
-
-HELP = """/workday · /email · /emailstatus · /followups · /waiting
-/mode quiet|balanced|chief · /memory · /remember · /forget
-/goals · /projects · /priorities · /opportunities · /delegate · /version
-/log text · /idea text · /friction text
-/today · /yesterday · /review · /week · /automate
-/commitments · /done ID · /confirm ID · /skip ID
-/correct ID 30 minutes · /category ID Administration · /undo
-/settings · /status · /help"""
 
 
 def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
@@ -289,6 +318,56 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
         return cached["response"]
     state = {}
     response = respond(c, text, now, cfg, ref, source, state, reply)
+    menus.contextual(
+        c,
+        state,
+        capabilities.route(text.strip()).partition(" ")[0],
+        cfg,
+        now.astimezone(cfg.zone).date(),
+    )
+    buttons.build(state)
+    role = state.pop("_role", None)
+    reason = state.pop("_reason", "deterministic")
+    if reason == "private" or intelligence.mode(c, cfg) == "local":
+        c.execute(
+            "UPDATE activities SET ai_excluded=true WHERE source_type IN ('text','voice') AND split_part(source_ref,':',1)=%s",
+            (str(ref),),
+        )
+    if role in ("chat", "ask"):
+        state["reasoned"] = True
+        state.pop("pending", None)
+    if (
+        role
+        or reason in ("private", "work_private", "mail_private", "local_mode", "simple")
+        or intelligence.mode(c, cfg) == "local"
+    ):
+        c.execute(
+            """DELETE FROM interpretation_queue WHERE activity_id IN
+        (SELECT id FROM activities WHERE source_type IN ('text','voice') AND split_part(source_ref,':',1)=%s)""",
+            (str(ref),),
+        )
+    if response == "Advice pending.":
+        role = "advice"
+    if response == "Coaching queued.":
+        role = "coach"
+    control = (
+        capabilities.route(text.strip()).startswith("/")
+        and not role
+        and reason not in ("work_private", "mail_private")
+    )
+    intelligence.mark(
+        c,
+        ref,
+        now,
+        role or ("control" if control else "local"),
+        "pending" if role else reason,
+        bool(role)
+        or (
+            not control
+            and reason
+            not in ("work_private", "mail_private", "private", "deterministic")
+        ),
+    )
     memory.record(
         c,
         ref,
@@ -304,13 +383,51 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
 
 def respond(c, text, now, cfg, ref, source, state, reply):
     text = text.strip()
-    s = text.lower()
-    cmd, _, arg = s.partition(" ")
     day = now.astimezone(cfg.zone).date()
     old = memory.recent(c, now, reply)
+    phrase = capabilities.normal(text)
+    if old.get("placing") and phrase == "change time":
+        return reconcile.respond(c, phrase, now, cfg, old, state)
+    if old.get("batch") and phrase == "review activities":
+        return reconcile.respond(c, phrase, now, cfg, old, state)
+    text = capabilities.route(text)
+    if old.get("compose") and not text.startswith("/"):
+        if phrase in ("stop", "cancel"):
+            return "Cancelled."
+        text = old["compose"] + " " + text
+    s = text.lower()
+    cmd, _, arg = s.partition(" ")
+    if msg := menus.respond(c, cmd, arg, day, cfg, state):
+        return msg
+    if msg := reconcile.respond(
+        c, s if cmd.startswith("/") else phrase, now, cfg, old, state
+    ):
+        return msg
+    if msg := intelligence.command(c, cfg, now, s):
+        return msg
+    if (cmd == "/onboard" or ("interview" in old and not s.startswith("/"))) and (
+        msg := personal.respond(c, cfg, day, text, old, state)
+    ):
+        return msg
     if msg := correspondence.respond(c, s, day, cfg, old, state):
+        state["_reason"] = "mail_private"
         return msg
     if msg := workday.respond(c, s, day, cfg, ref, old, state):
+        state["_reason"] = "work_private"
+        if (
+            cfg.workday_ai_enabled
+            and cfg.workday_enabled
+            and intelligence.mode(c, cfg) in ("smart", "ai_first")
+            and not state.get("keyboard")
+            and (
+                state.get("work_day")
+                or s.startswith(("how ", "what ", "am i ", "which "))
+            )
+            and s != "/workday"
+        ):
+            state["_role"] = "work"
+        return msg
+    if msg := personal.respond(c, cfg, day, text, old, state):
         return msg
     if cmd == "/version":
         return version()
@@ -325,10 +442,30 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         return "Which topic?"
     if msg := memory.manage(c, cfg, day, text, old, state):
         return msg
-    if not cmd.startswith("/"):
-        if msg := dialogue.follow(c, text, now, cfg, old, state):
-            return msg
-        if msg := insights.query(c, s, day, cfg, state):
+    if (
+        not cmd.startswith("/")
+        and not (
+            old.get("reasoned")
+            and s.rstrip("?")
+            in (
+                "can you expand on that",
+                "what would that involve",
+                "how much time would that save",
+            )
+        )
+        and (msg := dialogue.follow(c, text, now, cfg, old, state))
+    ):
+        return msg
+    if msg := reasoning.select(c, cfg, now, text, old, state):
+        return msg
+    if not cmd.startswith("/") and not state.get("_role"):
+        local_cfg = (
+            cfg
+            if intelligence.mode(c, cfg) == "legacy"
+            and state.get("_reason") != "private"
+            else cfg.model_copy(update={"coaching": False})
+        )
+        if msg := insights.query(c, s, day, local_cfg, state):
             return msg
     if cmd == "/review":
         from .review import window
@@ -340,8 +477,6 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         ]
         if plans:
             state.update(ids=plans[:1], pending="calendar")
-    if cmd in ("/help", "/start"):
-        return HELP
     if cmd == "/settings":
         return (
             f"{cfg.timezone} · {cfg.morning} / {cfg.evening} / weekly {cfg.weekly}\n"
@@ -350,7 +485,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     if cmd == "/status":
         row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue)+(SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}'::jsonb) AS waiting,
             (SELECT sum(estimated_usd) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS estimate,
-            (SELECT coalesce(sum(reserved_usd),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
+            (SELECT coalesce(sum(CASE WHEN completed AND estimated_usd>0 THEN estimated_usd ELSE reserved_usd END),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
         metrics = c.execute(
             """SELECT count(*) calls,count(*) FILTER(WHERE NOT completed) incomplete FROM ai_usage WHERE created_at>=date_trunc('day',now())"""
         ).fetchone()
@@ -360,7 +495,23 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         latency = c.execute(
             "SELECT round(avg(latency_ms)) ms FROM conversation_turns WHERE occurred>now()-interval '24 hours'"
         ).fetchone()["ms"]
-        return f"{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'} · workday {'on' if cfg.workday_enabled else 'off'}\n{correspondence.status(c, cfg, day)}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} reserved today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
+        return f"{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'} · workday {'on' if cfg.workday_enabled else 'off'}\n{correspondence.status(c, cfg, day)}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} held or priced today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
+    if cmd == "/remind":
+        if not re.fullmatch(r"#?[0-9]{1,18}", arg):
+            return "Which commitment? Try “remind me about #12”."
+        if not cfg.daily_notification_limit:
+            return "Notifications are disabled in the server settings."
+        row = c.execute(
+            """SELECT a.* FROM activities a JOIN commitments k ON k.activity_id=a.id
+            WHERE NOT k.done AND NOT a.cancelled AND a.id=%s FOR UPDATE""",
+            (int(arg.lstrip("#")),),
+        ).fetchone()
+        if not row:
+            return "No open promise there."
+        a = Activity.model_validate(row)
+        change(c, a, "reminder", reminder_at=now + timedelta(hours=1))
+        buttons.offer_undo(c, state, a.id)
+        return f"Reminder for #{a.id} requested in an hour, subject to quiet hours and daily limits."
     if cmd == "/undo":
         return undo(c)
     if cmd in (
@@ -396,6 +547,11 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             "yesterday" if yesterday else "evening" if cmd == "/review" else "today",
         )
     if cmd == "/coach" and (
+        intelligence.mode(c, cfg) == "local" or reasoning.PRIVATE.search(arg)
+    ):
+        state["_reason"] = "private"
+        return "Coaching unavailable for this input or mode."
+    if cmd == "/coach" and (
         not cfg.coaching or not cfg.openai_api_key or not cfg.daily_budget
     ):
         return "Coaching is disabled. Your activity log still works."
@@ -403,7 +559,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         state.update(coach=True)
         return "Coaching queued."
     if cmd.startswith("/") and cmd not in ("/log", "/idea", "/friction"):
-        return HELP
+        return capabilities.help_text(cfg)
     if cmd in ("/log", "/idea", "/friction"):
         text = text[len(cmd) :].strip()
         if not text:
@@ -432,6 +588,8 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         ).fetchone()
         if pref:
             a.category = pref["value"]
+        if a.status == "CONFIRMED" and a.timing_precision is None:
+            a.timing_precision = "duration" if a.minutes is not None else "unknown"
         if a.kind == "finish":
             running = [
                 Activity.model_validate(r)
@@ -457,6 +615,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
                     c,
                     match,
                     "finish",
+                    timing_precision="relative",
                     kind="activity",
                     end_at=now,
                     minutes=int((now - match.start_at).total_seconds() / 60),
@@ -474,4 +633,19 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             logged.append(a)
     if not logged:
         return "Try /log followed by your observation."
+    if all(
+        a.status == "CONFIRMED" and a.kind not in ("idea", "finish") for a in logged
+    ):
+        state["logged"] = True
+    if any(a.clarification for a in logged):
+        state.pop("_role", None)
+        state["ids"] = [a.id for a in logged]
+        if len(logged) == 1 and state.get("logged"):
+            state["placing"] = logged[0].id
+        return "\n".join(
+            dialogue.describe(a) + ". " + (a.clarification or "") for a in logged
+        )
+    if state.get("_role"):
+        state["ids"] = [a.id for a in logged]
+        return "\n".join(dialogue.describe(a) for a in logged)
     return dialogue.answer(c, logged, day, cfg, state)

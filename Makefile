@@ -43,3 +43,27 @@ $(mail):
 	@$(PY) -m app.cli $@
 passive-capture-demo:
 	@scripts/disposable.sh passive_demo
+
+.PHONY: email-verify intelligence intelligence-demo intelligence-live-eval
+export STAGE PERIOD
+email-verify:
+	@$(PY) -m app.cli email-verify "$${STAGE:-local}"
+intelligence:
+	@$(PY) -m app.cli intelligence "$${PERIOD:-today}"
+intelligence-demo:
+	@scripts/disposable.sh intelligence_demo
+intelligence-live-eval:
+	@scripts/disposable.sh intelligence_live_eval
+
+menu_ops = telegram-menu-preview telegram-menu-install telegram-menu-status telegram-menu-remove
+.PHONY: $(menu_ops) usability-demo
+$(menu_ops):
+	@$(PY) -m app.cli $@
+usability-demo:
+	@scripts/disposable.sh usability_demo
+
+.PHONY: email-schema email-schema-local
+email-schema:
+	@$(PY) -m app.cli email-verify schema
+email-schema-local:
+	@$(PY) -m app.cli email-verify schema-local

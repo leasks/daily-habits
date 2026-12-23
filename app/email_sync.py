@@ -8,15 +8,142 @@ from . import correspondence as mail
 from . import db, mailopoly
 from .mailopoly import CoverageError, Message, Provider, address, authorised, selected
 
+# An unlabelled row with other channel metadata needs separate review.
+AMBIGUOUS_CHANNEL_FIELDS = frozenset(
+    {
+        "kind",
+        "type",
+        "message_type",
+        "provider",
+        "app",
+        "metadata",
+        "app_id",
+        "app_name",
+        "channel_id",
+        "account_type",
+        "mailbox_type",
+        "chat_id",
+        "conversation_id",
+        "platform",
+    }
+)
 
-def validate(data, account, first, last, offset, limit, cfg):
+
+def normalise(row, account, first, last, cfg, report=None):
+    """Independent evidence checks, then one conversion for both verification and sync."""
+    from pydantic import ValidationError
+
+    from .mail_schema import timestamp
+
+    if not isinstance(row, dict) or account not in selected(cfg):
+        raise CoverageError
+    time_key = "date" if "date" in row else "timestamp_received"
+    stamp, format_info = timestamp(row.get(time_key))
+    if (
+        "date" in row
+        and "timestamp_received" in row
+        and timestamp(row["timestamp_received"])[0] != stamp
+    ):
+        stamp, format_info = None, "conflicting timestamps"
+    matched = (
+        isinstance(row.get("account"), str) and row["account"].casefold() == account
+    )
+    assumed = (
+        matched
+        and "source" not in row
+        and cfg.mailopoly_email_only_account.strip().casefold() == account
+    )
+
+    identifier = row.get("email_id")
+    channel = (
+        (row.get("source") == "email" or assumed)
+        and (not assumed or AMBIGUOUS_CHANNEL_FIELDS.isdisjoint(row))
+        and row.get("app_context") is None
+        and row.get("result_source", "local") == "local"
+        and all(
+            row.get(key, "email") == "email"
+            for key in ("channel", "channel_type", "message_source", "source_type")
+        )
+        and row.get("is_email", True) is True
+    )
+    checks = {
+        "Account filtering": matched,
+        "Message identifier": isinstance(identifier, str)
+        and bool(identifier.strip())
+        and len(identifier) <= 512,
+        "Timestamp mapping": stamp is not None and first <= stamp.date() <= last,
+        "Email channel identity": channel,
+    }
+    if report is not None:
+        for name, passed in checks.items():
+            if report.get(name) != "FAIL":
+                report[name] = "PASS" if passed else "FAIL"
+        if assumed and channel:
+            report["Channel basis"] = "ASSUMED (email-only account)"
+        if channel and "Channel basis" in report:
+            report["Email channel identity"] = "ASSUMED"
+        if time_key == "timestamp_received" and time_key in row:
+            report["Time basis"] = "ASSUMED (timestamp_received)"
+        if report.get("Unread indicator present") != "ABSENT":
+            report["Unread indicator present"] = (
+                "PASS"
+                if any(type(row.get(k)) is bool for k in ("read", "is_read", "unread"))
+                else "ABSENT"
+            )
+        if not checks["Timestamp mapping"]:
+            print(
+                "Require date or timestamp_received with explicit zone in the requested UTC window ·",
+                format_info if time_key in row else "missing",
+            )
+        if not channel:
+            print(
+                "Check source, email-only account selection and conflicting channel or app metadata."
+            )
+        if not checks["Account filtering"]:
+            print("Require a matching explicit account on each row.")
+    if (
+        not all(checks.values())
+        or row.get("untrusted")
+        or row.get("folder") in ("spam", "deleted")
+    ):
+        raise CoverageError
+    fields = {
+        k: row[k]
+        for k in Message.model_fields
+        if k in row and row[k] is not None and k != "snippet"
+    }
+    fields["date"] = stamp
+    if assumed:
+        fields["source"] = "assumed_email"
+    if cfg.mailopoly_content_mode == "snippet" and isinstance(row.get("snippet"), str):
+        fields["snippet"] = row["snippet"][:400]
+    try:
+        msg = Message.model_validate(fields)
+    except ValidationError:
+        raise CoverageError from None
+    if not address(msg.sender_email):
+        raise CoverageError
+    if msg.sent_by_user is None:
+        if row.get("email_type") in ("sent", "received"):
+            msg.sent_by_user = row["email_type"] == "sent"
+        else:
+            msg.sent_by_user = msg.sender_email.casefold() == account
+    return msg
+
+
+def validate(data, account, first, last, offset, limit, cfg, *, report=None):
     if account not in selected(cfg):
         raise PermissionError
+    batch = data.get("results")
+    if not isinstance(batch, list) or len(batch) > limit:
+        raise CoverageError
+    messages = [normalise(row, account, first, last, cfg, report) for row in batch]
+    if report is not None:
+        report["Message schema"] = "PASS" if messages else "BLOCKED"
+        report["Coverage"] = "FAIL"
     if any(
         data.get(k)
         for k in (
-            "coverage",
-            "next_call",
             "ignored_operators",
             "ignored_filters",
             "partial",
@@ -28,6 +155,13 @@ def validate(data, account, first, last, offset, limit, cfg):
         )
     ):
         raise CoverageError
+    # The indexed search normally includes a human-readable coverage note.
+    # Only structured evidence establishes whether the window is complete.
+    if any(data.get(k) is not None for k in ("coverage", "next_call")) or (
+        data.get("coverage_note") is not None
+        and not isinstance(data["coverage_note"], str)
+    ):
+        raise CoverageError
     if data.get("complete") is False or data.get("coverage_complete") is False:
         raise CoverageError
     if (
@@ -35,8 +169,10 @@ def validate(data, account, first, last, offset, limit, cfg):
         or date.fromisoformat(data["indexed_history_start"][:10]) > first
     ):
         raise CoverageError
-    batch = data["results"]
-    count = data["total_count"]
+    if report is not None:
+        report["Coverage"] = "PASS"
+        report["Pagination"] = "FAIL"
+    count = data.get("total_count")
     if (
         type(count) != int
         or type(data.get("offset")) != int
@@ -47,41 +183,6 @@ def validate(data, account, first, last, offset, limit, cfg):
         or (not batch and count > offset)
     ):
         raise CoverageError
-    messages = []
-    for row in batch:
-        if (
-            not isinstance(row, dict)
-            or not isinstance(row.get("account"), str)
-            or row["account"].casefold() != account
-            or row.get("source") != "email"
-            or row.get("app_context") is not None
-            or row.get("result_source", "local") != "local"
-            or row.get("untrusted")
-            or row.get("folder") in ("spam", "deleted")
-        ):
-            raise CoverageError
-        # Drop provider extras before validation. Never request message details.
-        fields = {
-            k: row[k]
-            for k in Message.model_fields
-            if k in row and row[k] is not None and k != "snippet"
-        }
-        if cfg.mailopoly_content_mode == "snippet" and isinstance(
-            row.get("snippet"), str
-        ):
-            fields["snippet"] = row["snippet"][:400]
-        msg = Message.model_validate(fields)
-        if (
-            not address(msg.sender_email)
-            or not first <= msg.date.astimezone(UTC).date() <= last
-        ):
-            raise CoverageError
-        if msg.sent_by_user is None:
-            if row.get("email_type") in ("sent", "received"):
-                msg.sent_by_user = row["email_type"] == "sent"
-            else:
-                msg.sent_by_user = msg.sender_email.casefold() == account
-        messages.append(msg)
     return sorted(messages, key=lambda x: x.date), count
 
 

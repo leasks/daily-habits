@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, time, timedelta
 
-from . import email_sync, memory, workday
+from . import email_sync, memory, personal, workday
 from .activities import history, report
 from .db import queue
 from .review import window
@@ -76,6 +76,8 @@ def tick(c, cfg, now):
                 queue(c, prompt, expires, ref, state["keyboard"])
                 continue
             response = report(c, day, cfg, name, True)
+            if name in ("evening", "weekly"):
+                response += personal.due(c, day)
             # Avoid repeating an empty daily digest on consecutive days.
             if name in ("morning", "evening") and response.splitlines()[1:] == [
                 "Nothing recorded here yet."
@@ -100,6 +102,36 @@ def tick(c, cfg, now):
                     subject = {"ids": plans[:1], "pending": "calendar"}
             memory.record(c, ref, now, "", response, subject)
             queue(c, response, expires, ref)
+    # Owner-requested reminders use the same notification cap and private outbox.
+    if cfg.daily_notification_limit and not quiet(cfg, now):
+        pending = c.execute(
+            """SELECT a.id,a.title,a.reminder_at FROM activities a JOIN commitments k ON k.activity_id=a.id
+               WHERE NOT k.done AND NOT a.cancelled AND a.reminder_at<=%s
+               ORDER BY a.reminder_at LIMIT 1 FOR UPDATE""",
+            (now,),
+        ).fetchone()
+        if (
+            pending
+            and c.execute(
+                """INSERT INTO scheduled_job_runs(user_id,job,day)
+              SELECT aurora_uid(),%s,%s WHERE (SELECT count(*) FROM scheduled_job_runs WHERE day=%s)<%s
+              ON CONFLICT DO NOTHING""",
+                (
+                    f"remind-{pending['id']}-{int(pending['reminder_at'].timestamp())}",
+                    day,
+                    day,
+                    cfg.daily_notification_limit,
+                ),
+            ).rowcount
+        ):
+            aid = pending["id"]
+            c.execute("UPDATE activities SET reminder_at=NULL WHERE id=%s", (aid,))
+            queue(
+                c,
+                f"Commitment #{aid} · {pending['title'][:180]}",
+                now + timedelta(hours=2),
+                f"job:remind:{aid}:{day}",
+            )
     c.execute("DELETE FROM outbox WHERE expires_at<=%s", (now,))
     c.execute(
         "UPDATE personal_logs SET payload=NULL WHERE processed AND payload IS NOT NULL AND received<now()-%s*interval '1 day'",

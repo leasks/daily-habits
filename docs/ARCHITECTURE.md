@@ -31,11 +31,11 @@ The administrator owns schema and singleton mapping. The OS account aurora uses 
 
 ## Interpretation and reviews
 
-London dates are calculated with zoneinfo. Timed intervals use UTC, clip at local midnight and assign overlaps to earliest start then lowest ID. Ambiguous clocks stay unplaced. Durations without start times appear separately and may overlap. Never add those figures to timed totals. Missing time is unknown. Calendar plans stay out of totals until confirmed. Manual corrections write an event and support last-change undo. Category changes teach an exact topic preference.
+London dates are calculated with zoneinfo. Timed intervals use UTC, clip at local midnight and assign overlaps to earliest start then lowest ID. Ambiguous clocks require clarification. Durations without start times appear separately and may overlap. Never add those figures to timed totals. Missing time is unknown. Calendar plans stay out of totals until confirmed. Manual corrections write an event and support last-change undo. Category changes teach an exact topic preference.
 
 Deterministic rules handle common UK phrases, multiple clauses, commands and a small set of questions. Unclassified notes can receive a validated, inferred label asynchronously. AI never supplies SQL, executable commands, durations or attendance. Optional /coach uses role-specific prompts on the question plus bounded relevant context. It does not reproduce historical questionnaires or memory updates.
 
-Weekly review considers seven local dates and looks back up to 56 days for repetition. Pattern groups include reports, weekly figures, availability, email and information searches. Other topics use normalised words. Rank by scenario minutes then friction. Show one actionable proposal plus protected time. A trial assumes 25% of the larger of the timed union and one largest unplaced duration, truncated to whole minutes and multiplied by 52 for a year. Estimates are not additive. Unknown effort, cognitive burden, payback and verified savings stay unknown. Approval only changes state. No action runs automatically.
+Weekly review considers seven local dates and looks back up to 56 days for repetition. Pattern groups include reports, weekly figures, availability, email and information searches. Other topics use normalised words. Rank by scenario minutes then friction. Show one actionable proposal plus protected time. A trial assumes 25% of the larger of the timed union and the largest eligible duration without confirmed times, truncated to whole minutes and multiplied by 52 for a year. Estimates are not additive. Unknown effort, cognitive burden, payback and verified savings stay unknown. Approval only changes state. No action runs automatically.
 
 ## Day 2 conversation path
 
@@ -79,3 +79,19 @@ flowchart LR
 ```
 
 Migration 009 adds forced owner policies on work_checkins, email_sources, email_progress and follow_ups, plus nullable work attributes and an outbox keyboard. Existing IDs and data remain in place. The sync lock is distinct from calendar, conversation and polling locks. Provider calls happen outside transactions. A failed search cannot roll back scheduled summaries. Follow-ups are separate from manual commitments and share a review surface. No mailbox text enters model prompts. No external action follows from an observation.
+
+## Day 4 conversation path
+
+The [routing audit](AI_ARCHITECTURE_AUDIT.md) supersedes earlier advice descriptions for enhanced modes. app/activities.py handles controls, known facts and local capture. app/personal.py owns interviews, hypotheses and trials. app/reasoning.py selects a bounded evidence packet and validates a strict Answer. app/worker.py separates PostgreSQL transactions from provider awaits and records final delivery. app/ai.py authorises spend and reconciles successful priced usage. app/intelligence.py reports content-free decisions and costs.
+
+Migration 010 extends activities, knowledge and ai_usage. Forced owner policies protect reply_metrics and experiments. The restore rehearsal includes both. No new queue service, required package or timer. Scheduled synthesis reads independent permitted evidence in the worker. app/email_verify.py has no database connection. Only a separately confirmed probe may test indexed search before normal search is verified.
+
+## Day 4.1 timing and interaction
+
+The Telegram ingress timestamp is the original message date. The local registry routes owner commands and recognised phrases before external reasoning. Domain handlers retain permission and confirmation checks. Separate owner preferences select the amount of interaction, response style and AI processing. No model or imported text can supply a button action. See [menu operations](TELEGRAM_MENU.md).
+
+Activities retain their IDs. Migration 011 adds nullable precision, estimate endpoints, window, relationship, linked ID and commitment reminder time. Existing table grants and forced RLS still apply. No additional restore table is needed. Elapsed time uses UTC instants, including values loaded in another database session time zone. Local date boundaries and wall clocks use Europe/London by default. [Reconciliation](ACTIVITY_RECONCILIATION.md) explains the eligibility and accounting rules.
+
+A transaction stores the keyboard and nonce-indexed actions on the conversation turn. The normal outbox sends the keyboard on the last chunk and records the returned message ID. A callback acquires the same advisory lock as text, checks the delivered private message and expiry, then consumes the keyboard and records the next turn atomically. Record buttons compare the row transaction ID and latest activity event. Old Undo buttons cannot undo a different event. A typed reply retires an outstanding review question. Telegram acknowledgements and optional message edits occur outside the transaction. A transport retry can still duplicate a displayed message. Its nonce can only be consumed once.
+
+An explicit one-hour commitment reminder records reminder_at through the existing event history. The minute timer checks outstanding commitments, quiet hours and the daily limit, then clears the request and enqueues a bounded reminder in one transaction. No new timer or public endpoint is required.

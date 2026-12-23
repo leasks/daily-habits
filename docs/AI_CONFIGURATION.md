@@ -1,0 +1,24 @@
+# Configuring conversational intelligence
+
+Keep settings in /etc/aurora/aurora.env via sudoedit. Restart aurora.service after edits. Never source this file. A new installation using .env.example starts local. Omitting AI_PROCESSING_MODE retains legacy Day 3 routing, including any previously enabled coaching, background labelling or transcription. No budget or key is added during upgrade.
+
+| Private Telegram choice | Behaviour |
+|---|---|
+| /ai local | Blocks external conversation, coaching, classification and synthesis. Voice transcription has its own switch |
+| /ai smart | Short simple logs and acknowledgements stay local. Questions, reflections and complex observations qualify for AI |
+| /ai first | Eligible ordinary conversation uses AI. Exact controls, corrections, privacy exclusions and simple confirmations stay local |
+| /mode quiet, balanced or chief | Adjust brevity and challenge independently |
+| /ask followed by a question | Deeper reasoning in either enhanced mode. A follow-up can use recent delivered exchanges |
+| /ai | Effective preferences, models, external voice and permissions |
+
+Persistent Telegram choices override the initial environment defaults. Use /ai local to reverse activation. Set VOICE_ENABLED=false to prevent voice downloads and transcription. DAILY_BUDGET=0 disables paid calls across all modes. Enabling AI can resume older pending classification and coaching. Review queues first. Jobs inherit provider settings at the next invocation.
+
+## Model roles
+
+Classification uses CLASSIFICATION_MODEL or LLM_MODEL. Chat, explicit coaching and work use CONVERSATIONAL_MODEL or LLM_MODEL. /ask uses REASONING_MODEL or chat. Scheduled synthesis uses REVIEW_MODEL, then reasoning, then chat. TRANSCRIPTION_MODEL is separate. Empty optional role values inherit. Text uses Responses with store=false, strict JSON Schema for conversation and classification, no tools and no unsupported temperature or reasoning switches. Explicit /coach is free text. Transcription uses audio/transcriptions. AI_TIMEOUT bounds the provider request, normally 35 seconds. RESPONSE_TOKENS defaults to 4096 including any reasoning tokens. Classification uses 600. Chat context defaults to 1800 characters beyond the current question and framing. Deep and review context use the larger of that and REASONING_CONTEXT_CHARS, normally 8000.
+
+**Verification limit.** The Cloud network denied the current [model catalogue](https://developers.openai.com/api/docs/models), [Responses reference and usage](https://developers.openai.com/api/reference/resources/responses/methods/create/), [structured output guide](https://platform.openai.com/docs/guides/structured-outputs) and [pricing](https://openai.com/api/pricing/) with HTTP 403. Existing identifiers gpt-4.1-mini and gpt-4o-mini-transcribe come from the repository. Availability, pricing and model-specific compatibility need independent confirmation. No new model ID was guessed.
+
+**Cost-conscious starting point.** Keep the existing working LLM_MODEL, leave optional roles empty and use SMART. Retain the existing transcription model if needed. Do not replace a working setting with a sample default.
+
+**Quality-first starting point.** Use AI_FIRST and CHIEF. Retain the working conversation model initially. Compare a currently available structured-output model in the synthetic evaluation before putting its verified ID into REASONING_MODEL and REVIEW_MODEL. Check completion, latency and cost before changing chat. Role selection is explicit. No premium escalation or cross-model retry occurs. Use [cost controls](AI_COSTS.md) and [acceptance checks](../DAY_FOUR_HANDOVER.md).

@@ -11,6 +11,21 @@ from pydantic import BaseModel, Field, SecretStr, field_validator
 class Settings(BaseModel):
     preferred_name: str = Field(default="Stephen", max_length=50)
     response_mode: Literal["quiet", "balanced", "chief"] = "balanced"
+    ai_processing_mode: Literal["legacy", "local", "smart", "ai_first"] = "legacy"
+    reasoning_model: str = ""
+    review_model: str = ""
+    reasoning_context_chars: int = Field(default=8000, ge=1000, le=24000)
+    workday_ai_enabled: bool = False
+    workday_ai_context: Literal["aggregates"] = "aggregates"
+    briefing_ai_enabled: bool = False
+    voice_enabled: bool = True
+    conversation_daily_cap: Decimal = Field(default=Decimal(0), ge=0)
+
+    @field_validator("ai_processing_mode", mode="before")
+    @classmethod
+    def normalise_ai_mode(cls, value):
+        return value.casefold() if isinstance(value, str) else value
+
     classification_model: str = ""
     conversational_model: str = ""
     context_chars: int = Field(default=1800, ge=100, le=6000)
@@ -64,6 +79,7 @@ class Settings(BaseModel):
         "https://mcp.mailopoly.com", "https://mcp.mailopoly.com/"
     ] = "https://mcp.mailopoly.com"
     mailopoly_allowed_accounts: str = ""
+    mailopoly_email_only_account: str = ""
     mailopoly_search_verified: bool = False
     mailopoly_scheduled: bool = False
     mailopoly_sync_interval_minutes: int = Field(default=60, ge=15, le=1440)

@@ -1,8 +1,10 @@
 # Aurora 0.3.0 · Day 3 handover
 
+> Historical instructions for 0.3.0. [Day 4](DAY_FOUR_HANDOVER.md) supersedes the key-format uncertainty and separate-client steps below. Mailopoly support confirmed Bearer authentication and Read-only key setup. Live mailbox verification is still required.
+
 **Review [PR #19](https://github.com/leasks/daily-habits/pull/19) against main. No production changes were made.** You can upgrade the core and try Workday independently. Both new inputs default off. The [official Mailopoly guides](docs/MAILOPOLY.md) were accessible on 22 December 2026. No live account was used.
 
-**Mailopoly decision.** The public endpoint, Streamable HTTP and developer keys in the Authorization header are documented. Keep message searches off until you confirm the exact Bearer format, read-only key scope, personal mailbox identity and unread-state preservation. Section 7 now includes a check that validates search inputs without retrieving messages.
+**Mailopoly decision.** The public endpoint, Streamable HTTP and developer keys in the Authorization header are documented. Product support subsequently confirmed Bearer and read-only key setup. Keep search off until actual permissions, mailbox identity and unread-state preservation are verified. Section 7 now includes a check that validates search inputs without retrieving messages.
 
 ## QUICK START FOR STEPHEN
 
@@ -128,7 +130,7 @@ Use /workday for buttons. For a real working day, give a genuine high-level summ
 
 [Mailopoly’s MCP page](https://www.mailopoly.com/mcp/) and [guide for scheduled jobs](https://www.mailopoly.com/agents/any-agent/) confirm https://mcp.mailopoly.com over Streamable HTTP. A headless client can supply a developer API key in the Authorization header. Aurora uses only that origin. Skip the Switchboard registration steps. Registration requires permission to make changes, which Aurora does not need.
 
-**Before entering a key**, confirm with Mailopoly that the developer key supports `Authorization: Bearer <key>`, reading only and independent revocation. The public pages do not show the literal prefix or key-issuance steps. If any check fails, leave Mailopoly disabled. Use a separate personal-only connection with an active plan or trial. A connection may include all linked mailboxes and apps. Never include employer systems. Your ChatGPT connection cannot authorise Ubuntu. See [provider evidence and limits](docs/MAILOPOLY.md).
+**Before entering a key**, review [the updated support guidance](docs/MAILOPOLY.md). Use a raw developer key with Read permission only. The Day 3 code adds the Bearer prefix. If any check fails, leave Mailopoly disabled. Use a separate personal-only connection with an active plan or trial. A connection may include all linked mailboxes and apps. Never include employer systems. Your ChatGPT connection cannot authorise Ubuntu. See [provider evidence and limits](docs/MAILOPOLY.md).
 
 If proceeding, install only the optional SDK in the managed venv. First inspect the constrained dry run. Do not accept replacement or removal of existing packages. Use your reviewed dependency file, a trusted package source and a maintenance window. The privileged installation below is an operator step, separate from the release driver.
 
