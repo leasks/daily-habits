@@ -144,7 +144,7 @@ def pin(target):
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
         'VERSION = "0.6.0"' in metadata and "SCHEMA = 13" in metadata,
-        "Expected a compatible Day 5 release",
+        "Expected a compatible Day 6 release",
     )
     return sha
 
@@ -472,6 +472,17 @@ def apply(args):
     STORE.mkdir(mode=0o755, exist_ok=True)
     lock = (STORE / "lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    require(
+        not any(
+            active(name)
+            for name in (
+                "aurora-commission.timer",
+                "aurora-commission.service",
+                "aurora-engineering.socket",
+            )
+        ),
+        "Stop the optional builder before upgrading or rolling back.",
+    )
     schema = checks(LIVE)
     require((LIVE / "app/version.py").is_file(), "Install Day 2 first")
     before = files(LIVE)

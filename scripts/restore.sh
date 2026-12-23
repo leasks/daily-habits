@@ -44,6 +44,8 @@ echo 'PASS isolated restore and migration. Staging cluster will be discarded.'
 # A separate, opt-in export for operator-reviewed transfer to a NEW database.
 if [[ ${3:-} == --export-data ]]; then
  [[ ${4:-} == /* && ! -e $4 && ! -L $4 ]] || fail 'Supply a new absolute destination'
+ # A restored database must never replay a paid approval or a delivered button.
+ psql -Xq -v ON_ERROR_STOP=1 -c "UPDATE engineering_jobs SET status='cancelled' WHERE status IN ('scheduled','running'); UPDATE conversation_turns SET subject=subject-'ui'-'offer' WHERE subject ? 'offer';" >/dev/null
  export_tmp=$(mktemp "$(dirname "$4")/.transfer.XXXXXXXX")
  trap 'rm -f -- "$export_tmp"; cleanup' EXIT
  tables=(users daily_checkins daily_reflections memories coach_outputs activities projects activity_events personal_logs commitments automation_opportunities user_preferences integration_sync_state scheduled_job_runs ai_usage interpretation_queue aurora_owner knowledge conversation_turns work_checkins email_progress email_sources follow_ups experiments reply_metrics attention proactive_runs daily_plans decisions holidays engineering_jobs)

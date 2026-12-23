@@ -27,10 +27,10 @@ def test_workday_override_and_stale_delivery(conn):
         subject = c.execute(
             "UPDATE conversation_turns SET sent_ids=ARRAY[1]::bigint[] WHERE ref='101' RETURNING subject"
         ).fetchone()["subject"]
-        cb = dict(
-            callback=subject["keyboard"]["inline_keyboard"][0][0]["callback_data"],
-            message_id=1,
-        )
+        cb = {
+            "callback": subject["keyboard"]["inline_keyboard"][0][0]["callback_data"],
+            "message_id": 1,
+        }
         assert "Workday only" in menus.callback(c, cb, now, cfg, 102, {})
         assert not buttons.consume(c, cb, now)
         assert not proactive.valid(c, cfg, row, now)

@@ -129,7 +129,16 @@ def respond(c, day, s, old, state):
     if old.get("return_question") and s in ("yes", "no", "last day off"):
         return choose(c, day, state, old, "return" if s == "yes" else "last")
     if s in ("/holiday", "/holiday status", "show my upcoming holidays"):
-        return status(c, day)
+        suggestion = c.execute(
+            """SELECT day FROM activities WHERE source_type='calendar' AND status='PLANNED' AND NOT cancelled
+            AND day BETWEEN %s AND %s AND title ILIKE '%%holiday%%' ORDER BY day LIMIT 1""",
+            (day, day + 30 * DAY),
+        ).fetchone()
+        return status(c, day) + (
+            f"\nCalendar suggests leave on {suggestion['day']}. Confirm dates yourself."
+            if suggestion
+            else ""
+        )
     if s in (
         "cancel holiday mode",
         "i'm back at work",

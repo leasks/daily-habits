@@ -232,6 +232,12 @@ def test_backup_restore(conn, tmp_path):
         activities.handle(c, "I will call today", now, settings(), 4)
         activities.handle(c, "I've decided to delegate reporting", now, settings(), 5)
         activities.handle(c, "yes", now, settings(), 6)
+        c.execute(
+            "INSERT INTO holidays(user_id,first_day,return_day,full_mode,release_hours,late,pause_builder) VALUES(aurora_uid(),current_date+365,current_date+366,false,false,false,false)"
+        )
+        c.execute(
+            """INSERT INTO engineering_jobs(user_id,brief,policy,created_at) VALUES(aurora_uid(),'{}','{}',now())"""
+        )
         jobs.tick(c, settings(), now)
     subprocess.run(["scripts/backup.sh", "--fixture"], check=True)
     backup = next(Path(os.environ["PGHOST"]).glob("aurora-*.dump"))
@@ -251,6 +257,8 @@ def test_backup_restore(conn, tmp_path):
         and b"reply_metrics|6" in output
         and b"daily_plans|1" in output
         and b"decisions|1" in output
+        and b"holidays|1" in output
+        and b"engineering_jobs|1" in output
         and b"attention|1" in output
         and b"proactive_runs|1" in output
         and b"follow_ups|1" in output

@@ -202,6 +202,7 @@ def contextual(c, state, cmd, cfg, day):
             add(
                 state,
                 ("Investigate", "opportunity investigate"),
+                ("Prepare brief", "eng propose " + state["opportunity"]),
                 ("Dismiss", "opportunity dismiss"),
             )
         buttons.offer_undo(c, state, ids[-1])
@@ -243,6 +244,13 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "eng":
+        from . import commission
+
+        try:
+            return commission.action(c, cfg, stamp, old, state, value, button=True)
+        except (ValueError, OverflowError):
+            return "Review the schedule and project in /builder."
     if key == "leave":
         from . import holidays
 

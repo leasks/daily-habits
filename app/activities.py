@@ -400,7 +400,11 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     day = now.astimezone(cfg.zone).date()
     old = memory.recent(c, now, reply)
     phrase = capabilities.normal(text)
-    from . import holidays
+    from . import commission, holidays
+
+    if answer := commission.respond(c, cfg, now, text, phrase, old, state):
+        state["_reason"] = "private"
+        return answer
 
     if answer := holidays.respond(c, day, phrase, old, state):
         state["_reason"] = "private"
