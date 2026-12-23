@@ -126,10 +126,15 @@ flowchart LR
     Owner[Private Telegram] --> Nonce[Delivered action and reviewed revision]
     Nonce --> DB[(PostgreSQL engineering_jobs)]
     Timer[Optional minute timer] --> Dispatcher[Aurora dispatcher]
+    SSH[Owner starts approved ID] --> Dispatcher
     Dispatcher --> DB
     Dispatcher <-->|Narrow Unix socket| Runner[Single-use aurora-builder service]
     Mirror[Approved local bare repository] --> Runner
-    Runner --> Jail[Disconnected Codex workspace]
+    Runner -->|chatgpt| Client[Trusted CLI with empty checkout and restricted children]
+    Identity[Private Codex login] --> Client
+    Client --> Subscription[Official ChatGPT provider]
+    Client -->|Proposed text replacements| Check
+    Runner -->|api_key| Jail[Disconnected Codex workspace]
     Jail --> Gateway[Per-job Responses gateway]
     Gateway --> API[OpenAI API]
     Runner --> Check[Independent diff and optional isolated tests]

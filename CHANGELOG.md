@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 · Day 6.1 review candidate
+
+- Add explicit disabled, ChatGPT and separate API modes. Bind billing and supervised or timer launch to one-use approval. Expire incompatible approvals. No automatic API fallback.
+- Isolate the official CLI from project execution, add protected device login, offline probes and a separately confirmed subscription acceptance test. Keep Codex 0.180.0 and schema 13.
+- Allow 256 named sources, 32 writable paths and selected Python, TypeScript and Node checks. Add per-mode usage, failure reporting and runtime comparison. See [operator handover](DAY_SIX_ONE_HANDOVER.md).
+
 ## 0.6.0 · Day 6 review candidate
 
 - Add private engineering briefs, one-use scheduled approvals, optional isolated Codex execution, local patch review and linked trials. Both execution switches default off.

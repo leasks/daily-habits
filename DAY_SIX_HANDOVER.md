@@ -1,6 +1,8 @@
 QUICK START FOR STEPHEN
 =======================
 
+> Historical 0.6.0 instructions only. The API requirement below applied to that gateway implementation. Use [Day 6.1](DAY_SIX_ONE_HANDOVER.md) for current installation, ChatGPT login and billing. Do not mix release commands.
+
 **Aurora 0.6.0 · schema 13 · [PR #23](https://github.com/leasks/daily-habits/pull/23) into main.** The core upgrade includes Holiday Mode and private commissioning. The builder stays off unless you install it separately and enable both switches. No change was made to the Mac mini. Start in a private Ubuntu SSH session as your ordinary login user.
 
 ~~~bash
