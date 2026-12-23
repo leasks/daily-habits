@@ -1,0 +1,11 @@
+# Aurora Ledger optional
+[Unit]
+Description=Maintain the short-lived Ledger report
+
+[Timer]
+OnActiveSec=1s
+OnUnitActiveSec=2min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

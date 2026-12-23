@@ -24,7 +24,7 @@ SERVICES = [
 ]
 JOBS = [name.replace(".timer", ".service") for name in SERVICES[1:]]
 ALLOWED = re.compile(
-    r"(?:app/\w+\.py|sql/(?:migrations/)?[\w.-]+\.sql|scripts/[\w-]+\.(?:sh|py)|systemd/aurora[\w-]*\.(?:timer|service)|Makefile|requirements\.txt)"
+    r"(?:app/ledger\.css|app/landscape\.svg|ledger/aurora-ledger(?:-refresh)?\.(?:timer|service)|app/\w+\.py|sql/(?:migrations/)?[\w.-]+\.sql|scripts/[\w-]+\.(?:sh|py)|systemd/aurora[\w-]*\.(?:timer|service)|Makefile|requirements\.txt)"
 )
 REMOTES = {
     "git@github.com:leasks/daily-habits",
@@ -58,7 +58,15 @@ def version(root=None):
 
 def files(root):
     result = {}
-    for folder in ("app", "sql", "scripts", "systemd", "Makefile", "requirements.txt"):
+    for folder in (
+        "app",
+        "sql",
+        "scripts",
+        "systemd",
+        "ledger",
+        "Makefile",
+        "requirements.txt",
+    ):
         base = root / folder
         require(not base.is_symlink(), "Unexpected symlink")
         for path in sorted(base.rglob("*") if base.is_dir() else [base]):
@@ -143,8 +151,8 @@ def pin(target):
     sha = output("git", "rev-parse", "FETCH_HEAD^{commit}")
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
-        'VERSION = "0.6.1.1"' in metadata and "SCHEMA = 13" in metadata,
-        "Expected a compatible Day 6 release",
+        'VERSION = "0.7.0"' in metadata and "SCHEMA = 13" in metadata,
+        "Expected a compatible Day 7 release",
     )
     return sha
 
@@ -157,7 +165,7 @@ def plan(command, target):
     )
     sha = pin(target)
     installed = version()
-    print("Installed", installed, "\nProposed", sha, "0.6.1.1 · schema 13")
+    print("Installed", installed, "\nProposed", sha, "0.7.0 · schema 13")
     previous = installed.split()[0]
     if re.fullmatch("[a-f0-9]{40}", previous):
         run("git", "diff", "--stat", previous, sha)
@@ -178,6 +186,23 @@ def plan(command, target):
             )
             tar.extractall(root, filter="data")
         candidate = files(root)
+        require(
+            {
+                "app/ledger.css",
+                "app/landscape.svg",
+                "app/ledger_web.py",
+                "app/ledger_view.py",
+                "app/ledger_export.py",
+                "app/ledger_metrics.py",
+                "scripts/ledger_install.sh",
+                "scripts/ledger_key.py",
+                "ledger/aurora-ledger.service",
+                "ledger/aurora-ledger-refresh.service",
+                "ledger/aurora-ledger-refresh.timer",
+            }
+            <= candidate.keys(),
+            "Incomplete Ledger packaging",
+        )
         before = files(LIVE) if LIVE.exists() else {}
         for key in sorted(before.keys() | candidate.keys()):
             if before.get(key) != candidate.get(key):
@@ -476,6 +501,9 @@ def apply(args):
         not any(
             active(name)
             for name in (
+                "aurora-ledger.service",
+                "aurora-ledger-refresh.timer",
+                "aurora-ledger-refresh.service",
                 "aurora-commission.timer",
                 "aurora-commission.service",
                 "aurora-engineering.socket",
@@ -484,7 +512,7 @@ def apply(args):
                 "aurora-codex@*.service",
             )
         ),
-        "Stop the optional builder before upgrading or rolling back.",
+        "Stop the optional Ledger and builder before upgrading or rolling back.",
     )
     schema = checks(LIVE)
     require((LIVE / "app/version.py").is_file(), "Install Day 2 first")
@@ -512,7 +540,7 @@ def apply(args):
             files(candidate)["requirements.txt"] == before["requirements.txt"],
             "Dependencies changed",
         )
-        label = sha + " 0.6.1.1"
+        label = sha + " 0.7.0"
     else:
         candidate = STORE / (STORE / "previous").read_text().strip()
         require(
@@ -556,7 +584,7 @@ if __name__ == "__main__":
         action = sys.argv[1]
         if action == "version":
             print(
-                "Aurora 0.6.1.1 · source",
+                "Aurora 0.7.0 · source",
                 output("git", "rev-parse", "--short", "HEAD")
                 if Path(".git").exists()
                 else "installed files",
