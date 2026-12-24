@@ -212,3 +212,155 @@ def test_work_correction(conn):
     assert history(conn)[0].minutes == 75
     say(conn, "/undo", 3)
     assert history(conn)[0].minutes == 90
+
+
+@pytest.mark.parametrize(
+    "signal,auto,delegate",
+    [
+        ("Do not automate this.", False, None),
+        ("Don’t automate this.", False, None),
+        ("I don't want to automate reporting.", False, None),
+        ("This should never be automated.", False, None),
+        ("Not suitable for automation.", False, None),
+        ("I don't think this should be delegated.", None, False),
+        ("Do not delegate this.", None, False),
+        ("I don't want to delegate", None, False),
+        ("I want to keep doing this myself.", False, False),
+        ("I actually enjoy doing this.", None, None),
+        ("This is something I want to protect.", False, False),
+        ("Automation is not appropriate here.", False, None),
+        ("Don't automate this, but I could delegate it.", False, True),
+        ("Don't delegate it, automate it instead.", True, False),
+        ("Reporting is not difficult but I want to automate it.", True, None),
+        ("Not difficult and I want to automate it.", True, None),
+        ("Maybe automate it", None, None),
+    ],
+)
+def test_scoped_intent(signal, auto, delegate):
+    for f, d in [(parse, NOW), (workday.parse_work, DAY)]:
+        (a,) = f("45 minutes reporting " + signal, d, CFG)
+        assert (a.automation, a.delegation) == (auto, delegate)
+        assert a.minutes == 45 and review.eligible(a)
+        results = review.opportunities([a], DAY, CFG)
+        if "enjoy" in signal or "protect" in signal or "myself" in signal:
+            assert results[0]["action"] == "PROTECT"
+        elif auto or delegate:
+            assert results[0]["action"] == ("AUTOMATE" if auto else "DELEGATE")
+        else:
+            assert not any(p["action"] in ("AUTOMATE", "DELEGATE") for p in results)
+
+
+@pytest.mark.parametrize("work", [True, False])
+@pytest.mark.parametrize(
+    "last,action",
+    [
+        ("do not automate this", "INVESTIGATE"),
+        ("I don't want to delegate", "INVESTIGATE"),
+        ("Don't automate this, but I could delegate it", "DELEGATE"),
+        ("Don't delegate it, automate it instead", "AUTOMATE"),
+        ("I actually enjoy doing this", "PROTECT"),
+        ("automate this", "AUTOMATE"),
+    ],
+)
+def test_three_dates(conn, work, last, action):
+    prefix = "/workday " if work else ""
+    previous = "delegate this" if "don't want to delegate" in last else "automate this"
+    for i, intent in enumerate([previous, previous, last]):
+        response = say(
+            conn, prefix + "45 minutes of reporting " + intent, i, NOW - (2 - i) * DATE
+        )
+    rows = history(conn)
+    assert len(rows) == 3
+    assert (
+        review.account(rows, DAY - 2 * DATE, DAY, CFG.zone)[
+            "professional" if work else "effort"
+        ]
+        == 135
+    )
+    data = ledger_export.collect(conn, CFG, NOW)
+    (option,) = data["options"]
+    assert option["action"] == action
+    assert option["average"] == 45
+    week = say(conn, "/week", 4)
+    if action in ("DELEGATE", "AUTOMATE"):
+        assert option["score"] > 0 and option["weekly"] == 34
+        assert action + " · reporting" in week
+    else:
+        assert option["score"] <= 0
+    if action != "AUTOMATE":
+        assert "AUTOMATE · reporting" not in week and "Possible automation" not in week
+        assert "Prototype one reusable" not in say(conn, "/opportunities", 5)
+    if action != "DELEGATE":
+        assert "DELEGATE · reporting" not in week and "Possible delegation" not in week
+        assert "handover could help" not in response
+
+
+@pytest.mark.parametrize("work", [True, False])
+def test_estimated_compound(conn, work):
+    for i in range(3):
+        say(
+            conn,
+            ("/workday " if work else "") + "Roughly 1h 30m reporting, automate this",
+            i,
+            NOW - (2 - i) * DATE,
+        )
+    (p,) = ledger_export.collect(conn, CFG, NOW)["options"]
+    assert (p["minutes"], p["weekly"], p["confidence"]) == (270, 68, "low")
+
+
+def test_reply_preference(conn):
+    say(conn, "45 minutes reporting automate this")
+    say(conn, "Don't automate this, but I could delegate it.", 2)
+    (a,) = history(conn)
+    assert a.automation is False and a.delegation is True
+    assert "DELEGATE · reporting" in say(conn, "/week", 3)
+    say(conn, "/undo", 4)
+    (a,) = history(conn)
+    assert a.automation is True and a.delegation is None
+    assert "Which activity" in say(conn, "Do not automate this.", 5, NOW + 180 * MIN)
+    assert history(conn)[0].automation is True
+
+
+def test_work_follow_preference(conn):
+    say(conn, "/workday 1 hour and 30 minutes reporting, delegate this")
+    say(conn, "I don’t think this should be delegated.", 2)
+    (a,) = history(conn)
+    assert a.delegation is False and a.minutes == 90
+    assert "DELEGATE · reporting" not in say(conn, "/week", 3)
+
+
+def test_five_floating(conn):
+    for i in range(5):
+        say(conn, "0.75h reporting", i, NOW - i * DATE)
+    (p,) = ledger_export.collect(conn, CFG, NOW)["options"]
+    assert (p["minutes"], p["weekly"], p["average"]) == (225, 56, 45)
+
+
+def test_refusal_retires_cached_action_only(conn):
+    for i in range(2):
+        say(conn, "45 minutes reporting, automate this", i, NOW - (2 - i) * DATE)
+    assert "AUTOMATE" in say(conn, "/week", 3, NOW - MIN)
+    say(conn, "/workday 45 minutes reporting, don't automate this", 4)
+    assert "Prototype" not in say(conn, "/opportunities", 5)
+    assert "AUTOMATE" not in say(conn, "/week", 6)
+    with db.transaction(conn, CFG) as c:
+        assert not c.execute(
+            "SELECT * FROM user_preferences WHERE key LIKE ':pattern.%'"
+        ).fetchall()
+    (email,) = parse("45 minutes on email, automate this", NOW, CFG)
+    assert (
+        next(
+            p
+            for p in review.opportunities(history(conn) + [email], DAY, CFG)
+            if p["topic"] == "email"
+        )["action"]
+        == "AUTOMATE"
+    )
+
+
+def test_sentence_preference_and_elapsed_meeting():
+    for f, d in [(parse, NOW), (workday.parse_work, DAY)]:
+        (a,) = f("45 minutes of reporting. I don’t want to delegate this.", d, CFG)
+        assert a.minutes == 45 and a.delegation is False
+        (b,) = f("Finished my meeting 15 minutes ago, lasted 1 hour 30 minutes", d, CFG)
+        assert b.minutes == 90

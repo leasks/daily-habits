@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from . import durations, timing
+from . import durations, signals, timing
 
 CATEGORIES = {
     "Career and leadership": "meeting|leadership|team|client",
@@ -216,8 +216,15 @@ def parse(text, now, cfg):
         if not title:
             continue
         s = timing.spoken(durations.normalise(title))
-        if result and s.startswith(
-            ("this happens", "best part", "loved it", "really frustrating")
+        if result and (
+            s.startswith(
+                ("this happens", "best part", "loved it", "really frustrating")
+            )
+            or (
+                not duration(s)
+                and signals.extract(title)
+                and re.search(r"\b(this|it|that)\b", s)
+            )
         ):
             title = result.pop().title + ". " + title
             s = timing.spoken(durations.normalise(title))
@@ -257,10 +264,8 @@ def parse(text, now, cfg):
             a.energy = "low"
         if "energised" in s or "full of energy" in s:
             a.energy = "high"
-        if "automate" in s:
-            a.automation = True
-        if "delegat" in s:
-            a.delegation = True
+        for key, value in signals.extract(title).items():
+            setattr(a, key, value)
         f = re.search(r"every \w+|daily|weekly|monthly", s)
         if f:
             a.frequency = f[0]
@@ -294,10 +299,7 @@ def parse(text, now, cfg):
             a.status = "PLANNED"
         elif s.endswith("?"):
             a.kind, a.status = "question", "OBSERVED"
-        elif (
-            (a.automation or a.delegation)
-            and not (a.minutes and re.search(r"\b(spent|worked|finished)\b", s))
-        ) or s.startswith("idea"):
+        elif ((a.automation or a.delegation) and not a.minutes) or s.startswith("idea"):
             a.kind = "idea"
             a.status = "OBSERVED"
         elif (
@@ -332,6 +334,8 @@ def parse(text, now, cfg):
             a.kind = "achievement"
         elif re.search(r"reflect|i realised|learned", s):
             a.kind = "reflection"
+        elif not a.minutes and signals.veto(a):
+            a.kind, a.status = "preference", "OBSERVED"
         elif a.energy and not a.minutes:
             a.kind = "energy"
         elif a.frustration:

@@ -236,7 +236,9 @@ def patterns(c, day, arg):
         if feedback == "dismiss":
             continue
         friction = sum(bool(a["frustration"]) for a in items)
-        if any(a["delegation"] for a in items) or topic == "reporting" or friction >= 2:
+        if not any(a["delegation"] is False or a["enjoyment"] for a in items) and (
+            any(a["delegation"] for a in items) or topic == "reporting" or friction >= 2
+        ):
             thought = "Perhaps preparation can be shared. Trial a handover and measure review effort."
         elif sum(bool(a["enjoyment"]) for a in items) >= 2:
             thought = (

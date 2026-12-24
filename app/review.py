@@ -1,6 +1,8 @@
 from collections import defaultdict
 from datetime import UTC, datetime, time, timedelta
 
+from . import signals
+
 
 def bounds(day, zone):
     return datetime.combine(day, time.min, zone).astimezone(UTC)
@@ -322,7 +324,12 @@ def opportunities(rows, day, cfg):
             eligible(a)
             or (
                 not a.cancelled
-                and (a.source_type != "workday" or a.delegation or a.automation)
+                and (
+                    a.source_type != "workday"
+                    or a.delegation
+                    or a.automation
+                    or signals.veto(a)
+                )
                 and a.status in ("CONFIRMED", "OBSERVED")
                 and a.kind not in ("running", "note", "question", "commitment")
                 and not a.relation
@@ -335,7 +342,7 @@ def opportunities(rows, day, cfg):
         if not group:
             continue
         protected = any(
-            a.enjoyment
+            signals.protected(a)
             or (
                 a.kind != "idea"
                 and a.category
@@ -350,8 +357,8 @@ def opportunities(rows, day, cfg):
         )
         freq = next((a.frequency for a in group if a.frequency), None)
         friction = sum(bool(a.frustration) for a in group)
-        auto = any(a.automation for a in group)
-        delegate = any(a.delegation for a in group)
+        auto = signals.supported(group, "automation")
+        delegate = signals.supported(group, "delegation")
         if protected:
             action = "PROTECT"
         elif delegate:

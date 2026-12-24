@@ -23,6 +23,7 @@ from . import (
     reasoning,
     reconcile,
     sessions,
+    signals,
     timing,
     workday,
 )
@@ -116,6 +117,33 @@ def event(c, aid, action, previous=None):
     )
 
 
+def suppress_conflict(c, a):
+    """Retire stale advice in cached Telegram lists without changing decisions."""
+    blocked = []
+    if signals.protected(a) or a.automation is False:
+        blocked.append("AUTOMATE")
+    if signals.protected(a) or a.delegation is False:
+        blocked.append("DELEGATE")
+    if blocked:
+        c.execute(
+            """UPDATE automation_opportunities SET details=details || %s
+                   WHERE topic=%s AND details->>'action'=ANY(%s)
+                   AND status IN ('IDENTIFIED','INVESTIGATING','APPROVED')""",
+            (
+                Jsonb(
+                    {
+                        "action": "INVESTIGATE",
+                        "next": "Review the owner’s preferences before considering changes.",
+                        "weekly": None,
+                        "annual": None,
+                    }
+                ),
+                a.topic,
+                blocked,
+            ),
+        )
+
+
 def insert(c, a, cfg=None):
     # ON CONFLICT alone consumes a bigserial value even for a replay.
     # Filter before evaluating defaults. Keep the unique constraint as a backstop.
@@ -135,6 +163,11 @@ def insert(c, a, cfg=None):
     if not row:
         return None
     a.id = row["id"]
+    if a.source_type in ("workday", "text", "voice") and a.status in (
+        "CONFIRMED",
+        "OBSERVED",
+    ):
+        suppress_conflict(c, a)
     if a.source_type != "calendar":
         event(c, a.id, "create")
     if a.kind == "commitment":
@@ -174,6 +207,8 @@ def change(c, a, action, **changes):
         remember(c, a.topic, changes["category"])
     event(c, a.id, action, previous)
     update(c, a.id, changes)
+    if changes.keys() & {"automation", "delegation", "enjoyment", "perceived_value"}:
+        suppress_conflict(c, a.model_copy(update=changes))
 
 
 def update(c, aid, changes):
@@ -499,6 +534,28 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         ).rowcount:
             return "Back on the review list."
         return "Which topic?"
+    if (
+        not s.startswith("/")
+        and not duration(s)
+        and "?" not in s
+        and (intent := signals.extract(s))
+        and (False in intent.values() or intent.get("enjoyment"))
+        and re.search(r"\b(this|it|that|here)\b", s)
+    ):
+        ids = old.get("ids", [])
+        if len(ids) != 1:
+            return "Which activity do you mean? Reply to its log."
+        a = reconcile.lookup(c, ids[0])
+        if (
+            not a
+            or a.source_type not in ("text", "voice")
+            or not buttons.current(c, old)
+        ):
+            return reconcile.STALE
+        change(c, a, "preference", **intent)
+        state["ids"] = ids
+        buttons.watch(c, state, a.id)
+        return "Preference noted for " + dialogue.label(a) + ". /undo to reverse."
     if msg := memory.manage(c, cfg, day, text, old, state):
         return msg
     if (
@@ -515,7 +572,9 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         and (msg := dialogue.follow(c, text, now, cfg, old, state))
     ):
         return msg
-    if msg := reasoning.select(c, cfg, now, text, old, state):
+    if not (not cmd.startswith("/") and (False in signals.extract(text).values())) and (
+        msg := reasoning.select(c, cfg, now, text, old, state)
+    ):
         return msg
     if not cmd.startswith("/") and not state.get("_role"):
         local_cfg = (

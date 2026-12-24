@@ -7,6 +7,7 @@ from secrets import token_hex
 
 from psycopg.types.json import Jsonb
 
+from . import signals
 from .durations import normalise
 from .parsing import Activity, duration
 
@@ -97,6 +98,7 @@ def component(day, purpose, form, cfg, **kwargs):
 
 def parse_work(text, day, cfg):
     s = normalise(text.lower().replace("’", "'"))
+    s = re.sub(r"ago,?\s+lasted ", "ago lasted ", s)
     s = re.sub(r"\b(including|of which)\b", r", \1", s)
     s = re.sub(r"\b(?:half a day|half day|half-day)\b", "partial day", s)
     s = re.sub(r"\b(?:nearly|roughly|circa|about)\b", "around", s)
@@ -145,11 +147,9 @@ def parse_work(text, day, cfg):
             if parent.minutes is not None and minutes <= parent.minutes:
                 parent.useful_minutes = minutes
             continue
-        flags = {}
-        if re.search("too much|delegat|hand over", part):
-            flags["delegation"] = True
-        if "automat" in part:
-            flags["automation"] = True
+        flags = signals.extract(part)
+        if "too much" in part and not signals.NEGATIVE.search(part):
+            flags.setdefault("delegation", True)
         if re.search("frustrat|drain|too much", part) and not re.search(
             r"\b(no|not|nothing)\b", part
         ):
@@ -191,12 +191,13 @@ def parse_work(text, day, cfg):
             and not form
             and not minutes
             and not band
-            and re.fullmatch(r"\s*(?:automate|delegate) (?:this|it|that)\s*", part)
+            and signals.extract(part)
         ):
             prior = rows[-1]
         if prior and minutes is None and not band:
             for name, value in flags.items():
-                setattr(prior, name, value)
+                if name not in signals.ACTIONS or getattr(prior, name) is not False:
+                    setattr(prior, name, value)
             continue
         if (
             prior
@@ -331,12 +332,21 @@ def summary(rows, weekly=False):
         lines.append("Partial evidence only. Keep separate from other logs.")
         if days < 3:
             lines.append("Too few days for a trend.")
+
+    def suggested(a, key):
+        return (
+            a.title
+            if getattr(a, key)
+            and signals.supported([r for r in rows if r.topic == a.topic], key)
+            else None
+        )
+
     for name, select in [
         ("Energy", lambda a: a.energy),
         ("Friction", lambda a: a.title if a.frustration else None),
         ("Win", lambda a: a.title if a.kind == "achievement" else None),
-        ("Possible delegation", lambda a: a.title if a.delegation else None),
-        ("Possible automation", lambda a: a.title if a.automation else None),
+        ("Possible delegation", lambda a: suggested(a, "delegation")),
+        ("Possible automation", lambda a: suggested(a, "automation")),
     ]:
         hits = Counter(x for a in rows if (x := select(a)))
         if hits:
@@ -512,7 +522,9 @@ def correction(c, s, day, when, state, cfg):
         for a in rows:
             if a.frustration:
                 change(c, a, "work friction", frustration=False)
-    elif re.search(r"part of|during|overlap|delegate|only |actually|in the end", s):
+    elif re.search(r"part of|during|overlap|only |actually|in the end", s) or (
+        signals.extract(s) and not duration(s)
+    ):
         purpose, form = classify(s)
         matches = [
             a
@@ -524,7 +536,14 @@ def correction(c, s, day, when, state, cfg):
             )
         ]
         if not matches and not form and purpose == "Other":
-            return None
+            if (
+                len(rows) == 1
+                and signals.extract(s)
+                and re.search(r"\b(this|it|that)\b", s)
+            ):
+                matches = rows
+            else:
+                return None
         if len(matches) != 1:
             return "Which work entry? Use /correct ID 30 minutes."
         a = matches[0]
@@ -537,8 +556,8 @@ def correction(c, s, day, when, state, cfg):
                 if re.search("might|maybe|possible", s)
                 else "included elsewhere",
             )
-        elif "delegate" in s:
-            change(c, a, "work delegation", delegation=True)
+        elif (intent := signals.extract(s)) and not duration(s):
+            change(c, a, "work preference", **intent)
         elif (n := duration(s)) is not None and n <= 1440:
             change(
                 c,
@@ -610,7 +629,14 @@ def respond(c, s, day, cfg, ref, old, state):
                 or "No reports."
             )
         if "delegat" in s:
-            candidates = [a for a in current if a.delegation]
+            candidates = [
+                a
+                for a in current
+                if a.delegation
+                and signals.supported(
+                    [r for r in current if r.topic == a.topic], "delegation"
+                )
+            ]
             if candidates:
                 msg += f"\nTrial a handover for #{candidates[0].id}. Agree the outcome and review one run."
             else:
@@ -673,7 +699,8 @@ def respond(c, s, day, cfg, ref, old, state):
     rows = parse_work(s.removeprefix("/workday "), when, cfg)
     result = store(c, when, rows, ref, state)
     if state.get("work_day") and any(
-        a.topic == "reporting" and a.delegation for a in rows
+        a.topic == "reporting" and a.delegation and not signals.protected(a)
+        for a in rows
     ):
         state["work_question"] = True
         result += "\nIs the main difficulty gathering information or producing the final report?"

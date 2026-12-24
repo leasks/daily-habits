@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from psycopg.types.json import Jsonb
 
-from . import memory, timing
+from . import memory, signals, timing
 from .durations import normalise
 from .parsing import Activity, duration
 from .review import opportunities
@@ -69,6 +69,8 @@ def describe(a):
     topic = label(a)
     if a.kind == "commitment":
         return "Open promise · " + a.title
+    if a.kind == "preference":
+        return "Preference noted for this activity"
     if a.kind == "idea":
         return "Idea for the backlog · " + a.title
     if a.kind == "running":
@@ -161,7 +163,11 @@ def answer(c, items, day, cfg, state):
         )
     if a.kind in ("running", "commitment", "note", "energy") or a.status == "PLANNED":
         return msg
-    rows = history(c, day, cfg)
+    rows = [
+        b
+        for b in history(c, day, cfg)
+        if b.source_type != "workday" or cfg.workday_enabled and b.topic == "reporting"
+    ]
     comparable = [
         b
         for b in rows
@@ -170,14 +176,23 @@ def answer(c, items, day, cfg, state):
         and b.source_type != "calendar"
         and b.day >= day - timedelta(days=13)
     ]
-    if a.topic in (
-        "coordination",
-        "data entry",
-        "document preparation",
-        "research",
-    ) and (a.frustration or len(comparable) > 1):
-        a.delegation = a.topic in ("coordination", "research")
-        a.automation = not a.delegation
+    if (
+        not signals.veto(a)
+        and a.automation is None
+        and a.delegation is None
+        and a.topic
+        in (
+            "coordination",
+            "data entry",
+            "document preparation",
+            "research",
+        )
+        and (a.frustration or len(comparable) > 1)
+    ):
+        if a.topic in ("coordination", "research"):
+            a.delegation = True
+        else:
+            a.automation = True
         from .activities import update
 
         update(c, a.id, {"delegation": a.delegation, "automation": a.automation})
@@ -211,9 +226,11 @@ def answer(c, items, day, cfg, state):
         if mode != "chief":
             return msg
         extra = " I’d protect that time."
-    elif a.delegation:
+    elif proposal["action"] == "DELEGATE" and a.delegation:
         extra = " A handover could help here. Who could own the next round?"
         state["pending"] = "owner"
+    elif signals.veto(a):
+        return msg
     elif a.topic == "reporting" and a.minutes and "chas" not in a.title.lower():
         extra = " Was most of that time gathering information or writing it?"
         state["pending"] = "split"
