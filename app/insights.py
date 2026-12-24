@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from . import memory
 from .parsing import relative
-from .review import daily, totals, window
+from .review import account, daily, totals, window
 
 
 def brief(c, rows, day, cfg, mode, promises):
@@ -106,9 +106,9 @@ def query(c, s, day, cfg, state):
     if "compare" in s and "last week" in s:
 
         def measured(lo, hi):
-            return sum(totals(rows, lo, hi, cfg.zone)[0].values())
+            return account(rows, lo, hi, cfg.zone)["effort"]
 
-        return f"Timed work and personal activities · {measured(start, day)} minutes this week versus {measured(start - timedelta(days=7), day - timedelta(days=7))} over the same weekdays last week. Only confirmed intervals included."
+        return f"Recorded effort · {measured(start, day)} minutes this week versus {measured(start - timedelta(days=7), day - timedelta(days=7))} over the same weekdays last week. Includes estimates. Workday is separate."
     if "how much time" in s or "how many hours" in s:
         first = (
             start
@@ -141,7 +141,8 @@ def query(c, s, day, cfg, state):
             return "Which tracked project do you mean?"
         timed, loose = totals(rows, first, day, cfg.zone)
         planned = sum(a.status == "PLANNED" for a in window(rows, first, day, cfg.zone))
-        return f"Since {first:%d %b} · {sum(timed.values())} timed minutes, {sum(loose.values())} minutes without confirmed timing (may overlap). {planned} plans excluded."
+        effort = account(rows, first, day, cfg.zone)["effort"]
+        return f"Since {first:%d %b} · Recorded effort {effort}m · {sum(timed.values())} timed minutes, {sum(loose.values())} minutes without confirmed timing (may overlap). {planned} plans excluded."
     if (
         "enjoy" in s
         or "frustrat" in s

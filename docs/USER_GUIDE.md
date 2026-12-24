@@ -1,5 +1,7 @@
 # Using Aurora in Telegram
 
+For 0.7.1 try “Just finished an hour reading”, “45 minutes on emails today” or “Starting gardening” followed by “All done”. All count when complete. Use /today, /timeline and /week. A start time is optional. [Examples and corrections](../DAY_SEVEN_ONE_HANDOVER.md).
+
 Say **Show me my options** in your private chat. Tap a section, then an action. **Back** returns to the previous menu and **Home** opens all twelve sections. You can also tap Telegram’s command menu once the operator has [installed it](TELEGRAM_MENU.md).
 
 ## Plan in the private chat

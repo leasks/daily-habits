@@ -66,24 +66,31 @@ def allocation(rows, first, last, zone):
             or a.kind not in ("idea", "commitment", "note", "reflection")
         )
     ]
+    intervals = sorted(
+        exact + [a for a in loose if a.estimate_start and a.estimate_end],
+        key=lambda a: review.endpoints(a)[0],
+    )
+    loose_categories = Counter()
+    for a in review.evidence(loose):
+        if not a.estimate_start:
+            loose_categories[a.category] += a.minutes
     overlaps = set()
     latest = None
-    for a in exact:
-        if latest and a.start_at < latest.end_at:
+    for a in intervals:
+        if latest and review.endpoints(a)[0] < review.endpoints(latest)[1]:
             overlaps.update((latest.id, a.id))
-        if not latest or a.end_at > latest.end_at:
+        if not latest or review.endpoints(a)[1] > review.endpoints(latest)[1]:
             latest = a
-    counted = [
-        a
-        for a in work
-        if not a.work_subset and a.minutes is not None and not a.work_band
-    ]
+    counted = list(review.evidence(work))
     return {
+        **review.account(items, first, last, zone),
         "timed": sum(placed.values()),
         "categories": placed,
         "floating": sum(floating.values()),
         "unplaced": floating,
         "exact": exact,
+        "intervals": intervals,
+        "loose_categories": loose_categories,
         "loose": loose,
         "plans": plans,
         "scheduled": sum(schedule.values()),
@@ -148,8 +155,7 @@ def rank(rows, day, cfg, decisions, hidden):
         ):
             p.update(
                 action="INVESTIGATE",
-                weekly=None,
-                next="Check whether changing this routine would actually help.",
+                next=review.SOLUTIONS["INVESTIGATE"],
             )
         build, upkeep = d.get("build"), d.get("maintenance")
         net = (
@@ -158,15 +164,15 @@ def rank(rows, day, cfg, decisions, hidden):
             else None
         )
         durations = [
-            a.minutes
-            for a in evidence
-            if a.minutes is not None and a.status == "CONFIRMED" and not a.relation
+            a.minutes for a in review.evidence(evidence) if a.minutes is not None
         ]
         risk = d.get("risk") or p["risk"]
         # Conservative ties favour fewer dependencies and smaller initial effort.
         score = (net if net is not None else p["weekly"] or 0) * (
             1 if p["confidence"] == "medium" else 0.6
         )
+        if p["action"] == "INVESTIGATE" and d.get("build") is None:
+            score = 0
         if risk.lower().startswith("high"):
             score *= 0.5
         if build is not None:

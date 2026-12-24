@@ -100,3 +100,15 @@ Read DAY_SIX_ONE_TWO_HANDOVER.md. Keep the CA file read-only and require parsed 
 - app/ledger_export.py is the only production bridge. Use the bound owner, repeatable-read read-only transaction and allowlisted projection. Never export mailbox text, Workday transcripts, prompts, patches, configuration, raw logs or tokens. Keep app/ledger_web.py independent of DB and provider modules. Do not add execution routes. Report expiry, strict origins and loopback are required.
 - app/ledger_metrics.py uses app/review.py and the exporter rechecks app/measurement.py evidence. Never add floating time to the interval union, extrapolate estimates as savings or credit assignments. Preserve negative verified results and the separate decision states.
 - Run make ledger-test, make ledger-demo, make test, make lint and scripts/verify_units.sh. Test production-mode authentication only against synthetic reports. Verify the original units in system mode too. Keep CSS, SVG, release allowlists and fresh deploy paths in sync. No public preview or production data.
+
+## Day 7.1 · conversational effort
+
+0.7.1 starts at Day 7 e96804f with 0.6.1.2 integrated. Schema stays at 13. Follow DAY_SEVEN_ONE_HANDOVER.md for existing Ledger installs. Stop the timer and both optional Ledger services before rotation. Keep the existing digest, identities, enabled state, holiday safeguards and disabled builder. No setup, historical edits or new integration.
+
+- app.telegram.ingest stores Telegram date in personal_logs.received. Both worker input paths pass it to activities.handle. Keep the missing-stamp guard in sync with timing.py. app.sessions uses kind=running, the existing owner transaction, activity_events, conversation subjects and versioned buttons. Never use callback time to place a previous completion.
+- app.review.account and evidence drive Telegram, Ledger, the audit and opportunity inputs. Duration confidence is separate from timing precision. Effort can overlap. Union clock intervals in UTC. Keep professional subtotals separate. Reconcile each local date before the 25% scenario. Estimated evidence stays outside measurement.observations. See docs/LEDGER_METRICS.md.
+- Run make time-demo, make ledger-test, make lint, make test and scripts/verify_units.sh. Use the authenticated read-only time-audit only on the intended owner installation. Use synthetic reports for screenshots and keep the web import boundary.
+
+### Day 7.1.1 · independent review corrections
+
+Continue PR #25 with 0.7.1.1 on schema 13. Use DAY_SEVEN_ONE_HANDOVER.md for either previous release. Keep app.durations normalisation ahead of activity splitting in both parsers. Match timer completions in place and preserve the discrepancy guard. app.signals distinguishes explicit false from missing instructions and scopes refusals to the specific action and topic. Preserve other choices, protected activities, decision status and builder isolation. Run scripts/disposable.sh tests/test_time_patch.py, the full pinned planner, make lint, scripts/verify_units.sh and make time-demo.

@@ -1,5 +1,7 @@
 # Day 8 recommendation
 
+First review 0.7.1 over an ordinary week. Compare estimated effort with firm and incremental coverage. Sample a few ambiguous starts, missed finishes, duplicate reports and the usefulness of the 25% scenario. A valid duration without a start is successful capture. Avoid demanding clock placement or interpreting missing time as a problem.
+
 Use Ledger privately for a week before adding another integration. The current demo deliberately contains an apparently successful automation that loses five minutes after costs. The first question is whether Stephen can recognise a comparable real decision and act on it with less administration.
 
 1. In three ordinary sessions, note privately whether Today led to a useful choice in 30 seconds. Record one missing priority or irrelevant prompt. Keep holiday behaviour unchanged. If the same priority is missed repeatedly, align existing proactive briefings with accepted personal objectives before increasing prompt frequency.

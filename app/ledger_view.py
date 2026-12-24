@@ -113,18 +113,41 @@ def note(text):
     return h('<p class="note">{}</p>', text)
 
 
+def breakdown(a):
+    return join(
+        [
+            note(" · ".join(f"{key} {dur(n)}" for key, n in a["classes"].items())),
+            item(
+                "Accounted clock time",
+                dur(a["firm"]),
+                f"Firm intervals + {dur(a['incremental'])} approximate coverage · {dur(a['overlap'])} overlap removed",
+            ),
+            note(
+                f"Effort includes {dur(a['estimates'])} of estimates. Durations may overlap."
+            )
+            if a["effort"]
+            else "",
+            item(
+                "Professional effort",
+                dur(a["professional"]),
+                "Separate · may overlap personal logs",
+            )
+            if a["professional"]
+            else "",
+        ]
+    )
+
+
 def donut(a):
-    if not a["timed"]:
-        return note(
-            "No confirmed intervals here yet. Use /timeline in Telegram to place activities."
-        )
+    if not a["effort"]:
+        return note("No personal durations recorded yet.")
     offset = 0
     bars = []
     labels = []
     for i, (name, n) in enumerate(
-        sorted(a["categories"].items(), key=lambda kv: -kv[1])
+        sorted(a["effort_categories"].items(), key=lambda kv: -kv[1])
     ):
-        fraction = 100 * n / a["timed"]
+        fraction = 100 * n / a["effort"]
         bars.append(
             h(
                 '<circle class="c{}" pathLength="100" cx="60" cy="60" r="51" stroke-dasharray="{} 100" stroke-dashoffset="{}"/>',
@@ -144,9 +167,9 @@ def donut(a):
         offset += fraction
     return h(
         """<div class="allocation"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true">{}</svg>
-        <div><strong>{}</strong><small>Confirmed</small></div></div><div class="legend">{}</div></div>""",
+        <div><strong>{}</strong><small>Effort</small></div></div><div class="legend">{}</div></div>""",
         join(bars),
-        dur(a["timed"]),
+        dur(a["effort"]),
         join(labels),
     )
 
@@ -284,7 +307,7 @@ def today(s, rows, now, zone, q):
     else:
         p = best[0]
         change = h(
-            '<div class="spot"><div>{}<strong>~{} / week</strong></div><h3>{}</h3><p>{}</p><small>Potential saving · {} recent observations</small></div>',
+            '<div class="spot"><div>{}<strong>~{} / week</strong></div><h3>{}</h3><p>{}</p><small>25% scenario · {} recent observations</small></div>',
             badge(p["action"].title()),
             dur(p["weekly"]),
             title(p),
@@ -308,14 +331,15 @@ def today(s, rows, now, zone, q):
                 ),
                 card(
                     "chart",
-                    "Recorded time",
+                    "Recorded effort",
                     join(
                         [
                             donut(a),
+                            breakdown(a),
                             h(
                                 '<div class="foot">{} {} unplaced · {} missing duration</div>',
                                 icon("time"),
-                                dur(a["floating"]),
+                                dur(a["unplaced_minutes"]),
                                 a["unknown"],
                             ),
                         ]
@@ -379,15 +403,11 @@ def time_page(s, rows, now, zone, q):
     )
     coverage = join(
         [
+            breakdown(a),
             item(
-                "Confirmed intervals",
-                dur(a["timed"]),
-                "Overlapping minutes counted once",
-            ),
-            item(
-                "Unplaced duration",
-                dur(a["floating"]),
-                f"{dur(a['estimated'])} with approximate timing · may overlap",
+                "Recorded without a start time",
+                dur(a["unplaced_minutes"]),
+                "Included in effort. May overlap.",
             ),
             item(
                 "Calendar only",
@@ -401,34 +421,38 @@ def time_page(s, rows, now, zone, q):
     timeline = []
     for i in range((last - first).days + 1):
         d = last - i * DAY
-        subset = review.window(a["exact"], d, d, zone)
+        subset = review.window(a["intervals"], d, d, zone)
         entries = []
         for r in subset:
-            start = max(r.start_at, review.bounds(d, zone)).astimezone(zone)
-            end = min(r.end_at, review.bounds(d + DAY, zone)).astimezone(zone)
+            start = max(review.endpoints(r)[0], review.bounds(d, zone)).astimezone(zone)
+            end = min(review.endpoints(r)[1], review.bounds(d + DAY, zone)).astimezone(
+                zone
+            )
             entries.append(
                 item(
                     r.title,
                     f"{start:%H:%M %Z} – {end:%H:%M %Z}"
                     if start.utcoffset() != end.utcoffset()
                     else f"{start:%H:%M} – {end:%H:%M}",
-                    f"#{r.id} · {r.category}"
+                    f"#{r.id} · {review.timing_class(r)} · {r.category}"
                     + (" · Overlap" if r.id in a["overlaps"] else ""),
                 )
             )
         if entries:
-            minutes = sum(review.totals(subset, d, d, zone)[0].values())
+            minutes = review.account(subset, d, d, zone)["firm"]
             timeline.append(
                 h(
                     "<details {}><summary>{} · {}</summary>{}</details>",
                     "open" if not timeline else "",
                     d.strftime("%a %-d %b"),
-                    dur(minutes),
+                    dur(minutes) + " firm",
                     join(entries),
                 )
             )
     loose = []
     for r in reversed(a["loose"]):
+        if r.estimate_start:
+            continue
         why = (
             f"{r.relation} #{r.related_id}"
             if r.relation
@@ -441,7 +465,20 @@ def time_page(s, rows, now, zone, q):
                 else "End unknown"
             )
         )
-        loose.append(item(r.title, dur(r.minutes), f"#{r.id} · {r.day:%d %b} · {why}"))
+        loose.append(
+            item(
+                r.title,
+                dur(r.minutes),
+                f"#{r.id} · {r.day:%d %b} · {why}"
+                + (
+                    " · Needs clarification"
+                    if r.minutes is None
+                    else " · Estimated duration"
+                    if review.uncertain(r)
+                    else ""
+                ),
+            )
+        )
     work = (
         join(
             [
@@ -489,16 +526,25 @@ def time_page(s, rows, now, zone, q):
     compare = note(
         "More comparable days are needed. Partial periods and gaps can distort comparisons."
     )
-    if last < day and first - span >= day - 55 * DAY and a["timed"] and prior["timed"]:
+    if (
+        last < day
+        and first - span >= day - 55 * DAY
+        and a["effort"]
+        and prior["effort"]
+    ):
         compare = join(
             [
                 note(
-                    f"Confirmed intervals vs {first - span:%d %b} – {first - DAY:%d %b}. Differences may reflect incomplete capture."
+                    f"Recorded effort vs {first - span:%d %b} – {first - DAY:%d %b}. Differences may reflect incomplete capture."
                 ),
                 *[
-                    item(k, dur(n), f"Earlier period · {dur(prior['categories'][k])}")
-                    for k, n in a["categories"].items()
-                    if k in prior["categories"]
+                    item(
+                        k,
+                        dur(n),
+                        f"Earlier period · {dur(prior['effort_categories'][k])}",
+                    )
+                    for k, n in a["effort_categories"].items()
+                    if k in prior["effort_categories"]
                 ],
             ]
         )
@@ -510,7 +556,7 @@ def time_page(s, rows, now, zone, q):
                 '<div class="grid">{}</div>',
                 join(
                     [
-                        card("chart", "Time allocation", donut(a)),
+                        card("chart", "Recorded effort", donut(a)),
                         card("time", "Coverage", coverage),
                         card(
                             "time",
@@ -519,21 +565,21 @@ def time_page(s, rows, now, zone, q):
                         ),
                         card(
                             "wait",
-                            "Unplaced activities",
+                            "Recorded without a start time",
                             join(
                                 [
                                     note(
-                                        "Use /timeline in Telegram to review times. Separate durations may overlap."
+                                        "Durations count as effort. Only missing durations need clarification."
                                     ),
                                     *loose,
                                     *[
                                         item(k, dur(n), "Unplaced subtotal")
-                                        for k, n in a["unplaced"].items()
+                                        for k, n in a["loose_categories"].items()
                                     ],
                                 ]
                             )
                             if loose
-                            else note("Nothing awaiting placement."),
+                            else note("No floating records."),
                         ),
                         card(
                             "calendar",
@@ -569,7 +615,7 @@ def opportunity(p, by_id, number=None):
         item(
             "Conservative effort · 7 days",
             dur(p["minutes"]),
-            "Larger of confirmed intervals and the longest unplaced entry",
+            "Each day uses the larger of placed coverage and independently supported durations.",
         ),
         item("Reported frequency", p["frequency"] or UNKNOWN),
     ]
@@ -692,7 +738,7 @@ def progress(s, rows, now, zone, q):
     for t in s["trials"]:
         body = (
             note(
-                "Use /experiments to compare three baseline days with at least two later runs."
+                "Estimates inform planning only. Use /experiments to compare three baseline days with at least two later runs."
             )
             if t["status"] == "active"
             else note("No comparable observation set.")

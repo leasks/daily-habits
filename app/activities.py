@@ -11,6 +11,7 @@ from . import (
     capacity,
     correspondence,
     dialogue,
+    durations,
     insights,
     intelligence,
     journal,
@@ -21,6 +22,9 @@ from . import (
     polling,
     reasoning,
     reconcile,
+    sessions,
+    signals,
+    timing,
     workday,
 )
 from . import promises as deadlines
@@ -32,7 +36,7 @@ from .version import version
 def history(c, day, cfg):
     rows = c.execute(
         """SELECT * FROM activities WHERE NOT cancelled AND topic!='coaching' AND
-        (day BETWEEN %s AND %s OR end_at >= %s) ORDER BY day,id""",
+        (day BETWEEN %s AND %s OR coalesce(end_at,estimate_end) >= %s) ORDER BY day,id""",
         (day - timedelta(days=55), day, bounds(day - timedelta(days=55), cfg.zone)),
     ).fetchall()
     return [Activity.model_validate(r) for r in rows]
@@ -80,6 +84,13 @@ def report(c, day, cfg, mode, save=False):
         r["topic"]: r["status"]
         for r in c.execute("SELECT topic,status FROM automation_opportunities")
     }
+    hidden = {
+        r["key"][9:]
+        for r in c.execute(
+            "SELECT key FROM user_preferences WHERE key LIKE ':pattern.%' AND value='dismiss'"
+        )
+    }
+    proposals = [p for p in proposals if p["topic"] not in hidden]
     for p in proposals:
         p["status"] = statuses.get(p["topic"], "IDENTIFIED")
         if save:
@@ -106,6 +117,33 @@ def event(c, aid, action, previous=None):
     )
 
 
+def suppress_conflict(c, a):
+    """Retire stale advice in cached Telegram lists without changing decisions."""
+    blocked = []
+    if signals.protected(a) or a.automation is False:
+        blocked.append("AUTOMATE")
+    if signals.protected(a) or a.delegation is False:
+        blocked.append("DELEGATE")
+    if blocked:
+        c.execute(
+            """UPDATE automation_opportunities SET details=details || %s
+                   WHERE topic=%s AND details->>'action'=ANY(%s)
+                   AND status IN ('IDENTIFIED','INVESTIGATING','APPROVED')""",
+            (
+                Jsonb(
+                    {
+                        "action": "INVESTIGATE",
+                        "next": "Review the owner’s preferences before considering changes.",
+                        "weekly": None,
+                        "annual": None,
+                    }
+                ),
+                a.topic,
+                blocked,
+            ),
+        )
+
+
 def insert(c, a, cfg=None):
     # ON CONFLICT alone consumes a bigserial value even for a replay.
     # Filter before evaluating defaults. Keep the unique constraint as a backstop.
@@ -125,6 +163,11 @@ def insert(c, a, cfg=None):
     if not row:
         return None
     a.id = row["id"]
+    if a.source_type in ("workday", "text", "voice") and a.status in (
+        "CONFIRMED",
+        "OBSERVED",
+    ):
+        suppress_conflict(c, a)
     if a.source_type != "calendar":
         event(c, a.id, "create")
     if a.kind == "commitment":
@@ -164,6 +207,8 @@ def change(c, a, action, **changes):
         remember(c, a.topic, changes["category"])
     event(c, a.id, action, previous)
     update(c, a.id, changes)
+    if changes.keys() & {"automation", "delegation", "enjoyment", "perceived_value"}:
+        suppress_conflict(c, a.model_copy(update=changes))
 
 
 def update(c, aid, changes):
@@ -307,7 +352,9 @@ def correct(c, text, cfg):
             else None,
             start_at=None if a.all_day else a.start_at,
             all_day=False,
-            timing_precision="explicit"
+            timing_precision=(
+                "relative" if a.timing_precision == "relative" else "explicit"
+            )
             if a.start_at and not a.all_day
             else "window"
             if a.time_window
@@ -331,7 +378,11 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
     if cached:
         return cached["response"]
     state = {}
-    response = respond(c, text, now, cfg, ref, source, state, reply)
+    try:
+        durations.normalise(text)
+        response = respond(c, text, now, cfg, ref, source, state, reply)
+    except durations.InvalidDuration:
+        response = "Please check the duration. Try 1.5 hours or 1 hour 30 minutes."
     menus.contextual(
         c,
         state,
@@ -436,6 +487,12 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             return msg
     if msg := menus.respond(c, cmd, arg, day, cfg, state):
         return msg
+    if not any(old.get(k) for k in ("placing", "batch", "work_input", "interview")):
+        try:
+            if msg := sessions.respond(c, text, now, cfg, old, state):
+                return msg
+        except (ValueError, OverflowError):
+            return "Please check the finish time. Use a 24-hour clock."
     if msg := reconcile.respond(
         c, s if cmd.startswith("/") else phrase, now, cfg, old, state
     ):
@@ -477,6 +534,28 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         ).rowcount:
             return "Back on the review list."
         return "Which topic?"
+    if (
+        not s.startswith("/")
+        and not duration(s)
+        and "?" not in s
+        and (intent := signals.extract(s))
+        and (False in intent.values() or intent.get("enjoyment"))
+        and re.search(r"\b(this|it|that|here)\b", s)
+    ):
+        ids = old.get("ids", [])
+        if len(ids) != 1:
+            return "Which activity do you mean? Reply to its log."
+        a = reconcile.lookup(c, ids[0])
+        if (
+            not a
+            or a.source_type not in ("text", "voice")
+            or not buttons.current(c, old)
+        ):
+            return reconcile.STALE
+        change(c, a, "preference", **intent)
+        state["ids"] = ids
+        buttons.watch(c, state, a.id)
+        return "Preference noted for " + dialogue.label(a) + ". /undo to reverse."
     if msg := memory.manage(c, cfg, day, text, old, state):
         return msg
     if (
@@ -493,7 +572,9 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         and (msg := dialogue.follow(c, text, now, cfg, old, state))
     ):
         return msg
-    if msg := reasoning.select(c, cfg, now, text, old, state):
+    if not (not cmd.startswith("/") and (False in signals.extract(text).values())) and (
+        msg := reasoning.select(c, cfg, now, text, old, state)
+    ):
         return msg
     if not cmd.startswith("/") and not state.get("_role"):
         local_cfg = (
@@ -615,7 +696,11 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     for i, a in enumerate(items):
         a.source_type = source
         a.source_ref = f"{ref}:{i}"
-        if cmd == "/log" and a.kind == "note":
+        if (
+            cmd == "/log"
+            and a.kind == "note"
+            and not timing.not_done(timing.spoken(a.title))
+        ):
             a.kind, a.status = "activity", "CONFIRMED"
         for project in known_projects:
             if project["content"].lower() in a.title.lower():
@@ -632,45 +717,10 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             a.category = pref["value"]
         if a.status == "CONFIRMED" and a.timing_precision is None:
             a.timing_precision = "duration" if a.minutes is not None else "unknown"
+        if a.relation and not a.related_id:
+            a.related_id = logged[-1].id
         if a.kind == "finish":
-            running = [
-                Activity.model_validate(r)
-                for r in c.execute(
-                    "SELECT * FROM activities WHERE kind='running' AND NOT cancelled AND start_at<=%s ORDER BY start_at DESC",
-                    (now,),
-                )
-            ]
-            matches = [
-                b
-                for b in running
-                if (
-                    a.project == b.project
-                    if a.project or b.project
-                    else a.topic.removesuffix(" now") == b.topic
-                )
-            ]
-            if len(matches) > 1:
-                return "Which session did you finish? Check /today."
-            if matches:
-                match = matches[0]
-                change(
-                    c,
-                    match,
-                    "finish",
-                    timing_precision="relative",
-                    kind="activity",
-                    end_at=now,
-                    minutes=int((now - match.start_at).total_seconds() / 60),
-                    status="CONFIRMED",
-                )
-                logged.append(
-                    Activity.model_validate(
-                        c.execute(
-                            "SELECT * FROM activities WHERE id=%s", (match.id,)
-                        ).fetchone()
-                    )
-                )
-                continue
+            a.kind = "activity"
         if insert(c, a, cfg):
             logged.append(a)
     if not logged:
@@ -688,6 +738,31 @@ def respond(c, text, now, cfg, ref, source, state, reply):
                 "SELECT xmin::text rev FROM commitments WHERE activity_id=%s", (aid,)
             ).fetchone()["rev"],
         )
+    if len(logged) == 1 and not logged[0].clarification:
+        a = logged[0]
+        if a.kind == "running":
+            buttons.watch(c, state, a.id)
+        if (
+            a.kind == "activity"
+            and a.status == "CONFIRMED"
+            and a.minutes is None
+            and timing.FINISH.match(timing.spoken(a.title))
+        ):
+            state.pop("_role", None)
+            s = timing.spoken(a.title)
+            end = (
+                sessions.finish_time(s, now, cfg)
+                if a.day == day
+                and not a.time_window
+                and (
+                    timing.RECENT.search(s)
+                    or timing.AGO.search(s)
+                    or " at " in s
+                    or "now" in s
+                )
+                else None
+            )
+            return sessions.ask(c, a, state, end)
     if any(a.clarification for a in logged):
         state.pop("_role", None)
         state["ids"] = [a.id for a in logged]
@@ -696,6 +771,13 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         return "\n".join(
             dialogue.describe(a) + ". " + (a.clarification or "") for a in logged
         )
+    if (
+        len(logged) == 1
+        and logged[0].timing_precision in ("relative", "estimated")
+        and logged[0].minutes
+        and timing.RECENT.search(timing.spoken(text))
+    ):
+        state.pop("_role", None)
     if state.get("_role"):
         state["ids"] = [a.id for a in logged]
         return "\n".join(dialogue.describe(a) for a in logged)

@@ -5,6 +5,7 @@ from datetime import UTC, date, timedelta
 
 from . import buttons, timeline, timing
 from .buttons import add, watch
+from .durations import normalise
 from .parsing import Activity, duration
 from .review import describe
 
@@ -238,6 +239,7 @@ def link(c, a, s, old, state, cfg, ids):
 
 
 def edit_time(a, s, now, cfg):
+    s = normalise(s)
     today = now.astimezone(cfg.zone).date()
     day = timing.on_day(s, a.day, today)
     if day > today and day != a.day:
@@ -459,6 +461,6 @@ def respond(c, s, now, cfg, old, state):
             if isinstance(exc, timing.Unclear)
             else "Check the date, duration and times. Try 14:00 15:00."
         )
-    if re.fullmatch(r"(?:duration )?\d{1,5}\s*(?:minutes?|mins?|hours?|hrs?|[mh])", s):
+    if re.fullmatch(rf"(?:duration )?{timing.AMOUNT}", normalise(s)):
         return save(c, a, changes, old, state, cfg)
     return propose(c, a, changes, old, state, cfg)

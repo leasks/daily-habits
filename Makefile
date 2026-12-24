@@ -113,3 +113,9 @@ ledger-status:
 	@systemctl status aurora-ledger.service aurora-ledger-refresh.timer --no-pager
 ledger-install:
 	@sudo /opt/aurora/scripts/ledger_install.sh
+
+.PHONY: time-audit time-demo
+time-audit:
+	@$(PY) -B -m app.time_audit
+time-demo:
+	@scripts/disposable.sh time_demo

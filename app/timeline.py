@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from . import buttons, workday
-from .review import bounds, describe, totals, window
+from .review import bounds, describe, summary, totals, window
 from .timing import display
 
 
@@ -39,7 +39,7 @@ def render(c, day, cfg, state, view="timeline"):
                 if a.start_at and a.end_at
                 else "Time unknown"
             )
-            + " "
+            + (" · relative " if a.timing_precision == "relative" else " ")
             + describe(a.model_copy(update={"minutes": None}))
         )
 
@@ -70,6 +70,8 @@ def render(c, day, cfg, state, view="timeline"):
             lines.append(title + "\n" + "\n".join(items))
 
     if view == "timeline":
+        if headline := summary(rows, day, day, cfg.zone):
+            lines.append(headline)
         minutes = sum(totals(exact, day, day, cfg.zone)[0].values())
         section(
             f"Confirmed timeline · {minutes}m",
@@ -98,8 +100,10 @@ def render(c, day, cfg, state, view="timeline"):
                 "These records are saved separately because their minutes may overlap."
             )
             buttons.add(state, ("Review activities", "review " + str(day)))
-        if summary := workday.summary([a for a in rows if a.source_type == "workday"]):
-            lines.append(summary)
+        if professional := workday.summary(
+            [a for a in rows if a.source_type == "workday"]
+        ):
+            lines.append(professional)
     if view != "overlaps":
         section(
             "Scheduled calendar events awaiting confirmation", [line(a) for a in plans]

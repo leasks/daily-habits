@@ -1,5 +1,7 @@
 # Measuring a small change
 
+In 0.7.1 estimates inform discovery and the [25% scenario](LEDGER_METRICS.md). Verification excludes estimated duration and approximate placement, including older records. A reported duration with no start can qualify. Evidence changes can mark a previous result stale without altering the owner's decision. Check equivalent scope, distinct days, setup, review and ongoing costs. A negative net still counts.
+
 Start only after deciding to try a change. Supply all four parts in the private chat.
 
 ~~~text

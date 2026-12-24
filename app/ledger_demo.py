@@ -72,6 +72,7 @@ def seed(conn):
                     "Career and leadership",
                     45,
                     "10:30",
+                    timing_precision="relative",
                     topic="stand-up",
                 )
                 log(
@@ -123,6 +124,16 @@ def seed(conn):
             45,
             "12:45",
             enjoyment=True,
+        )
+        log(
+            0,
+            "Reading",
+            "Learning and creativity",
+            30,
+            estimate_start=NOW - timedelta(minutes=35),
+            estimate_end=NOW - timedelta(minutes=5),
+            timing_precision="estimated",
+            confidence="estimated",
         )
         corrected = log(0, "Household paperwork", "Administration", 25)
         activities.change(c, corrected, "correct", minutes=15)

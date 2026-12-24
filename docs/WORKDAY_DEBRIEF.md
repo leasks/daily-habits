@@ -1,5 +1,7 @@
 # A private workday debrief
 
+0.7.1 keeps observed professional components separate from personal effort. Try /workday 45 minutes reporting, automate this. Repeated reporting with stated interest can rank. An included meeting, useful minutes, range or supplementary note adds no extra effort. [Calculation details](LEDGER_METRICS.md). Preserve current exclusions and high-level capture only.
+
 Set WORKDAY_ENABLED=true in /etc/aurora/aurora.env via sudoedit and restart aurora.service. The existing jobs timer checks each minute. The default prompt is 17:30 Europe/London with a two-hour window. WORKDAY_PROMPT=off keeps manual capture. WORKDAY_DAYS=0,1,2,3,4 uses Monday zero. WORKDAY_INCLUDE and WORKDAY_EXCLUDE accept comma-separated ISO dates. Exclusion wins. Use these for holidays, leave and temporary shifts. WORKDAY_START and WORKDAY_END default to 09:00 and 17:00 for focus gaps. No hours are inferred from them.
 
 Use /workday to start or review. Use /workday skip, Day off, Skip today or Already logged to suppress today's prompt. Quiet mode suppresses the job. QUIET_START and QUIET_END accept HH:MM, for example 21:30 and 07:00, or off. DAILY_NOTIFICATION_LIMIT defaults to four scheduled slots. It excludes ordinary replies. Delays and empty suppressed digests can consume slots.

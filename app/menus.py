@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from . import buttons, capabilities, intelligence, memory, workday
 from .buttons import add
-from .review import describe, totals, window
+from .review import account, describe, window
 
 
 def navigate(c, cfg, state, page="home"):
@@ -134,16 +134,14 @@ def respond(c, cmd, arg, day, cfg, state):
             )
 
         def measured(offset):
-            return sum(
-                totals(
-                    rows,
-                    start - timedelta(days=offset),
-                    day - timedelta(days=offset),
-                    cfg.zone,
-                )[0].values()
-            )
+            return account(
+                rows,
+                start - timedelta(days=offset),
+                day - timedelta(days=offset),
+                cfg.zone,
+            )["effort"]
 
-        return f"Confirmed timed minutes · this week {measured(0)} · same weekdays last week {measured(7)}"
+        return f"Recorded effort in minutes · this week {measured(0)} · same weekdays last week {measured(7)} · includes estimates"
     if cmd == "/calendarstatus":
         return (
             "Calendar · "
@@ -244,6 +242,10 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "duration":
+        from . import sessions
+
+        return sessions.answer(c, old, state, value, cfg)
     if key == "eng":
         from . import commission
 

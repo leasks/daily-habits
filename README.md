@@ -2,11 +2,17 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 7 handover](DAY_SEVEN_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 7.1 handover](DAY_SEVEN_ONE_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 
 Try `Spent 40 minutes chasing weekly reports. Really frustrating.` Then `Actually that only took 30 minutes`, `/today`, `/undo` or `/week`. Use `/help` for commands. A calendar event is only a plan until confirmed.
+
+## 0.7.1.1 · Count the time you report
+
+“Just finished 45 minutes of reporting” ends at the Telegram message time. “About an hour of gardening this morning” counts towards recorded effort without needing a start. Try “Starting to work on Aurora” and then “Just finished”. Use /timeline and /week to compare effort and clock coverage. Workday stays separate. See [how the figures work](docs/LEDGER_METRICS.md).
+
+Run `make time-demo` for a disposable conversational week. On an already upgraded server use `sudo -u aurora make -s -C /opt/aurora time-audit` for historical counts only. No migration, configuration replacement or key rotation.
 
 ## Aurora 0.5.0 · planning and attention
 
@@ -14,7 +20,7 @@ Say **Plan my day**, **What needs attention?** or **Do I have any clashes tomorr
 
 ## Conversation and buttons in 0.4.1
 
-Say **Show me my options**. Log **Spent 45 minutes walking the dog**, tap **Set time** and send **07:15**. Say **Show my timeline** or **What haven’t I assigned a time to?**. For an interval ending at the message time say **Spent the last 45 minutes walking the dog**. An ordinary duration stays separate until you supply a time.
+Say **Show me my options**. Log **Spent 45 minutes walking the dog**, tap **Set time** and send **07:15**. Say **Show my timeline** or **What haven’t I assigned a time to?**. For an interval ending at the message time say **Spent the last 45 minutes walking the dog**. An ordinary duration counts as effort immediately.
 
 See the [user guide](docs/USER_GUIDE.md), [timing rules](docs/ACTIVITY_RECONCILIATION.md) and [Telegram menu](docs/TELEGRAM_MENU.md). The inline home menu works immediately. Only the operator installs native commands. Schema 11 adds nullable fields without rewriting prior activities. No new mandatory dependencies.
 
