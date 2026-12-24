@@ -14,8 +14,8 @@ demo:
 test:
 	@scripts/disposable.sh
 lint:
-	@$(PY) -m ruff check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py
-	@$(PY) -m ruff format --check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py
+	@$(PY) -m ruff check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py scripts/maintenance.py
+	@$(PY) -m ruff format --check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py scripts/maintenance.py
 	@for f in scripts/*.sh; do bash -n "$$f" || exit; done
 	@shellcheck -x -P scripts scripts/*.sh
 .PHONY: polling-status
@@ -119,3 +119,7 @@ time-audit:
 	@$(PY) -B -m app.time_audit
 time-demo:
 	@scripts/disposable.sh time_demo
+
+.PHONY: email-intelligence-demo chief-of-staff-demo
+email-intelligence-demo chief-of-staff-demo:
+	@scripts/disposable.sh chief_demo

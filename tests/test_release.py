@@ -205,3 +205,57 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
         assert bool(list(units.glob("aurora-ledger*"))) == installed
     finally:
         os.umask(mask)
+
+
+@pytest.mark.parametrize(
+    "active",
+    [
+        [],
+        ["aurora-ledger.service", "aurora-ledger-refresh.timer"],
+        ["aurora-codex.socket"],
+        ["aurora-engineering.socket", "aurora-codex.socket"],
+    ],
+)
+def test_optional_preservation(tmp_path, monkeypatch, active):
+    from copy import deepcopy
+
+    from scripts import maintenance as m
+
+    units = {
+        u: {
+            "LoadState": "loaded",
+            "ActiveState": "active" if u in active or u in m.CORE else "inactive",
+            "UnitFileState": "disabled",
+        }
+        for u in m.UNITS
+    }
+    if not active:
+        units[m.WEB]["LoadState"] = "not-found"
+    monkeypatch.setattr(m, "snapshot", lambda: deepcopy(units))
+    monkeypatch.setattr(
+        m,
+        "system",
+        lambda op, *args: {"list-units": "", "show": "success", "is-active": "active"}[
+            op
+        ],
+    )
+    calls = []
+
+    def control(command, unit):
+        calls.append((command, unit))
+        if unit != m.REFRESH:
+            units[unit]["ActiveState"] = "active" if command == "start" else "inactive"
+
+    monkeypatch.setattr(m, "control", control)
+    path = tmp_path / "state"
+    m.run("record", path)
+    path.chmod(0o600)
+    m.run("pause", path)
+    assert all(units[u]["ActiveState"] == "inactive" for u in m.STOP)
+    m.run("ledger", path)
+    m.run("sockets", path)
+    assert {u for op, u in calls if op == "start" and u != m.REFRESH} == set(active)
+    assert all(u != m.AUTONOMOUS for op, u in calls)
+    units[m.AUTONOMOUS]["UnitFileState"] = "enabled"
+    with pytest.raises(SystemExit):
+        m.run("pause", path)
