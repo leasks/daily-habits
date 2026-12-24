@@ -198,6 +198,13 @@ def finish(c, ident, now, result):
         "client isolation failed",
         "client unavailable",
         "validation sandbox failed",
+        "missing resolver",
+        "read-only login mount",
+        "login mount mismatch",
+        "missing TLS roots",
+        "invalid TLS roots",
+        "native proc mount denied",
+        "validation proc mount denied",
     }:
         from .activities import remember
 

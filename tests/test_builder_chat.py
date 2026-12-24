@@ -252,7 +252,7 @@ def test_subscription_pipeline(
             assert kw["env"]["CODEX_HOME"] != str(chat.HOME)
             return 0, b"restricted\n", b""
         if "login" in args:
-            assert args[-1] == "status"
+            assert args[0] == client.CLI and args[-1] == "status"
             return 0, b"", b"Logged in using ChatGPT\n"
         if "exec" in args:
             calls.append(1)
@@ -300,6 +300,7 @@ def test_subscription_pipeline(
             and "/identity" not in args
             and "--unshare-all" in args
         )
+        assert "--proc" not in args
         assert args[-len(runner.TEST) :] == runner.TEST
         return 0, b"", b"Ran 1 test in 0.1s"
 
@@ -435,7 +436,7 @@ def test_withdrawal_blocks_subscription(channel, chat_project, tmp_path, monkeyp
     brief = policy.build(chat_project, "INVESTIGATION", "Review planner", 1, "chatgpt")
     monkeypatch.setattr(client, "native_probe", Mock())
     monkeypatch.setattr(runner, "discover", Mock())
-    monkeypatch.setattr(chat, "status", Mock())
+    monkeypatch.setattr(client, "verify_login", Mock())
     original = runner.command
 
     def offline(args, *a, **kw):
@@ -445,7 +446,6 @@ def test_withdrawal_blocks_subscription(channel, chat_project, tmp_path, monkeyp
     monkeypatch.setattr(runner, "command", offline)
     with pytest.raises(runner.Stop, match="approval withdrawn"):
         chat.execute(
-            "codex",
             brief,
             work,
             time.monotonic() + 5,
@@ -541,3 +541,62 @@ def test_client_confinement():
     for name in ("LoadCredential", "/results", "/sources", "api-key", "/etc/aurora"):
         assert name not in unit
     assert "SocketMode=0600" in Path("builder/aurora-codex.socket").read_text()
+
+
+def test_validation_uses_empty_proc(tmp_path):
+    args = runner.validation_jail(tmp_path)
+    assert "--proc" not in args and "--unshare-all" in args
+    assert args[args.index("/proc") - 1] == "--dir"
+    assert "/identity" not in args and "/gateway" not in args
+    assert "--proc" in chat.client(tmp_path, client.CLI, tmp_path)
+
+
+def test_tls_bundle_checks(tmp_path):
+    bundle = tmp_path / "roots"
+    with pytest.raises(runner.Stop, match="missing TLS roots"):
+        client.verify_roots(bundle)
+    bundle.write_text("invalid")
+    with pytest.raises(runner.Stop, match="invalid TLS roots"):
+        client.verify_roots(bundle)
+    assert client.native_env(tmp_path)["SSL_CERT_FILE"] == "/ca-bundle.crt"
+    assert (
+        "/etc/ssl/certs/ca-certificates.crt:/ca-bundle.crt"
+        in Path("builder/aurora-codex@.service").read_text()
+    )
+
+
+def test_preflight_rejects_wrong_method(channel, monkeypatch):
+    monkeypatch.setattr(client, "native_probe", Mock())
+    monkeypatch.setattr(runner, "discover", Mock())
+    monkeypatch.setattr(
+        runner, "command", Mock(return_value=(0, b"", b"API key configured - masked"))
+    )
+    go = Mock()
+    with pytest.raises(runner.Stop, match="unverified login method"):
+        client.request(
+            time.monotonic() + 10,
+            lambda: False,
+            model="test",
+            data=b"private",
+            authorise=go,
+        )
+    go.assert_not_called()
+    assert runner.command.call_count == 1
+    runner.gateway.assert_not_called()
+
+
+def test_proc_error_distinguished(monkeypatch, tmp_path):
+    monkeypatch.setattr(client, "SCRATCH", tmp_path)
+    monkeypatch.setattr(
+        runner,
+        "command",
+        Mock(
+            return_value=(
+                1,
+                b"",
+                b"bwrap: Can't mount proc on /newroot/proc: Operation not permitted",
+            )
+        ),
+    )
+    with pytest.raises(runner.Stop, match="native proc mount denied"):
+        client.native_probe(time.monotonic() + 5, lambda: False)

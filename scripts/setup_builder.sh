@@ -45,6 +45,7 @@ case ${1:---dry-run} in
 esac
 umask 077
 id aurora >/dev/null
+test -s /etc/ssl/certs/ca-certificates.crt || { echo "Missing system CA bundle. Check ca-certificates before installing."; exit 1; }
 for path in /usr/bin/{git,bwrap,python3,systemctl}; do test -x "$path"; done
 /usr/bin/python3 -I -c 'import sys;sys.exit(sys.version_info<(3,11))'
 for path in "$base/client-root" "$state/codex-home" "$state/results" "$base/app" "$base/sources" "$etc/projects.json"; do
@@ -81,7 +82,7 @@ root="$base/client-root"
 install -d -m755 "$root" "$root"/{dev,proc,sys,usr,etc,work,tmp,scratch,identity,app}
 install -m644 /dev/null "$root/.aurora-client-root"
 install -d -m755 "$root/etc/ssl/certs"
-for placeholder in codex etc/hosts etc/resolv.conf; do
+for placeholder in codex ca-bundle.crt etc/hosts etc/resolv.conf; do
   install -m644 /dev/null "$root/$placeholder"
 done
 for name in bin lib lib64; do

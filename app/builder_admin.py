@@ -64,13 +64,15 @@ def probe():
     with tempfile.TemporaryDirectory() as d:
         work = Path(d)
         (work / ".git").mkdir()
-        check = 'test ! -e /identity && test ! -e /etc/aurora && test ! -e /run/docker.sock && test ! -e /gateway && test ! -e /var/lib/aurora-builder && test -z "${OPENAI_API_KEY-}${CODEX_API_KEY-}"'
-        code, _, _ = runner.command(
-            runner.jail(work, readonly=True) + ["/bin/sh", "-ec", check],
+        check = 'test ! -e /proc/self && test ! -e /identity && test ! -e /etc/aurora && test ! -e /run/docker.sock && test ! -e /gateway && test ! -e /var/lib/aurora-builder && test -z "${OPENAI_API_KEY-}${CODEX_API_KEY-}"'
+        code, _, err = runner.command(
+            runner.validation_jail(work) + ["/bin/sh", "-ec", check],
             work,
             time.monotonic() + 10,
             lambda: False,
         )
+        if code and b"mount proc" in err:
+            raise runner.Stop("validation proc mount denied")
         if code or any(k.endswith("_API_KEY") for k in runner.ENV):
             raise runner.Stop("validation sandbox failed")
         print("PASS disconnected validation. No API env or gateway mounts.")
@@ -86,7 +88,6 @@ def smoke(model):
         raise PermissionError
     os.umask(0o077)
     probe()
-    chat.manage("status")
     print("Provider openai · forced ChatGPT · gateway excluded · no publication")
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
@@ -153,6 +154,10 @@ if __name__ == "__main__":
             raise ValueError
     except runner.Stop as e:
         print("FAIL", str(e))
+        if str(e) in {"missing TLS roots", "invalid TLS roots"}:
+            print(
+                "Check ca-certificates and the read-only /ca-bundle.crt service mount."
+            )
         if str(e) == "client unavailable":
             print(
                 "Check aurora-codex.socket and the aurora-codex@ service journal. No model retry."

@@ -7,7 +7,7 @@ User=aurora-builder
 Group=aurora-builder
 RootDirectory=/opt/aurora-builder/client-root
 MountAPIVFS=yes
-BindReadOnlyPaths=/usr /opt/aurora-builder/app:/app /opt/aurora-builder/codex:/codex /etc/resolv.conf /etc/hosts /etc/ssl/certs
+BindReadOnlyPaths=/usr /opt/aurora-builder/app:/app /opt/aurora-builder/codex:/codex /etc/resolv.conf /etc/hosts /etc/ssl/certs/ca-certificates.crt:/ca-bundle.crt
 BindPaths=/var/lib/aurora-builder/codex-home:/identity
 TemporaryFileSystem=/tmp:rw,size=128M,mode=1777 /scratch:rw,size=16M,mode=1777 /usr/local:ro
 ReadWritePaths=/identity /tmp /scratch
