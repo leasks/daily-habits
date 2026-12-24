@@ -7,7 +7,7 @@ ACTIONS = {
     "delegation": re.compile(r"\b(?:delegat(?:e[ds]?|ing|ion)|hand over)\b"),
 }
 NEGATIVE = re.compile(
-    r"\b(?:not|no|never|don't|doesn't|wouldn't|shouldn't|can't|cannot|isn't|won't|avoid|against|unsuitable|inappropriate|without|instead of)\b"
+    r"\b(?:not|no|never|don't|doesn't|wouldn't|shouldn't|can't|cannot|isn't|won't|avoid|against|unsuitable|inappropriate|without|instead of|too sensitive to|hate(?: the idea of)?)\b"
 )
 PROTECT = re.compile(
     r"\b(?:keep (?:doing |handling )?(?:this|it|that) myself|want to protect|protect this|keep this manual)\b"

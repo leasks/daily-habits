@@ -67,6 +67,8 @@ def label(a):
 
 def describe(a):
     topic = label(a)
+    if a.work_band:
+        return f"Recorded a range of {a.work_band} · excluded from totals"
     if a.kind == "commitment":
         return "Open promise · " + a.title
     if a.kind == "preference":
