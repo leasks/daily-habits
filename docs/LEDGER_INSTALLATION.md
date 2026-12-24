@@ -1,5 +1,7 @@
 # Optional Ledger installation on Ubuntu
 
+**Existing 0.7.0 → 0.7.1** Follow [the pinned upgrade and rollback procedure](../DAY_SEVEN_ONE_HANDOVER.md). Stop the refresh timer, web service and refresh service before either rotation. Leave enablement untouched. Keep both environment files, the authentication digest, owner and port. Refresh before restoring previously active units. No installation, key generation, database restore or builder activation is required. Use the 0.7.1 source driver for rollback. The older instructions below concern other installation paths.
+
 Use [the handover](../DAY_SEVEN_HANDOVER.md) first. These steps assume a healthy, managed 0.7.0 core, schema 13, an existing owner binding and a supported systemd host. Leave the builder off. No new database user, grants, migration, host package, frontend build or Node service is required. Existing FastAPI, Uvicorn and psycopg pins suffice. The release manifest carries the Python modules, CSS, SVG, scripts and inactive templates. The separate ledger/ directory is outside the automatically managed systemd/ set.
 
 ## Development only
@@ -72,7 +74,7 @@ sudo systemctl start aurora-ledger-refresh.service
 sudo systemctl restart aurora-ledger.service
 ~~~
 
-Before upgrading, restoring, changing owner or rolling back, disable optional units first. To leave Ledger disabled set LEDGER_ENABLED=false and remove the runtime copy. Run only for an installed Ledger.
+For removal, restore or an owner change disable optional units first. For a compatible 0.7.1 upgrade or rollback only stop the units. To leave Ledger disabled set LEDGER_ENABLED=false and remove the runtime copy. Run only for an installed Ledger.
 
 ~~~bash
 sudo systemctl disable --now aurora-ledger.service aurora-ledger-refresh.timer
@@ -98,4 +100,4 @@ sudo rmdir /etc/aurora-ledger
 sudo groupdel aurora-report
 ~~~
 
-After a future compatible core upgrade, review the new optional units and rerun make ledger-install with all Ledger units stopped. Reuse the existing key if still trusted. Only start Ledger after explicit review. For core recovery use the 0.7.0 source driver and [handover](../DAY_SEVEN_HANDOVER.md). The prior core does not install or manage these optional unit files. Keep them disabled.
+If a future release changes optional unit definitions, follow its reviewed procedure. The 0.7.1 unit definitions are unchanged. Reuse the existing key if still trusted. Only start Ledger after explicit review. For core recovery use the 0.7.0 source driver and [handover](../DAY_SEVEN_HANDOVER.md). The prior core does not install or manage these optional unit files. Keep them disabled.

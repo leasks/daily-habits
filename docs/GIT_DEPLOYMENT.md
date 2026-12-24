@@ -1,5 +1,7 @@
 # Reviewed upgrades
 
+**Existing 0.7.0 → 0.7.1** Follow [the pinned upgrade and rollback procedure](../DAY_SEVEN_ONE_HANDOVER.md). Stop the refresh timer, web service and refresh service before either rotation. Leave enablement untouched. Keep both environment files, the authentication digest, owner and port. Refresh before restoring previously active units. No installation, key generation, database restore or builder activation is required. Use the 0.7.1 source driver for rollback. The older instructions below concern other installation paths.
+
 For a manually installed host start with [the transition](MIGRATE_TO_GIT.md). Run from the trusted, clean ordinary-user checkout. No cron upgrades. Review the local release driver as well as remote commits. A candidate includes executable tests and a migration running under the database administrator. Only validate trusted code. A pinned hash ensures consistency, not author identity.
 
 ```bash

@@ -1,6 +1,6 @@
-# Aurora Ledger · 0.7.0
+# Aurora Ledger · 0.7.1
 
-[Start here on the Mac mini](../DAY_SEVEN_HANDOVER.md) · [Installation](LEDGER_INSTALLATION.md) · [Privacy boundary](LEDGER_SECURITY.md) · [Calculations](LEDGER_METRICS.md)
+[Start here on the Mac mini](../DAY_SEVEN_ONE_HANDOVER.md) · [Installation](LEDGER_INSTALLATION.md) · [Privacy boundary](LEDGER_SECURITY.md) · [Calculations](LEDGER_METRICS.md)
 
 Open Today for the next commitment and the strongest improvement worth reviewing. Capture, corrections, approvals and reminders stay in private Telegram. The browser cannot send a message or start work.
 
@@ -19,8 +19,8 @@ Open **http://127.0.0.1:8787/** locally or through the [SSH tunnel](LEDGER_INSTA
 
 ## A five-minute tour
 
-1. **Today** shows Friday 26 June at 14:15 BST. Open Waiting for to see the garage quote. The upcoming review is a plan. Check the 4h 15m of confirmed intervals against 15m of unplaced paperwork. The latter was corrected from 25m. During leave, the daily page tones down reminders and hides the recommended change.
-2. **Time** lets you switch to Yesterday to find a meeting overlap, or Last 7 days to compare daily intervals. Expand dates. An uncertain meeting range stays outside the totals. Use /timeline in Telegram to place missing intervals. Use /calendar to review attendance.
+1. **Today** shows Friday 26 June at 14:15 BST. Open Waiting for to see the garage quote. The upcoming review is a plan. The 5h of recorded effort includes 4h 15m of firm intervals, 30m of approximate reading and 15m of unplaced paperwork. The latter was corrected from 25m. During leave, the daily page tones down reminders and hides the recommended change.
+2. **[Time](ledger/time-1440.png)** lets you switch to Yesterday to find a meeting overlap, or Last 7 days to compare daily intervals. Expand dates. An uncertain meeting range stays outside the totals. Approximate intervals carry a text label. Use /timeline for optional corrections. [Phone Time](ledger/time-390.png) · [Phone Opportunities](ledger/opportunities-390.png). Use /calendar to review attendance.
 3. **[Opportunities](ledger/opportunities-1440.png)** links the top three to their supporting records. Expand Evidence and assumptions. Five reporting sessions support a scenario of 56m per week before upkeep. Delegating coordination and simplifying invoice sorting are also options. Repetition alone warrants investigation. Valued routines are protected.
 4. **[Progress](ledger/progress-1440.png)** shows an active shopping trial, a dismissed project-board idea, a successful filing change and an unsuccessful reminder experiment. The trial results add to 1h 15m net. The disabled builder contributes no savings.
 5. **System** separates a disabled integration from an unknown result. Budget figures are simulated in the demo. Refresh reloads the latest local report. It cannot request a sync, poll or AI response.

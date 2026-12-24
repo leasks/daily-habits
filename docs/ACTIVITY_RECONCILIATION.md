@@ -1,5 +1,13 @@
 # How Aurora accounts for time
 
+## 0.7.1 · immediate credit
+
+The original message date survives inbox persistence, delayed transcription and retries. “Just spent”, “wrapped up”, “for the past” and similar phrases place elapsed activity at that minute. “Finished my meeting 15 minutes ago, lasted an hour” subtracts the offset before the duration. A clock or explicit date takes precedence. Estimated intervals use estimate_start and estimate_end. A broad window supplies no boundaries. “Including” links a subset. “Followed by” with an explicit recent anchor places a clear pair consecutively. Ambiguous clock changes require a 24-hour clarification or a duration.
+
+A start creates a durable running observation. A matching finish updates the same row. The 12-hour elapsed limit and multiple matches require owner intervention. Use /correct ID 45 minutes for a checked duration or /skip ID to cancel a stale timer. A named completion without a start offers one question with optional buttons. A recent finish keeps its original anchor for the duration reply. Normal subject expiry is two hours, explicit message replies up to twelve hours. The existing /place review still asks before estimating a historical time from receipt. No automatic historical reinterpretation.
+
+See [effort, clock coverage and recovery](LEDGER_METRICS.md) for the current reporting definitions. The following sections describe the earlier representation and editing controls.
+
 ## Why an activity can have minutes and no clock time
 
 In Day 4, app/parsing.py extracted a duration independently from a recognised from/to or between/and range. It could derive a duration from “between 2 and 4” while leaving AM versus PM unresolved. A duration, a project and a London date sufficed to save a confirmed observation. The receipt from app/dialogue.py acknowledged the observation. No rule attached a clock interval to an ordinary report. The former range parser also missed overnight ranges, hyphenated durations and explicit relative anchors such as “the last hour”.
