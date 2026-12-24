@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1.2 · Ubuntu trust store and validation
+
+- Bind and parse an explicit read-only system CA bundle. Run disconnected validation with an empty /proc. Check the ChatGPT identity in the private client before approval and again before exec. Preserve the existing CLI, credentials, database and AppArmor settings. See [upgrade instructions](DAY_SIX_ONE_TWO_HANDOVER.md).
+
 ## 0.6.1.1 · Ubuntu builder compatibility
 
 - Move the ChatGPT client into a separate private systemd root. Run Codex's native sandbox directly and retain disconnected Bubblewrap checks for generated code. No AppArmor changes, extra capabilities, new API route, CLI upgrade or migration.

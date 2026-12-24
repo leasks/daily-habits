@@ -2,7 +2,7 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 6.1.1 handover](DAY_SIX_ONE_ONE_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 6.1.2 handover](DAY_SIX_ONE_TWO_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 
@@ -57,10 +57,10 @@ Demo and tests initialise their own temporary socket-only clusters and remove th
 
 Choose /ai first and /mode chief after [configuration review](docs/AI_CONFIGURATION.md). Try /ask, /why, /intelligence, /onboard, /profile and /insights. [Costs](docs/AI_COSTS.md), [experiments](docs/EXPERIMENTS.md) and [Mailopoly verification](docs/MAILOPOLY.md) explain separate controls. Workday, scheduled synthesis and mail require independent permission. No production upgrade runs automatically.
 
-## Aurora 0.6.1.1 · Holiday Mode and engineering
+## Aurora 0.6.1.2 · Holiday Mode and engineering
 
 Try “I'm off work next week” and review the dates. Use /holiday status or /holiday cancel. Open /builder from Automations or Delegation. Run `make builder-demo` in the development checkout to see a synthetic assignment, one-use approval, isolated patch and trial.
 
-The core upgrade needs no builder package or key. [Register projects](docs/PROJECT_REGISTRY.md) and [review isolation](docs/BUILDER_SECURITY.md) before separately installing or enabling execution. No automatic publication, merge or deployment. Start with [Stephen’s handover](DAY_SIX_ONE_ONE_HANDOVER.md).
+The core upgrade needs no builder package or key. [Register projects](docs/PROJECT_REGISTRY.md) and [review isolation](docs/BUILDER_SECURITY.md) before separately installing or enabling execution. No automatic publication, merge or deployment. Start with [Stephen’s handover](DAY_SIX_ONE_TWO_HANDOVER.md).
 
 For approved projects the preferred [ChatGPT login](docs/BUILDER_AUTHENTICATION.md) uses the official CLI with shared plan allowance or applicable credits. Execution, authentication and scheduling default off. The dedicated paid API route requires explicit selection. No fallback. Start with `make builder-install-plan`, read the [review](docs/BUILDER_AUTH_REVIEW.md) and complete the supervised test before scheduling. Chat and voice retain separate API budgets.
