@@ -40,3 +40,9 @@ app/reconcile.py checks owner-visible IDs, status, duration, dates, links and co
 Placement updates the same row through activities.change, preserving project, source and original title. activity_events holds the changed fields’ previous values for undo. Selecting a different date for a timed activity retains the local start and elapsed duration. Unlink before moving related entries to incompatible dates. Use the separate attendance or actual-minutes flow for calendar plans. Earlier records are never rewritten in bulk.
 
 See [the conversation guide](USER_GUIDE.md) for examples. Run make usability-demo for a temporary synthetic conversation. The parser recognises a bounded set of phrases. When a reference is unclear, choose an entry from the timeline and use a 24-hour time.
+
+## 0.7.1.1 duration grammar
+
+app.durations recognises decimal, fractional and compound phrases before splitting activities, reading offsets or finding relative boundaries. Both input modes use the same parser after transcription. Workday uses the same duration grammar and keeps its component and range rules. An hour followed directly by a minute amount is one duration, optionally joined by “and”. A task name in between separates the activities. Examples include 1h15m, one hour thirty minutes, 1½ hours and three quarters of an hour. Decimal arithmetic rounds once to whole minutes, nearest with halves up. Use a decimal point. Malformed decimals and compounds with 60 or more trailing minutes request clarification. No midpoint is assigned to “between 1 and 2 hours”.
+
+An unambiguous matching open session takes precedence over inserting an additional finish. The sent timestamp or explicit end anchors a duration within five minutes of the timer. Larger discrepancies prompt for the intended duration. The original start is recoverable through /undo. A duration-only answer to a recent finish question uses the original completion time. Use /correct ID 1.5h for an existing log.

@@ -8,7 +8,7 @@ Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/ME
 
 Try `Spent 40 minutes chasing weekly reports. Really frustrating.` Then `Actually that only took 30 minutes`, `/today`, `/undo` or `/week`. Use `/help` for commands. A calendar event is only a plan until confirmed.
 
-## 0.7.1 · Count the time you report
+## 0.7.1.1 · Count the time you report
 
 “Just finished 45 minutes of reporting” ends at the Telegram message time. “About an hour of gardening this morning” counts towards recorded effort without needing a start. Try “Starting to work on Aurora” and then “Just finished”. Use /timeline and /week to compare effort and clock coverage. Workday stays separate. See [how the figures work](docs/LEDGER_METRICS.md).
 

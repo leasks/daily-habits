@@ -1,7 +1,9 @@
 QUICK START FOR STEPHEN
 =======================
 
-**Aurora 0.7.1 · schema 13 · existing Ledger installation**
+**Aurora 0.7.1.1 · schema 13 · existing Ledger installation**
+
+**Corrective release for PR #25.** Upgrade directly from 0.7.0 or 0.7.1. Skip the earlier 7c95373 build. Keep your existing installation, database, Telegram binding, calendar, Mailopoly settings, Ledger key, SSH tunnel and port. No schema or package changes. [Go to the upgrade procedure](#upgrade-a-working-installation).
 
 Tell Aurora how long something took. You can leave out the clock times. “Just finished 45 minutes of reporting” sent at 14:30 puts it at 13:45–14:30 even if a voice note is processed later. “About 45 minutes on reporting earlier” counts too. You can leave that entry exactly as it is.
 
@@ -10,6 +12,24 @@ Before, Ledger led with confirmed clock intervals. A duration could be saved suc
 Now **recorded effort** includes completed personal activities with reported durations. **Accounted clock time** counts shared minutes once and shows what approximate intervals add. Estimated effort is a subset. Professional reports appear separately because they can overlap personal logs. No empty period implies inactivity. The 25% scenario is a planning assumption. Only comparable, explicitly verified results after costs count as time recovered.
 
 [Today](docs/ledger/today-1440.png) · [Time](docs/ledger/time-1440.png) · [Opportunities](docs/ledger/opportunities-1440.png) · [Phone](docs/ledger/today-390.png) · [Detailed rules](docs/LEDGER_METRICS.md)
+
+### Independent review corrections
+
+| What you send | Previous interpretation | 0.7.1.1 |
+|---|---|---|
+| Just finished 1.5 hours reporting | 300m | 90m |
+| Just finished 1 hour 30 minutes of reporting | 60m | 90m |
+| Just finished 1h 30m reporting | 60m | 90m |
+| Just finished 1hr 30mins of reporting | 60m | 90m |
+| Just finished 1 hour and 30 minutes of admin | Two activities | One 90m activity |
+| 45 minutes reporting do not automate this | Automation suggested | 45m retained, automation excluded |
+| 45 minutes of reporting I don't want to delegate | Delegation suggested | 45m retained, delegation excluded |
+
+“Just finished 90 minutes on Aurora” closes a matching open timer. A difference of up to five minutes uses the reported duration ending at the stated or message time. Above five minutes the session stays open for clarification. Use /correct ID followed by the duration to resolve it, or finish without a duration to use the timer. The existing 12-hour guard still applies.
+
+A refusal applies to its action and topic in the seven-day opportunity window. “Don’t automate this, but I could delegate it” still allows delegation. A reply to an unambiguous recent observation can change its flags. Use /undo immediately to reverse it. To keep an entire opportunity off the list use /dismiss reporting, substituting the topic. This update creates no permanent global preference or execution approval.
+
+Use a decimal point, for example 1.25h. Partial minutes round to the nearest minute with halves up. The parser treats “an hour and 30 minutes reading” as one duration and “an hour reading and 30 minutes gardening” as two. For an ambiguous input, resend with explicit units. If you already ran 0.7.1, use /timeline and /correct ID 90 minutes to fix a misread duration. Check split activities individually before correcting or skipping duplicates. Historical logs are left unchanged.
 
 ### Messages to try
 
@@ -56,7 +76,7 @@ Just finished gardening
 
 For the correction example start before 11:20 and finish after it. An unmatched named finish offers 15, 30, 45 or 60 minutes, Other or Leave duration unknown. Text works too. A plain duration answer refers to the recent question. A timer remains open across restarts. Use /undo immediately after finishing to reopen it. Multiple matches need a name. Check sessions longer than 12 hours manually using /correct ID followed by the elapsed minutes. Use one Workday example per day. Preserve existing exclusions.
 
-## Upgrade a working 0.7.0 installation
+## Upgrade a working installation
 
 Recommendation — review the pull request, run the dry run and verify a trusted backup first. No production changes have been made. The file rotation, rollback, synthetic refresh and release checks were rehearsed in isolation. Real sudo, system manager, credentials, production backups, SSH and integrations still require the operator. Do not run setup, deploy, bind, ledger-install or key generation. Keep the builder disabled throughout. Use Bash as your normal account. Keep terminal A open and use a second login B for the short Ledger pause. Stop at any unexpected result.
 
@@ -72,7 +92,7 @@ sudo systemctl is-active aurora.service
 sudo systemctl list-timers --all 'aurora*' --no-pager
 ~~~
 
-Require a healthy 0.7.0 deployment, Managed, 13 and an active worker. Record the deployed SHA and timer states privately. Read the deployed field separately from the checkout version.
+Require a healthy 0.7.0 or 0.7.1 deployment, Managed, 13 and an active worker. Record the deployed SHA and timer states privately. Read the deployed field separately from the checkout version.
 
 ### 2. Verify Ledger and record configuration fingerprints in A
 
@@ -88,7 +108,7 @@ before_settings=$(settings_fingerprint) && echo 'Settings recorded in this shell
 sudo systemctl list-units --state=active,activating 'aurora-commission*' 'aurora-engineering*' 'aurora-codex*' --no-pager
 ~~~
 
-The working dashboard should have only 127.0.0.1:8787, unauthenticated HTTP 401 and a fresh authenticated page. No optional builder unit or socket may be running. Check step 17 now too. If unexpectedly active, pause and follow the optional shutdown guidance in DAY_SIX_ONE_ONE_HANDOVER.md. Leave the builder off. Keep fingerprints private.
+The working dashboard should have only 127.0.0.1:8787, unauthenticated HTTP 401 and a fresh authenticated page. No optional builder unit or socket may be running. Check step 17 now too. If a dispatcher or client job is running, pause until idle. If an unused socket or timer is active, stop only those listed as active using sudo systemctl stop followed by their exact names. Repeat the active-unit check. Leave the builder off. Keep fingerprints private.
 
 ### 3. Inspect the checkout
 
@@ -117,7 +137,7 @@ Expect no migration, new requirements, optional unit or production settings chan
 ### 5. Pin the reviewed executable
 
 ~~~bash
-candidate=7c95373f7ee2d6f935b62cb677b0e572f8e674f4
+candidate=c5fa79cf08408674545f4eaa0d41b63953115a76
 git merge-base --is-ancestor "$base" "$candidate" &&
 git merge-base --is-ancestor "$candidate" "$tip" &&
 git diff --quiet "$candidate" "$tip" -- app ledger scripts systemd builder sql tests Makefile 'requirements*.txt' &&
@@ -125,7 +145,7 @@ test -z "$(git status --porcelain)" && git switch --detach "$candidate"
 test "$(git rev-parse HEAD)" = "$candidate" && make check-update TARGET="$candidate"
 ~~~
 
-Expect proposed 0.7.1 and schema 13. Only documentation and screenshots should follow this pin. Keep the handover open on GitHub.
+Expect proposed 0.7.1.1 and schema 13. Only documentation and screenshots should follow this pin. Keep the handover open on GitHub.
 
 ### 6. Try the synthetic week
 
@@ -137,7 +157,7 @@ make lint
 scripts/verify_units.sh
 ~~~
 
-Use the existing development venv with the [offline prerequisites](README.md#offline-development). Expect 225 minutes reporting, 56 minutes in the scenario, no verified saving. For the browser demo use a separate development computer with port 8787 free and no SSH forward there. Never compete with the installed listener.
+Use the existing source development venv with PostgreSQL tools, FFmpeg and ShellCheck. If source dependencies are missing, run `.venv/bin/python -m pip install -r requirements-dev.txt -r requirements-mailopoly.txt` from ~/aurora-source only. Leave the installed venv unchanged. Expect 225 minutes reporting, 56 minutes in the scenario, no verified saving. For the browser demo use a separate development computer with port 8787 free and no SSH forward there. Never compete with the installed listener.
 
 ~~~bash
 make ledger-demo
@@ -152,7 +172,7 @@ test "$(git rev-parse HEAD)" = "$candidate" && make upgrade-plan TARGET="$candid
 make health
 ~~~
 
-Require Dry run complete, passing tests, health and manifest `764ad2fa4597c7c621aa2f6f0c4ecb26693ef736b232d573026c34b5bdb5e813`. Investigate any difference. No privileged rotation has occurred.
+Require Dry run complete, passing tests, health and manifest `69c808053f3c1874555368bced4c2312c47e82197c94e630b2eb7451d6fd1c94`. Investigate any difference. No privileged rotation has occurred.
 
 ### 8. Back up and verify
 
@@ -214,7 +234,7 @@ Require three inactive states. Keep B open.
 Only now enter the following at the waiting prompt, after confirming the manifest again. This is input to make upgrade.
 
 ~~~text
-7c95373f7ee2
+c5fa79cf0840
 ~~~
 
 The driver requests sudo, takes another backup and retains a previous code snapshot. Require Verified. If it fails go to step 18 before restarting Ledger.
@@ -231,7 +251,7 @@ sudo journalctl -u aurora.service -u aurora-calendar-sync.service -n 20 --no-pag
 test "$before_settings" = "$(settings_fingerprint)" && echo 'Settings and authentication unchanged'
 ~~~
 
-Require the deployed candidate, 0.7.1, schema 13, a single healthy worker, expected calendar timer and unchanged settings. An empty successful poll is normal. Keep local journals private. No forced integration sync.
+Require the deployed candidate, 0.7.1.1, schema 13, a single healthy worker, expected calendar timer and unchanged settings. An empty successful poll is normal. Keep local journals private. No forced integration sync.
 
 ### 12. Generate a fresh report in B
 
@@ -291,7 +311,7 @@ Use a genuine activity. For a disposable test, undo the new entry immediately af
 /version
 /status
 /holiday status
-Just finished 20 minutes of admin
+Just finished 1h 30m of admin
 /today
 /timeline
 /undo
@@ -299,7 +319,7 @@ Just finished 20 minutes of admin
 /calendar
 ~~~
 
-Expect the interval to finish at the sent minute. Wait for a refresh tick before comparing the dashboard.
+Expect one 90-minute activity finishing at the sent minute. Use a different task if you already have an admin timer open. Wait for a refresh tick before comparing the dashboard.
 
 ### 17. Confirm builder settings remain disabled in A
 
@@ -328,7 +348,7 @@ BUILDER_SCHEDULED_ENABLED=false
 
 ### 18. Recover safely if necessary
 
-A failed plan needs no rollback. A failed rotation can already have recovered 0.7.0. Inspect in A first.
+A failed plan needs no rollback. A failed rotation can already have recovered the prior version. Inspect in A first.
 
 ~~~bash
 make version
@@ -337,14 +357,14 @@ sudo cat /opt/aurora-releases/previous
 make health
 ~~~
 
-If already healthy on the previous code, repeat steps 12–14 from the saved state. If 0.7.1 was installed and must be reverted, confirm the previous snapshot points to the expected 0.7.0 installation. In B retain the original state file and stop all three units again.
+If already healthy on the previous code, repeat steps 12–14 from the saved state. If 0.7.1.1 was installed and must be reverted, confirm the previous snapshot points to the previously recorded 0.7.0 or 0.7.1 installation. In B retain the original state file and stop all three units again.
 
 ~~~bash
 sudo systemctl stop "$timer" && sudo systemctl stop "$web" "$refresh"
 systemctl show -p ActiveState "$web" "$timer" "$refresh"
 ~~~
 
-In A use the same reviewed 0.7.1 source driver. Type ROLLBACK only after confirming the target.
+In A use the same reviewed 0.7.1.1 source driver. Type ROLLBACK only after confirming the target.
 
 ~~~bash
 test "$(git rev-parse HEAD)" = "$candidate" && make rollback
@@ -360,7 +380,7 @@ Verified remote main at 5ec758807195fdbc7bb1a96b4647da2a9b6ac860 still held 0.5.
 
 Telegram checks the private owner before committing the inbox and cursor together. The worker passes personal_logs.received into the same handler for text and transcribed speech. A missing anchor blocks relative capture. The session handler, parser and timing rules run inside the existing owner transaction. An activity ID and previous fields support undo. Stored conversation subjects, sender checks, nonce, delivered message and revision checks protect the duration buttons. Weekly reporting and the read-only export consume the current activities via app.review. The browser consumes the allowlisted report only.
 
-The pinned GitHub archive passed 715 tests on disposable PostgreSQL with the optional SDK installed. The existing Starlette TestClient deprecation warning remains. The only changed existing assertion is /version, from 0.7.0 to 0.7.1. Existing same-day conservative, correction and voluntary placement checks remain. New tests exercise the deliberate change from firm-only allocation to an effort ring, per-date scenario rounding and explicit Workday evidence. Ruff, formatting, Bash syntax, ShellCheck, user-mode unit verification, Ledger tests, conversation, passive, usability, general and time demos passed. Chromium exercised Today, Time, Opportunities, Progress and System at 375, 390, 1024 and 1440 CSS pixels, including range changes and opening opportunity details. The phone previews are full page captures with fixed navigation.
+The corrective build starts from the previous PR tip 28474f6 (715 passing tests at the preceding executable pin). The pinned 0.7.1.1 GitHub archive passed 795 tests with no failures or skips on disposable PostgreSQL with the optional SDK installed. The existing Starlette TestClient deprecation warning remains. Version assertions now expect 0.7.1.1. Release tests check both prior versions with and without Ledger. The original Day 7.1 browser checks below remain applicable to the unchanged templates. Existing same-day conservative, correction and voluntary placement checks remain. New tests exercise the deliberate change from firm-only allocation to an effort ring, per-date scenario rounding and explicit Workday evidence. Ruff, formatting, Bash syntax, ShellCheck, user-mode unit verification, Ledger tests, conversation, passive, usability, general and time demos passed. Chromium exercised Today, Time, Opportunities, Progress and System at 375, 390, 1024 and 1440 CSS pixels, including range changes and opening opportunity details. The phone previews are full page captures with fixed navigation.
 
 | Synthetic check | Result |
 |---|---|
@@ -375,6 +395,6 @@ The pinned GitHub archive passed 715 tests on disposable PostgreSQL with the opt
 | H · delayed text and mocked voice | 13:30–14:30 from a 14:30 message |
 | Seven-day inbox demo | 28 activities, 1,395m effort, 420m firm, 210m approximate, 765m floating |
 
-A separate synthetic calculation checked the overlap, calendar, professional, recurrence and anchor examples. The correction and delayed worker cases use the database suite. A temporary installation staged the actual e1d2499 archive, installed the pinned manifest and returned to the exact previous digest d998ed59f67e382ea49abb5705df93761c1e005e2fd00d1d6e7838b3ac73f884. Release tests cover installed and absent Ledger, running unit rejection, stopped rotation, unchanged environment and digest fixtures, recovery failures and rollback. The database suite generates a new report from legacy-shaped rows. Service and privileged host operations were simulated. Bash blocks were syntax checked. A cloud test cannot certify the Mac mini's system manager, backup, Telegram, calendar or SSH session.
+A separate synthetic calculation checked the overlap, calendar, professional, recurrence and anchor examples. The correction and delayed worker cases use the database suite. Temporary installations also restored the exact previous 0.7.1 manifest 764ad2fa4597c7c621aa2f6f0c4ecb26693ef736b232d573026c34b5bdb5e813. The direct upgrade staged the actual e1d2499 archive, installed the pinned manifest and returned to the exact previous digest d998ed59f67e382ea49abb5705df93761c1e005e2fd00d1d6e7838b3ac73f884. Release tests cover installed and absent Ledger, running unit rejection, stopped rotation, unchanged environment and digest fixtures, recovery failures and rollback. The database suite generates a new report from legacy-shaped rows. Service and privileged host operations were simulated. Bash blocks were syntax checked. A cloud test cannot certify the Mac mini's system manager, backup, Telegram, calendar or SSH session.
 
-The grammar is deliberately bounded. Use separate messages for complex sequences, ambiguous durations and simultaneous timers. Finish a timer by name or with “Just finished” before logging a separate duration for the same work. Repeated manual descriptions with different identifiers may overlap even when the wording looks similar. Same-boundary calendar copies are treated conservatively. No midpoint is guessed for ranges. A quick reply expires with the conversation. A missed answer leaves the duration unknown. Historical timestamps remain as recorded. Estimates contribute to discovery only and cannot verify a trial. The dashboard refresh interval and five-minute expiry still apply. No Day 8 intelligence is enabled.
+The grammar is deliberately bounded. Use separate messages for complex sequences, ambiguous durations and simultaneous timers. Use the same activity or project name when supplying a duration with a finish. A different name can be logged as a separate activity. Repeated manual descriptions with different identifiers may overlap even when the wording looks similar. Same-boundary calendar copies are treated conservatively. No midpoint is guessed for ranges. A quick reply expires with the conversation. A missed answer leaves the duration unknown. Historical timestamps remain as recorded. Estimates contribute to discovery only and cannot verify a trial. The dashboard refresh interval and five-minute expiry still apply. No Day 8 intelligence is enabled.

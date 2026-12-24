@@ -1,4 +1,4 @@
-# Aurora Ledger · 0.7.1
+# Aurora Ledger · 0.7.1.1
 
 [Start here on the Mac mini](../DAY_SEVEN_ONE_HANDOVER.md) · [Installation](LEDGER_INSTALLATION.md) · [Privacy boundary](LEDGER_SECURITY.md) · [Calculations](LEDGER_METRICS.md)
 
