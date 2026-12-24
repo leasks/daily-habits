@@ -144,14 +144,18 @@ def test_release_health_for_compatible_snapshot(
 
 
 @pytest.mark.parametrize("installed", [True, False])
-def test_day_seven_rotation(tmp_path, monkeypatch, installed):
+@pytest.mark.parametrize("base", ["0.7.0", "0.7.1"])
+def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
     """Run the driver's staging and rotation with synthetic host boundaries."""
     root = Path.cwd()
     live = tmp_path / "live"
     release.copy_release(root, live)
-    (live / "app/version.py").write_text('VERSION = "0.7.0"\nSCHEMA = 13\n')
-    (live / "app/time_audit.py").unlink()
-    (live / "DEPLOYED").write_text("e1d2499 0.7.0")
+    (live / "app/version.py").write_text(f'VERSION = "{base}"\nSCHEMA = 13\n')
+    if base == "0.7.0":
+        (live / "app/time_audit.py").unlink()
+    for module in ("durations", "signals"):
+        (live / f"app/{module}.py").unlink()
+    (live / "DEPLOYED").write_text("fixture " + base)
     units = tmp_path / "units"
     shutil.copytree(live / "systemd", units)
     env = tmp_path / "aurora.env"
@@ -191,10 +195,10 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed):
                 assert release.files(live) == prior
         release.apply(args)
         assert release.files(live) == release.files(root)
-        assert "0.7.1" in release.version()
+        assert release.version().split()[1] == "0.7.1.1"
         release.apply([])
         assert prior == release.files(live)
-        assert "0.7.0" in release.version()
+        assert release.version().split()[1] == base
         assert before == {p: p.read_bytes() for p in before}
         assert bool(list(units.glob("aurora-ledger*"))) == installed
     finally:
