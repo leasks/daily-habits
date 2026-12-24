@@ -258,10 +258,14 @@ def seed(conn):
 
 
 if __name__ == "__main__":
+    import asyncio
+
+    from .chief_demo import CFG, simulate
     from .ledger_web import serve
 
     with fixture() as conn:
         seed(conn)
-        report = json.loads(encode(collect(conn, CONFIG, NOW)))
+        asyncio.run(simulate(conn))
+        report = json.loads(encode(collect(conn, CFG, NOW)))
     print("Synthetic Ledger · http://127.0.0.1:8787 · Ctrl-C to stop", flush=True)
     serve(demo=report)

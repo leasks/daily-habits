@@ -38,6 +38,14 @@ def due(cfg, now):
             yield name
 
 
+def heartbeat(c, name, now):
+    c.execute(
+        """INSERT INTO integration_sync_state(user_id,name,updated_at)
+        VALUES(aurora_uid(),%s,%s) ON CONFLICT(user_id,name) DO UPDATE SET updated_at=excluded.updated_at""",
+        (name, now),
+    )
+
+
 def tick(c, cfg, now):
     day = now.astimezone(cfg.zone).date()
     c.execute("SELECT pg_advisory_xact_lock(817361)")
@@ -143,6 +151,7 @@ def tick(c, cfg, now):
     from . import email_alerts
 
     email_alerts.cycle(c, cfg, now)
+    heartbeat(c, "jobs", now)
     c.execute(
         "UPDATE proactive_runs SET result='expired' WHERE result='queued' AND delivered IS NULL AND ref IN (SELECT turn_ref FROM outbox WHERE expires_at<=%s)",
         (now,),

@@ -151,7 +151,7 @@ def report(c, cfg, now, period="today"):
          (SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}') n""").fetchone()[
         "n"
     ]
-    costs = ai.spending(c)
+    costs = ai.spending(c, as_of=now)
     monthly = (
         max(0, cfg.monthly_budget - costs["month"])
         if cfg.monthly_budget

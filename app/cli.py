@@ -151,6 +151,7 @@ def main():
                 items = fetch(cfg, first, last)
                 with db.connect() as conn, db.transaction(conn, cfg) as c:
                     calendar_sync.store(c, items)
+                    jobs.heartbeat(c, "calendar:" + label, datetime.now(UTC))
                 print(f"{label} processed {len(items)} calendar entries")
             except Exception as exc:
                 # Provider exceptions can contain private feed URLs.

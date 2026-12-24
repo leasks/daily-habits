@@ -53,31 +53,84 @@ def trials(c, day):
     return result
 
 
+def mail_projection(c, cfg, now, day):
+    from . import correspondence, email_report
+
+    status = email_report.overview(c, cfg, now)
+    allowed = {
+        "indexed",
+        "account unavailable",
+        "invalid coverage",
+        "search failed",
+        "connecting",
+        "partial",
+        "capacity",
+        "connection failed",
+    }
+    status["outcomes"] = [v if v in allowed else "unknown" for v in status["outcomes"]]
+    keys = (
+        *email_report.LABELS,
+        "sensitive",
+        "assessed",
+        "rows",
+        "valid",
+        "repeat",
+        "incomplete",
+        "attempts",
+        "queued",
+        "delivered",
+        "deferred",
+        "suppressed",
+        "retained",
+        "updated",
+        "duplicate",
+    )
+    for p in ("24h", "7d", "30d"):
+        counts = email_report.totals(c, cfg, now, p)
+        status[p] = {k: counts[k] for k in keys}
+    status.update(
+        c.execute(
+            """SELECT count(*) FILTER(WHERE status='REQUEST_RECEIVED') requests,
+        count(*) FILTER(WHERE status='WAITING_ON_SOMEONE') waiting,
+        count(*) FILTER(WHERE status='POTENTIAL_COMMITMENT') possible,
+        min(due) FILTER(WHERE due>=%s) next_date,
+        count(*) FILTER(WHERE status='CONFIRMED' AND due BETWEEN %s AND %s) due_soon
+        FROM follow_ups WHERE mailbox=ANY(%s) AND status<>ALL(%s) AND NOT withheld""",
+            (
+                day,
+                day,
+                day + 7 * DAY,
+                correspondence.mailboxes(cfg),
+                list(correspondence.CLOSED),
+            ),
+        ).fetchone()
+    )
+    return status
+
+
 def operational(c, cfg, day, now):
+    from . import intelligence
+
     status = polling.status(c, cfg).split()[2]
     diagnostics = c.execute("""SELECT
         (SELECT max(received) FROM personal_logs WHERE processed) processed,
         (SELECT max(created_at) FROM scheduled_job_runs) scheduled,
         (SELECT max(updated_at) FROM activities WHERE source_type='calendar') calendar,
-        (SELECT max(checkpoint) FROM email_progress) mail,
-        (SELECT max(failures) FROM email_progress) failures,
+        (SELECT max(updated_at) FROM integration_sync_state WHERE name='jobs') tick,
+        (SELECT max(updated_at) FROM integration_sync_state WHERE name LIKE 'calendar:%') calendar_sync,
         (SELECT count(*) FROM outbox WHERE sent_at IS NULL AND attempts>=5) failed""").fetchone()
     diagnostics.update(
+        scheduler="Unknown"
+        if not diagnostics["tick"]
+        else "Stale"
+        if now - diagnostics["tick"] > 5 * DAY / 1440
+        else "Healthy",
         poll={
             "OK": "Healthy",
             "DISABLED": "Disabled",
             "DEGRADED": "Degraded",
             "STALE": "Stale",
         }.get(status, "Unknown"),
-        email="Disabled"
-        if not cfg.mailopoly_enabled
-        else "Awaiting verification"
-        if not cfg.mailopoly_search_verified
-        else "Degraded"
-        if diagnostics["failures"]
-        else "Scheduled"
-        if cfg.mailopoly_scheduled
-        else "Manual",
         calendar_mode="Configured"
         if cfg.calendar_include or cfg.ics_subscription_url
         else "No live feed",
@@ -87,6 +140,19 @@ def operational(c, cfg, day, now):
         work="Enabled" if cfg.workday_enabled else "Disabled",
         version=VERSION,
         schema=SCHEMA,
+        observed=c.execute("SELECT max(version) v FROM aurora_versions").fetchone()[
+            "v"
+        ],
+        builder_allowed=cfg.builder_enabled,
+        execution=cfg.builder_execution_enabled,
+        scheduling=cfg.builder_scheduled_enabled,
+        auth=cfg.builder_auth_mode,
+        engineering=c.execute("""SELECT count(*) FILTER(WHERE status IN ('scheduled','running')) active,
+        count(*) FILTER(WHERE status='draft') drafts,max(finished) finished FROM engineering_jobs""").fetchone(),
+        ai_mode=intelligence.mode(c, cfg),
+        briefing=cfg.briefing_ai_enabled,
+        opportunity=cfg.opportunity_ai_enabled,
+        email_ai=cfg.email_ai_enabled,
     )
     month, today, end = [
         review.bounds(d, cfg.zone) for d in (day.replace(day=1), day, day + DAY)
@@ -95,7 +161,7 @@ def operational(c, cfg, day, now):
         c.execute(
             """SELECT role,count(*) attempts,count(*) FILTER(WHERE provider_completed) calls,
         count(*) FILTER(WHERE provider_completed AND created_at>=%s) today,
-        sum(input_tokens) incoming,sum(output_tokens) outgoing,sum(estimated_usd) spend,
+        count(*) FILTER(WHERE failure IS NOT NULL) failed,sum(input_tokens) incoming,sum(output_tokens) outgoing,sum(estimated_usd) spend,
         count(*) FILTER(WHERE estimated_usd IS NULL) unknown
         FROM ai_usage WHERE created_at>=%s AND created_at<%s GROUP BY role ORDER BY role""",
             (today, month, end),
@@ -113,6 +179,8 @@ def operational(c, cfg, day, now):
             "coach",
             "proactive",
             "legacy",
+            "email",
+            "opportunity",
         }:
             u["role"] = "other"
     diagnostics.update(
@@ -292,6 +360,7 @@ def collect(conn, cfg, now):
             "history": history,
             "trials": trials(c, day),
             "jobs": assignments(c, now),
+            "inbox": mail_projection(c, cfg, now, day),
             "system": operational(c, cfg, day, now),
         }
 

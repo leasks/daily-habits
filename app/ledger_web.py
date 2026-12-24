@@ -130,7 +130,14 @@ def application(port, digest=None, demo=None):
     @web.get("/")
     @web.get("/{section}")
     async def dashboard(request: Request, section: str = "today"):
-        if section not in ("today", "time", "opportunities", "progress", "system"):
+        if section not in (
+            "today",
+            "inbox",
+            "time",
+            "opportunities",
+            "progress",
+            "system",
+        ):
             return Response(status_code=404)
         if (
             demo is None
