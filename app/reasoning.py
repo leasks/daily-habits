@@ -15,7 +15,7 @@ from . import ai, db, intelligence, memory, prompts, review, workday
 from .parsing import Activity, categories
 
 PRIVATE = re.compile(
-    r"@|https?://|password|confidential|secret key|(?:api|access) key|bearer |(?:work ?day|work debrief|at work today|today at work)\b|workplace|employer|colleague|client name|mailopoly|inbox|email (?:subject|body)|^/|do(?:n't| not) share",
+    r"@|https?://|password|confidential|secret key|(?:api|access) key|bearer |(?:work ?day|work debrief|at work today|today at work)\b|workplace|employer|colleague|client name|mailopoly|inbox|\be-?mails?\b|\bE\d+\b|mailbox|from my mail|medical|bank account|verification code|^/|do(?:n't| not) share",
     re.IGNORECASE,
 )
 SIMPLE = re.compile(
@@ -277,9 +277,9 @@ def instruction(role):
     extra = {
         "ask": "Reason carefully about alternatives, test alignment with stated priorities and explain the trade-off and next action. Do not reveal private reasoning.",
         "proactive": "Suggest one short way to handle competing promises, in deadline order. Do not infer durations or take action.",
-        "review": "Give one useful suggestion for this briefing. Weekly reviews should compare periods only with sufficient observations and propose one measurable trial.",
+        "review": "Choose at most three practical priorities. For mornings lead with the next action, evenings with preparation. Give one useful suggestion for this briefing. Weekly reviews should compare periods only with sufficient observations and propose one measurable trial.",
         "work": "Use only high-level aggregates. Meetings and categories can overlap. Do not judge productivity or add time.",
-        "chat": "Reply naturally and proportionately. Keep a simple activity acknowledgement very short.",
+        "chat": "Distinguish competing intentions, frustration, enjoyment and explicit refusals. Protect valued time. If materially ambiguous ask one specific clarification. Reply naturally and proportionately. Keep a simple activity acknowledgement very short.",
     }
     return (
         prompts.PERSONALITY
@@ -324,6 +324,21 @@ def select(c, cfg, now, text, old, state):
         if ask:
             return "Deeper reasoning is off. Use /ai smart or /ai first for external personal reasoning."
         return
+    if not ask and not low.endswith("?"):
+        from .parsing import duration
+
+        if (
+            duration(low)
+            and re.match(
+                r"^(?:i |just |spent |finished |worked |about |roughly |\d+)", low
+            )
+            and not re.search(
+                r"\b(?:but|however|should|unsure|instead|decid\w*|struggl\w*|maybe|wish|worry|because|trade.off)\b",
+                low,
+            )
+        ):
+            state["_reason"] = "simple"
+            return
     if SIMPLE.fullmatch(text) and not ask:
         state["_reason"] = "simple"
         return "Understood."
@@ -335,8 +350,17 @@ def select(c, cfg, now, text, old, state):
             low,
         )
     )
+    synthesis = re.search(
+        r"\b(?:trade.off|torn|weigh|rethink|conflict|balance|prioritise|worth|pattern|overwhelmed|bottleneck|downside|rather than|unclear|can.t decide|ambivalent|on the other hand)\b",
+        low,
+    )
+    if old.get("reasoned") and re.match(
+        r"^(?:and |but |instead|then |so |go on|more|expand|elaborate|what if)", low
+    ):
+        question = True
     if (
-        mode == "smart"
+        not synthesis
+        and mode == "smart"
         and not question
         and len(text.split()) <= 10
         and not re.search(
@@ -457,7 +481,7 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
 
 
 def persist(c, ref, body, reason, counts, role, elapsed, output):
-    generated = reason == "generated"
+    generated = reason in ("generated", "cache")
     fallback = not generated and reason not in ("deterministic", "selection")
     c.execute(
         """UPDATE reply_metrics SET generated=%s,reason=%s,evidence=%s,fallback=%s,

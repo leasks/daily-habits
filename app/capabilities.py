@@ -233,6 +233,8 @@ add(
     access="selected local mail index",
 )
 add("emailstatus", "Email status", "mail settings", access="integration status")
+add("assess", "Review one opportunity", "insight")
+add("emailinsight", "Email pattern review", "mail", feature="mail")
 add("emailreport", "Filtering report", "mail", feature="mail")
 add("emailpreferences", "Email preferences", "mail", feature="mail")
 add("goals", "Current goals", "goals", "show my goals|what are my goals")

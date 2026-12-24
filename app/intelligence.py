@@ -16,7 +16,7 @@ def settings(c, cfg, day):
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
         f"Key and daily budget {'set' if enabled else 'missing'} · external voice {'enabled' if cfg.voice_enabled and enabled else 'off'}\n"
-        f"Work aggregates {'permitted' if cfg.workday_ai_enabled else 'off'} · briefing AI {'permitted' if cfg.briefing_ai_enabled else 'off'} · mail excluded"
+        f"Work aggregates {'permitted' if cfg.workday_ai_enabled else 'off'} · briefing AI {'permitted' if cfg.briefing_ai_enabled else 'off'} · opportunity {cfg.opportunity_ai_enabled} · explicit mail counts {cfg.email_ai_enabled} · mail content excluded"
         + (
             "\nLegacy · existing classification and optional coaching only."
             if active == "legacy"
@@ -136,6 +136,17 @@ def report(c, cfg, now, period="today"):
             span,
         )
     }
+    reasons = {
+        row["reason"]: row["n"]
+        for row in c.execute(
+            "SELECT reason,count(*) n FROM reply_metrics WHERE stamp>=%s AND stamp<%s GROUP BY reason",
+            span,
+        )
+    }
+    last = c.execute(
+        "SELECT role,created_at FROM ai_usage WHERE provider_completed AND created_at<%s ORDER BY created_at DESC LIMIT 1",
+        (span[1],),
+    ).fetchone()
     waiting = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue)+
          (SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}') n""").fetchone()[
         "n"
@@ -150,12 +161,44 @@ def report(c, cfg, now, period="today"):
         [
             settings(c, cfg, day),
             initiative(c, span),
+            "Latest completed · "
+            + (
+                last["role"]
+                + last["created_at"].astimezone(cfg.zone).strftime(" · %d %b %H:%M")
+                if last
+                else "unknown"
+            ),
+            "Routing · "
+            + " · ".join(
+                f"{k} {reasons[k]}"
+                for k in (
+                    "deterministic",
+                    "simple",
+                    "local_mode",
+                    "legacy",
+                    "private",
+                    "mail_private",
+                    "work_private",
+                    "cache",
+                )
+                if k in reasons
+            ),
             f"{period} · {r['received']} messages · {r['eligible']} eligible",
             f"Generated {r['generated']} · delivered AI {r['sent']} · local {r['local']} incl. {r['fallbacks']} fallbacks",
             f"Attempted {u['attempts']} · completed {u['completed']} · validated {u['validated']} · failures {u['failures']} · budget blocks {r['rejected']}",
             " · ".join(
                 f"{k} {roles.get(k, 0)}"
-                for k in ("chat", "ask", "coach", "review", "work", "voice", "advice")
+                for k in (
+                    "chat",
+                    "ask",
+                    "coach",
+                    "review",
+                    "work",
+                    "voice",
+                    "advice",
+                    "opportunity",
+                    "email",
+                )
             ),
             f"Background classifications {roles.get('note', 0)} · pending {waiting} · mean reply {r['latency'] or 0} ms",
             f"Tokens in {u['incoming']} · out {u['outgoing']} · cached {u['cached'] if u['cached'] is not None else 'unknown'}",

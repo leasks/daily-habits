@@ -199,7 +199,7 @@ async def process(conn, bot):
                 "SELECT * FROM reply_metrics WHERE ref=%s", (str(ref),)
             ).fetchone()
             role = metric["route"] if metric else "local"
-            if role not in ("chat", "ask", "work", "advice"):
+            if role not in ("chat", "ask", "work", "advice", "email", "opportunity"):
                 if not metric:
                     intelligence.mark(c, ref, row["received"], "local", "deterministic")
                 c.execute(
@@ -208,7 +208,13 @@ async def process(conn, bot):
                 )
                 finish_message(c, ref, reply, cfg)
                 return True
-        if role == "advice":
+        if role in ("email", "opportunity"):
+            from . import assessment
+
+            reply, reason, counts, output = await assessment.complete(
+                conn, cfg, ref, row["received"], reply, role
+            )
+        elif role == "advice":
             reply, fallback = await ai.advise(conn, cfg, ref, text, row["received"])
             reason = "provider_error" if fallback else "selection"
             counts, output = {}, None

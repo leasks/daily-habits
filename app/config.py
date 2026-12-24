@@ -119,6 +119,7 @@ class Settings(BaseModel):
     email_alerts_group_minutes: int = Field(default=15, ge=0, le=120)
     email_alerts_during_holiday: bool = True
     email_alerts_sensitive_mode: Literal["generic", "off"] = "generic"
+    email_ai_enabled: bool = False
     opportunity_ai_enabled: bool = False
     mailopoly_enabled: bool = False
     mailopoly_api_key: SecretStr = SecretStr("")
