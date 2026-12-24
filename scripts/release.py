@@ -151,8 +151,8 @@ def pin(target):
     sha = output("git", "rev-parse", "FETCH_HEAD^{commit}")
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
-        'VERSION = "0.7.1.1"' in metadata and "SCHEMA = 13" in metadata,
-        "Expected a compatible Day 7 release",
+        'VERSION = "0.8.0"' in metadata and "SCHEMA = 14" in metadata,
+        "Expected a compatible Day 8 release",
     )
     return sha
 
@@ -165,7 +165,7 @@ def plan(command, target):
     )
     sha = pin(target)
     installed = version()
-    print("Installed", installed, "\nProposed", sha, "0.7.1.1 · schema 13")
+    print("Installed", installed, "\nProposed", sha, "0.8.0 · schema 14")
     previous = installed.split()[0]
     if re.fullmatch("[a-f0-9]{40}", previous):
         run("git", "diff", "--stat", previous, sha)
@@ -197,6 +197,9 @@ def plan(command, target):
                 "app/sessions.py",
                 "app/durations.py",
                 "app/signals.py",
+                "app/email_alerts.py",
+                "app/email_report.py",
+                "sql/migrations/014_inbox.sql",
                 "app/time_demo.py",
                 "app/time_audit.py",
                 "app/timing.py",
@@ -311,11 +314,11 @@ def checks(root, required_schema=None):
     require(int(psql("SHOW server_version_num")) >= 140000, "PostgreSQL 14+ required")
     schema = int(psql("SELECT max(version) FROM aurora_versions"))
     require(
-        schema in (8, 9, 10, 11, 12, 13)
+        schema in (8, 9, 10, 11, 12, 13, 14)
         and (
             required_schema is None
             or schema == required_schema
-            or (required_schema in (10, 11, 12) and required_schema < schema <= 13)
+            or (required_schema in (10, 11, 12, 13) and required_schema < schema <= 14)
         ),
         "Incompatible schema. Stop and review migrations.",
     )
@@ -373,12 +376,15 @@ def health(expected):
         or "SCHEMA = 10" in metadata
         or "SCHEMA = 11" in metadata
         or "SCHEMA = 12" in metadata
-        or "SCHEMA = 13" in metadata,
+        or "SCHEMA = 13" in metadata
+        or "SCHEMA = 14" in metadata,
         "Unknown installed code",
     )
     checks(
         LIVE,
-        13
+        14
+        if "SCHEMA = 14" in metadata
+        else 13
         if "SCHEMA = 13" in metadata
         else 12
         if "SCHEMA = 12" in metadata
@@ -429,7 +435,7 @@ def install(root):
 
 
 def rollback_compatible():
-    return psql("SELECT max(version) FROM aurora_versions") == "13"
+    return psql("SELECT max(version) FROM aurora_versions") in ("13", "14")
 
 
 def rotate(candidate, previous, enabled, migrate):
@@ -547,13 +553,13 @@ def apply(args):
             files(candidate)["requirements.txt"] == before["requirements.txt"],
             "Dependencies changed",
         )
-        label = sha + " 0.7.1.1"
+        label = sha + " 0.8.0"
     else:
         candidate = STORE / (STORE / "previous").read_text().strip()
         require(
             candidate.parent == STORE
             and candidate.name.endswith("-previous")
-            and schema == 13
+            and schema == 14
             and (candidate / "app/version.py").is_file(),
             "Review rollback compatibility",
         )
@@ -580,7 +586,7 @@ def apply(args):
     print("Snapshot", previous, "· previously active", enabled, flush=True)
     rotate(candidate, previous, enabled, bool(args))
     (LIVE / "DEPLOYED").write_text(
-        f"{label} deployed={stamp} schema=13 previous={previous.name}\n"
+        f"{label} deployed={stamp} schema=14 previous={previous.name}\n"
     )
     (STORE / "previous").write_text(previous.name + "\n")
     print("Verified", version())
@@ -591,7 +597,7 @@ if __name__ == "__main__":
         action = sys.argv[1]
         if action == "version":
             print(
-                "Aurora 0.7.1.1 · source",
+                "Aurora 0.8.0 · source",
                 output("git", "rev-parse", "--short", "HEAD")
                 if Path(".git").exists()
                 else "installed files",
