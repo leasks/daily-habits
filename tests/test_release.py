@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -140,3 +141,61 @@ def test_release_health_for_compatible_snapshot(
     check.assert_called_once_with(tmp_path, required)
     monkeypatch.setattr(release, "psql", lambda _: "13")
     assert release.rollback_compatible()
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_day_seven_rotation(tmp_path, monkeypatch, installed):
+    """Run the driver's staging and rotation with synthetic host boundaries."""
+    root = Path.cwd()
+    live = tmp_path / "live"
+    release.copy_release(root, live)
+    (live / "app/version.py").write_text('VERSION = "0.7.0"\nSCHEMA = 13\n')
+    (live / "app/time_audit.py").unlink()
+    (live / "DEPLOYED").write_text("e1d2499 0.7.0")
+    units = tmp_path / "units"
+    shutil.copytree(live / "systemd", units)
+    env = tmp_path / "aurora.env"
+    env.write_text("BUILDER_ENABLED=false")
+    if installed:
+        shutil.copytree(live / "ledger", units, dirs_exist_ok=True)
+        (tmp_path / "ledger.env").write_text("LEDGER_ENABLED=true")
+        (tmp_path / "ledger.digest").write_text("synthetic digest")
+    before = {p: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+    prior = release.files(live)
+    for name, value in {
+        "LIVE": live,
+        "STORE": tmp_path / "store",
+        "UNITS": units,
+        "run": Mock(),
+        "checks": lambda _: 13,
+        "health": Mock(),
+    }.items():
+        monkeypatch.setattr(release, name, value)
+    monkeypatch.chdir(live)
+    args = (
+        str(root),
+        "f" * 40,
+        release.digest(release.files(root)),
+        release.digest(prior),
+    )
+    running = {"aurora.service"}
+    monkeypatch.setattr(release, "active", running.__contains__)
+    mask = os.umask(0o022)
+    try:
+        if installed:
+            for unit in (live / "ledger").iterdir():
+                running.add(unit.name)
+                with pytest.raises(RuntimeError, match="Stop the optional"):
+                    release.apply(args)
+                running.remove(unit.name)
+                assert release.files(live) == prior
+        release.apply(args)
+        assert release.files(live) == release.files(root)
+        assert "0.7.1" in release.version()
+        release.apply([])
+        assert prior == release.files(live)
+        assert "0.7.0" in release.version()
+        assert before == {p: p.read_bytes() for p in before}
+        assert bool(list(units.glob("aurora-ledger*"))) == installed
+    finally:
+        os.umask(mask)
