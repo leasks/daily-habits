@@ -246,7 +246,9 @@ def fmt(n):
 def summary(rows, weekly=False):
     if not rows:
         return ""
-    counted = [a for a in rows if not a.work_subset and a.minutes is not None]
+    from .review import evidence
+
+    counted = list(evidence(rows))
     total = sum(a.minutes for a in counted)
     if total == 0 and any(a.minutes is None for a in rows):
         counted = []

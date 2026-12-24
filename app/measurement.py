@@ -11,7 +11,9 @@ def observations(c, trial, ids, day, *, lock=True):
         """SELECT id,day,topic,minutes FROM activities WHERE id=ANY(%s) AND NOT cancelled
         AND source_type IN ('text','voice','workday') AND status IN ('CONFIRMED','OBSERVED')
         AND minutes>0 AND day<=%s AND work_band IS NULL AND work_subset IS NULL
-        AND relation IS NULL AND estimate_start IS NULL ORDER BY day,id"""
+        AND relation IS NULL AND estimate_start IS NULL
+        AND timing_precision IS DISTINCT FROM 'estimated' AND confidence IS DISTINCT FROM 'estimated'
+        AND (status='CONFIRMED' OR source_type='workday') AND kind!='running' ORDER BY day,id"""
         + (" FOR SHARE" if lock else ""),
         (ids, day),
     ).fetchall()
