@@ -115,6 +115,12 @@ def cycle(c, cfg, now):
 
 
 def delivered(c, ref, now):
+    if ref.startswith("job:mail:"):
+        c.execute(
+            "UPDATE email_seen SET alert='delivered',delivered=%s,detail='delivered' WHERE ref=%s",
+            (now, ref),
+        )
+        return
     turn = c.execute(
         "SELECT subject FROM conversation_turns WHERE ref=%s", (ref,)
     ).fetchone()
@@ -156,6 +162,10 @@ def valid(c, cfg, row, now):
     if not turn or turn["occurred"].astimezone(cfg.zone).date() != day:
         return False
     state = turn["subject"]
+    if name == "mail":
+        from . import email_alerts
+
+        return email_alerts.valid(c, cfg, now, ref, state)
     if "packet" in state:
         from . import intelligence, reasoning
 

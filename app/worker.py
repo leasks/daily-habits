@@ -302,6 +302,11 @@ def current_job(conn, cfg, row):
         c.execute("SELECT pg_advisory_xact_lock(817361)")
         if proactive.valid(c, cfg, row, datetime.now(UTC)):
             return True
+        if row["turn_ref"].startswith("job:mail:"):
+            c.execute(
+                "UPDATE email_seen SET alert='suppressed',detail='delivery policy or stale' WHERE ref=%s",
+                (row["turn_ref"],),
+            )
         c.execute("DELETE FROM outbox WHERE id=%s", (row["id"],))
         c.execute(
             "UPDATE proactive_runs SET result='stale' WHERE ref=%s", (row["turn_ref"],)

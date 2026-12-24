@@ -142,6 +142,11 @@ def respond(c, cfg, now, s, old, state):
                         or r["status"] in ("POTENTIAL_COMMITMENT", "CONFIRMED")
                     )
                 ]
+                state["mail_versions"] = {
+                    str(r["id"]): r["rev"]
+                    for r in mail[:5]
+                    if r["id"] in state["mail_ids"]
+                }
                 lines.extend(correspondence.line(c, r) for r in mail[:5])
         return (
             "\n".join(lines)

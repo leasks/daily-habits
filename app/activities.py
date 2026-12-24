@@ -503,7 +503,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         msg := personal.respond(c, cfg, day, text, old, state)
     ):
         return msg
-    if msg := correspondence.respond(c, s, day, cfg, old, state):
+    if msg := correspondence.respond(c, s, day, cfg, old, state, now):
         state["_reason"] = "mail_private"
         return msg
     if msg := workday.respond(c, s, day, cfg, ref, old, state):

@@ -242,6 +242,13 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "mail":
+        from . import correspondence
+
+        return (
+            correspondence.respond(c, value, day, cfg, old, state, stamp)
+            or "Refresh /inbox."
+        )
     if key == "duration":
         from . import sessions
 

@@ -113,6 +113,13 @@ class Settings(BaseModel):
         return value.lower() if isinstance(value, str) else value
 
     daily_notification_limit: int = Field(default=4, ge=0, le=10)
+    email_alerts_enabled: bool = False
+    email_alerts_mode: Literal["urgent", "important"] = "important"
+    email_alerts_max_per_day: int = Field(default=3, ge=0, le=10)
+    email_alerts_group_minutes: int = Field(default=15, ge=0, le=120)
+    email_alerts_during_holiday: bool = True
+    email_alerts_sensitive_mode: Literal["generic", "off"] = "generic"
+    opportunity_ai_enabled: bool = False
     mailopoly_enabled: bool = False
     mailopoly_api_key: SecretStr = SecretStr("")
     mailopoly_mcp_url: Literal[

@@ -38,7 +38,7 @@ $(release):
 live-eval:
 	@scripts/disposable.sh live_eval
 
-mail = email-status email-accounts email-preview email-sync workday-preview
+mail = email-report email-alert-preview email-status email-accounts email-preview email-sync workday-preview
 .PHONY: $(mail) passive-capture-demo
 $(mail):
 	@$(PY) -m app.cli $@

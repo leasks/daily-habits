@@ -140,6 +140,9 @@ def tick(c, cfg, now):
             memory.record(c, ref, now, "", response, subject)
             queue(c, response, expires, ref, subject.get("keyboard"))
     proactive.cycle(c, cfg, now)
+    from . import email_alerts
+
+    email_alerts.cycle(c, cfg, now)
     c.execute(
         "UPDATE proactive_runs SET result='expired' WHERE result='queued' AND delivered IS NULL AND ref IN (SELECT turn_ref FROM outbox WHERE expires_at<=%s)",
         (now,),

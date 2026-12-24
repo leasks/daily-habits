@@ -104,7 +104,7 @@ def collapse(match):
 # Match both endpoints before a decimal on the right is converted in isolation.
 BAND = re.compile(
     rf"(?<![\w.])(?:between\s+)?(\d+(?:\.\d+)?)(?:\s+(?:and|to)\s+|\s*[-–]\s*)(\d+(?:\.\d+)?)\s*({HOUR}|{MINUTE})\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 
