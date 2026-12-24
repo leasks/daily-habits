@@ -92,3 +92,11 @@ Read DAY_SIX_ONE_ONE_HANDOVER.md for the upgrade from 8e6f4c0. Keep schema 13 an
 ### Day 6.1.2 · Ubuntu trust and procfs
 
 Read DAY_SIX_ONE_TWO_HANDOVER.md. Keep the CA file read-only and require parsed roots. Under systemd the Mac mini denied Bubblewrap's procfs mount. Use validation_jail for both checks and tests, with empty /proc and disconnected namespaces. Codex needs /proc/self/exe. Keep login preflight inside the client before source release, then recheck before exec. Never expose host procfs to validation. The old directory-mount diagnostic script no longer describes the current service.
+
+## Day 7 · Ledger
+
+0.7.0 stacks on Day 6.1.2 at 3d8eda4, schema 13 unchanged. Read DAY_SEVEN_HANDOVER.md and docs/LEDGER{,_SECURITY,_METRICS,_INSTALLATION}.md. Keep ledger/ outside systemd/. Stop optional Ledger services before any code rotation or restore. Use the Day 7 driver. Do not re-enable the builder, alter polling or change holiday delivery.
+
+- app/ledger_export.py is the only production bridge. Use the bound owner, repeatable-read read-only transaction and allowlisted projection. Never export mailbox text, Workday transcripts, prompts, patches, configuration, raw logs or tokens. Keep app/ledger_web.py independent of DB and provider modules. Do not add execution routes. Report expiry, strict origins and loopback are required.
+- app/ledger_metrics.py uses app/review.py and the exporter rechecks app/measurement.py evidence. Never add floating time to the interval union, extrapolate estimates as savings or credit assignments. Preserve negative verified results and the separate decision states.
+- Run make ledger-test, make ledger-demo, make test, make lint and scripts/verify_units.sh. Test production-mode authentication only against synthetic reports. Verify the original units in system mode too. Keep CSS, SVG, release allowlists and fresh deploy paths in sync. No public preview or production data.

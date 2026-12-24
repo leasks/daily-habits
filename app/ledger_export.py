@@ -1,0 +1,322 @@
+"""Timer-side projection. This is never imported by the HTTP process."""
+
+import json
+import re
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from statistics import mean
+
+from . import ai, capacity, db, holidays, measurement, polling, promises, review
+from .config import Settings
+from .ledger_metrics import DAY, rank
+from .parsing import Activity
+from .version import SCHEMA, VERSION
+
+SNAPSHOT = Path("/run/aurora-ledger/report.json")
+PRIVATE = re.compile(
+    r"(?i)://|\b(?:password|bearer|api[_ -]?key|token|secret|confidential)\b|\bsk-|\d{6,}:|[\w-]{28,}|@|[\r\n]"
+)
+
+
+def label(text):
+    return "Private item" if not text or PRIVATE.search(text) else text[:110]
+
+
+def trials(c, day):
+    result = []
+    for row in c.execute(
+        "SELECT id,proposal,started,review_on,status,measurement FROM experiments ORDER BY id DESC"
+    ):
+        m = row.pop("measurement")
+        row["proposal"] = label(row["proposal"])
+        if m:
+            fresh = measurement.observations(c, row, m["ids"], day, lock=False)
+            if not fresh or any(m[k] != v for k, v in fresh.items()):
+                row["stale"] = True
+            else:
+                gross, cost = measurement.effort(m)
+                row.update(
+                    verified=m["verified"],
+                    gross=gross,
+                    cost=cost,
+                    net=gross - cost,
+                    ids=m["ids"],
+                    before=mean(m["before"]),
+                    after=mean(m["after"]),
+                    runs=len(m["after"]),
+                    setup=m["setup"],
+                    maintenance=m["maintenance"],
+                    review=m.get("review", 0),
+                )
+        result.append(row)
+    return result
+
+
+def operational(c, cfg, day, now):
+    status = polling.status(c, cfg).split()[2]
+    diagnostics = c.execute("""SELECT
+        (SELECT max(received) FROM personal_logs WHERE processed) processed,
+        (SELECT max(created_at) FROM scheduled_job_runs) scheduled,
+        (SELECT max(updated_at) FROM activities WHERE source_type='calendar') calendar,
+        (SELECT max(checkpoint) FROM email_progress) mail,
+        (SELECT max(failures) FROM email_progress) failures,
+        (SELECT count(*) FROM outbox WHERE sent_at IS NULL AND attempts>=5) failed""").fetchone()
+    diagnostics.update(
+        poll={
+            "OK": "Healthy",
+            "DISABLED": "Disabled",
+            "DEGRADED": "Degraded",
+            "STALE": "Stale",
+        }.get(status, "Unknown"),
+        email="Disabled"
+        if not cfg.mailopoly_enabled
+        else "Awaiting verification"
+        if not cfg.mailopoly_search_verified
+        else "Degraded"
+        if diagnostics["failures"]
+        else "Scheduled"
+        if cfg.mailopoly_scheduled
+        else "Manual",
+        calendar_mode="Configured"
+        if cfg.calendar_include or cfg.ics_subscription_url
+        else "No live feed",
+        builder="Execution enabled"
+        if cfg.builder_execution_enabled and cfg.builder_enabled
+        else "Disabled",
+        work="Enabled" if cfg.workday_enabled else "Disabled",
+        version=VERSION,
+        schema=SCHEMA,
+    )
+    month, today, end = [
+        review.bounds(d, cfg.zone) for d in (day.replace(day=1), day, day + DAY)
+    ]
+    usage = list(
+        c.execute(
+            """SELECT role,count(*) attempts,count(*) FILTER(WHERE provider_completed) calls,
+        count(*) FILTER(WHERE provider_completed AND created_at>=%s) today,
+        sum(input_tokens) incoming,sum(output_tokens) outgoing,sum(estimated_usd) spend,
+        count(*) FILTER(WHERE estimated_usd IS NULL) unknown
+        FROM ai_usage WHERE created_at>=%s AND created_at<%s GROUP BY role ORDER BY role""",
+            (today, month, end),
+        )
+    )
+    for u in usage:
+        if u["role"] not in {
+            "voice",
+            "note",
+            "chat",
+            "ask",
+            "review",
+            "work",
+            "advice",
+            "coach",
+            "proactive",
+            "legacy",
+        }:
+            u["role"] = "other"
+    diagnostics.update(
+        c.execute(
+            """SELECT count(*) FILTER(WHERE generated) assisted,
+       count(*) FILTER(WHERE NOT generated) local FROM reply_metrics WHERE delivered IS NOT NULL AND stamp>=%s AND stamp<%s""",
+            (month, end),
+        ).fetchone()
+    )
+    diagnostics.update(
+        usage=usage,
+        budget=cfg.monthly_budget,
+        daily=cfg.daily_budget,
+        spent=ai.spending(c, as_of=now),
+    )
+    return diagnostics
+
+
+def assignments(c, now):
+    rows = list(
+        c.execute("""SELECT id,revision,status,experiment,topic,brief->>'base' AS base,
+            result->>'tests' AS tests,least(deadline,expires) AS until
+            FROM engineering_jobs ORDER BY id DESC LIMIT 20""")
+    )
+    for row in rows:
+        row["topic"] = label(row["topic"]) if row["topic"] else None
+        row["base"] = (
+            row["base"][:10]
+            if re.fullmatch("[a-f0-9]{40}", row["base"] or "")
+            else None
+        )
+        if row["tests"] not in ("passed", "failed"):
+            row["tests"] = None
+        until = row.pop("until")
+        if until and row["status"] in ("scheduled", "running"):
+            row["remaining"] = max(0, int((until - now).total_seconds() / 60))
+    return rows
+
+
+def proposals(c, rows, day, cfg):
+    decisions = {}
+    for r in c.execute("""SELECT topic,status,investigation->>'build' AS build,
+         investigation->>'maintenance' AS maintenance,details->>'risk' AS risk
+         FROM automation_opportunities ORDER BY updated_at DESC"""):
+        for k in ("build", "maintenance"):
+            r[k] = int(r[k]) if re.fullmatch(r"\d{1,6}", r[k] or "") else None
+        r["risk"] = label(r["risk"]) if r["risk"] else None
+        decisions[r["topic"]] = r
+    hidden = {
+        r["key"][9:]
+        for r in c.execute(
+            "SELECT key FROM user_preferences WHERE key LIKE ':pattern.%' AND value='dismiss'"
+        )
+    }
+    eligible = [
+        a
+        for a in rows
+        if a.day <= day
+        and a.kind not in ("note", "reflection", "commitment", "energy")
+        and (a.source_type != "workday" or a.topic == "reporting")
+    ]
+    ranked = rank(eligible, day, cfg, decisions, hidden)
+    for p in ranked:
+        p["topic"] = label(p["topic"])
+        if p["frequency"]:
+            p["frequency"] = label(p["frequency"])
+    history = [
+        {"topic": label(k), "status": v["status"]}
+        for k, v in decisions.items()
+        if v["status"] != "IDENTIFIED"
+    ]
+    return ranked, history
+
+
+def collect(conn, cfg, now):
+    day = now.astimezone(cfg.zone).date()
+    first = day - 55 * DAY
+    with db.transaction(conn, cfg, readonly=True) as c:
+        away = holidays.active(c, day)["away"]
+        rows = [
+            Activity.model_validate(r)
+            for r in c.execute(
+                """SELECT id,day,title,category,source_type,
+          status,kind,topic,start_at,end_at,minutes,time_window,estimate_start,estimate_end,relation,related_id,
+          work_band,work_subset,work_format,useful_minutes,confidence,all_day,enjoyment,delegation,automation,
+          frequency,frustration FROM activities WHERE NOT cancelled AND topic!='coaching'
+          AND source_type IN ('text','voice','calendar','workday') AND (source_type!='workday' OR %s)
+          AND (day BETWEEN %s AND %s OR (end_at>%s AND start_at<%s)) ORDER BY day,id""",
+                (
+                    cfg.workday_enabled,
+                    first,
+                    day + 7 * DAY,
+                    review.bounds(first, cfg.zone),
+                    review.bounds(day + 8 * DAY, cfg.zone),
+                ),
+            )
+        ]
+        ranked, history = proposals(c, rows, day, cfg)
+        projected = []
+        for a in rows:
+            if a.source_type == "workday":
+                a.title = "Professional activity"
+                a.category = "Professional"
+                a.work_subset = "included" if a.work_subset else None
+                a.work_format = "Meeting" if a.work_format == "Meeting" else None
+                a.work_band = label(a.work_band) if a.work_band else None
+            elif a.kind in (
+                "note",
+                "reflection",
+                "idea",
+                "energy",
+                "commitment",
+            ) and not (a.minutes or a.start_at):
+                continue
+            a.confidence = "estimated" if a.confidence == "estimated" else None
+            a.time_window = label(a.time_window) if a.time_window else None
+            a.title = label(a.title)
+            a.category = label(a.category)
+            projected.append(
+                a.model_dump(
+                    mode="json",
+                    exclude_none=True,
+                    include={
+                        "id",
+                        "title",
+                        "day",
+                        "category",
+                        "source_type",
+                        "status",
+                        "kind",
+                        "start_at",
+                        "end_at",
+                        "minutes",
+                        "time_window",
+                        "estimate_start",
+                        "estimate_end",
+                        "relation",
+                        "related_id",
+                        "work_band",
+                        "work_subset",
+                        "work_format",
+                        "useful_minutes",
+                        "confidence",
+                        "all_day",
+                    },
+                )
+            )
+        todo = []
+        for p in promises.opened(c):
+            if p["muted"]:
+                continue
+            due = p["due"]
+            exact = p["due_at"]
+            todo.append(
+                {
+                    "id": p["id"],
+                    "title": label(promises.title(p)),
+                    "waiting": p["waiting"],
+                    "due": due,
+                    "time": exact.astimezone(cfg.zone).strftime("%H:%M")
+                    if exact
+                    else None,
+                    "late": exact < now if exact else bool(due and due < day),
+                }
+            )
+        return {
+            "stamp": now,
+            "zone": cfg.timezone,
+            "name": label(cfg.preferred_name),
+            "away": away,
+            "working": capacity.working(c, cfg, day),
+            "rows": projected,
+            "todo": todo,
+            "options": ranked,
+            "history": history,
+            "trials": trials(c, day),
+            "jobs": assignments(c, now),
+            "system": operational(c, cfg, day, now),
+        }
+
+
+def encode(report):
+    return json.dumps(report, default=str, allow_nan=False)
+
+
+def publish(report, path=SNAPSHOT):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(encode(report))
+            f.flush()
+            tmp.chmod(0o640)
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    try:
+        cfg = Settings.load()
+        with db.connect() as conn:
+            publish(collect(conn, cfg, datetime.now(UTC)))
+    except Exception:
+        SNAPSHOT.unlink(missing_ok=True)
+        raise SystemExit(
+            "Ledger refresh failed. Check configuration, owner and database."
+        ) from None

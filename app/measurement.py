@@ -6,12 +6,13 @@ from statistics import mean
 from psycopg.types.json import Jsonb
 
 
-def observations(c, trial, ids, day):
+def observations(c, trial, ids, day, *, lock=True):
     rows = c.execute(
         """SELECT id,day,topic,minutes FROM activities WHERE id=ANY(%s) AND NOT cancelled
         AND source_type IN ('text','voice','workday') AND status IN ('CONFIRMED','OBSERVED')
         AND minutes>0 AND day<=%s AND work_band IS NULL AND work_subset IS NULL
-        AND relation IS NULL AND estimate_start IS NULL ORDER BY day,id FOR SHARE""",
+        AND relation IS NULL AND estimate_start IS NULL ORDER BY day,id"""
+        + (" FOR SHARE" if lock else ""),
         (ids, day),
     ).fetchall()
     if (
@@ -33,9 +34,14 @@ def observations(c, trial, ids, day):
     }
 
 
-def summary(m):
+def effort(m):
     gross = (mean(m["before"]) - mean(m["after"])) * len(m["after"])
-    net = gross - m["setup"] - m["maintenance"] - m.get("review", 0)
+    return gross, m["setup"] + m["maintenance"] + m.get("review", 0)
+
+
+def summary(m):
+    gross, cost = effort(m)
+    net = gross - cost
     status = "Owner-verified net" if m["verified"] else "Estimated net"
     return (
         f"{m['topic']} · {len(m['before'])} baseline observations averaging {mean(m['before']):g} min → "

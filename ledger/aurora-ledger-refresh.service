@@ -1,0 +1,33 @@
+# Aurora Ledger optional
+[Unit]
+Description=Refresh the private Aurora report
+After=postgresql.service
+ConditionPathExists=/etc/aurora-ledger/ledger.digest
+
+[Service]
+Type=oneshot
+User=aurora
+Group=aurora-report
+SupplementaryGroups=aurora
+EnvironmentFile=/etc/aurora-ledger/ledger.env
+ExecCondition=/usr/bin/test ${LEDGER_ENABLED} = true
+WorkingDirectory=/opt/aurora
+ExecStart=/opt/aurora/.venv/bin/python -B -m app.ledger_export
+RuntimeDirectory=aurora-ledger
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=45
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+LimitCORE=0

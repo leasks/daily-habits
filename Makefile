@@ -14,8 +14,8 @@ demo:
 test:
 	@scripts/disposable.sh
 lint:
-	@$(PY) -m ruff check app tests scripts/release.py scripts/builder_package.py
-	@$(PY) -m ruff format --check app tests scripts/release.py scripts/builder_package.py
+	@$(PY) -m ruff check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py
+	@$(PY) -m ruff format --check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py
 	@for f in scripts/*.sh; do bash -n "$$f" || exit; done
 	@shellcheck -x -P scripts scripts/*.sh
 .PHONY: polling-status
@@ -103,3 +103,13 @@ builder-status:
 	@cd /opt/aurora && sudo -u aurora env -i PATH=/usr/bin:/bin .venv/bin/python -B -m app.builder_service status
 builder-run-approved:
 	@[[ "$$JOB" =~ ^[1-9][0-9]{0,17}$$ ]] && cd /opt/aurora && sudo -u aurora env -i PATH=/usr/bin:/bin .venv/bin/python -B -m app.builder_service run-approved "$$JOB"
+
+.PHONY: ledger-demo ledger-test ledger-status ledger-install
+ledger-demo:
+	@scripts/disposable.sh ledger_demo
+ledger-test:
+	@scripts/disposable.sh tests/test_ledger.py
+ledger-status:
+	@systemctl status aurora-ledger.service aurora-ledger-refresh.timer --no-pager
+ledger-install:
+	@sudo /opt/aurora/scripts/ledger_install.sh
