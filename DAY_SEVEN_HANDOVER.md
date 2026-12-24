@@ -9,7 +9,9 @@ Open Today to see what needs attention. Use Time to check where the day went and
 
 **Recommendation.** Try the synthetic week views first. Upgrade the existing managed core only after review and a verified backup. Confirm normal Telegram and calendar behaviour before deciding whether to start Ledger. No deployment has taken place. The dashboard needs no new subscription, AI requests, Node runtime, public port or Codex installation. It uses a little local CPU and memory for a two-minute report and the web server.
 
-The instructions assume the existing 0.6.1 or 0.6.1.1 Mac mini installation with schema 13. Keep this document open on GitHub. It follows the pinned executable commit. Run one block at a time in the same private Bash session as your ordinary Ubuntu login unless a client terminal is specified. Stop on failed checks, unexpected state or unreviewed changes. Do not rerun setup, deploy, bind or migrations by hand.
+The instructions assume the existing 0.6.1, 0.6.1.1 or 0.6.1.2 Mac mini installation with schema 13. Keep this document open on GitHub. It follows the pinned executable commit. Run one block at a time in the same private Bash session as your ordinary Ubuntu login unless a client terminal is specified. Stop on failed checks, unexpected state or unreviewed changes. Do not rerun setup, deploy, bind or migrations by hand.
+
+**Codex patch included.** Use the updated pin in step 3. The earlier ff1cb3a build predates the fix. You can go directly to this 0.7.0 build without an intermediate 0.6.1.2 installation. The builder remains disabled. See step 16 for the separate runtime.
 
 ## 1. Confirm the existing installation
 
@@ -41,21 +43,23 @@ Preserve any local edits. Require both confirmation lines.
 
 ~~~bash
 git fetch origin refs/heads/feature/aurora-day-seven:refs/remotes/origin/feature/aurora-day-seven
-base=9153ba4d81ac98558dd57d8b4e4d538245f607c2
-candidate=ff1cb3ad37128fd97f50b975491806ef8f153740
+base=3d8eda45e6c21877a3a8b2146a697eaaf1e05abc
+candidate=e1d2499091ced48d556144cc0f81c14625564509
 tip=$(git rev-parse origin/feature/aurora-day-seven)
 git log --oneline "$base..$tip"
+git diff 9153ba4 "$base" -- app builder scripts tests
 git diff --stat "$base" "$candidate"
 git diff "$base" "$candidate" -- app scripts ledger tests Makefile
 git diff --stat "$candidate" "$tip"
 ~~~
 
-Expect only documentation and synthetic screenshots after the candidate. If coming from 0.6.1, review the [intervening 0.6.1.1 changes](DAY_SIX_ONE_ONE_HANDOVER.md) as well. Skip its optional builder installation.
+Expect only documentation after the candidate. If coming from 0.6.1, review the [intervening 0.6.1.1 changes](DAY_SIX_ONE_ONE_HANDOVER.md) as well. Skip its optional builder installation.
 
 ## 4. Verify the candidate
 
 ~~~bash
 git merge-base --is-ancestor e73b7c075f4708810959872d4a42c25ed03e615f "$base" &&
+git merge-base --is-ancestor 8316403f05f0e3ebcda010e29165ab53a32a6de3 "$base" &&
 git merge-base --is-ancestor "$base" "$candidate" &&
 git merge-base --is-ancestor "$candidate" "$tip" &&
 git diff --quiet "$candidate" "$tip" -- app ledger scripts systemd builder sql tests Makefile 'requirements*.txt' &&
@@ -63,7 +67,7 @@ test -z "$(git status --porcelain)" && git switch --detach "$candidate"
 test "$(git rev-parse HEAD)" = "$candidate" && make check-update TARGET="$candidate"
 ~~~
 
-Expect ff1cb3ad3712 and 0.7.0. Keep the reviewed checkout available for rollback.
+Expect e1d2499091ce and 0.7.0. Keep the reviewed checkout available for rollback.
 
 ## 5. Try the synthetic demonstration
 
@@ -98,7 +102,7 @@ Use the existing native PostgreSQL binaries on Ubuntu. No production venv instal
 test "$(git rev-parse HEAD)" = "$candidate" && make upgrade-plan TARGET="$candidate"
 ~~~
 
-Require **Dry run complete**, dependency checks and the expected worker and service changes only. The reviewed installed-file manifest is `ebac45375c7230046f42ee84a9e7f3c5b71b60f2ad09c81eaa3bef8ac0070f98`. A missing file, identity mismatch or dependency change needs investigation.
+Require **Dry run complete**, dependency checks and the expected worker and service changes only. The reviewed installed-file manifest is `d998ed59f67e382ea49abb5705df93761c1e005e2fd00d1d6e7838b3ac73f884`. A missing file, identity mismatch or dependency change needs investigation.
 
 ## 8. Make and verify a trusted backup
 
@@ -235,7 +239,25 @@ PYTHON
 )
 ~~~
 
-Require zero active instances and True. System should show Builder disabled. No builder upgrade, sign-in or usage is required.
+Require zero active instances and True. System should show Builder disabled. No builder upgrade, sign-in or usage is required for Ledger.
+
+### Separate Codex runtime
+
+The [0.6.1.2 patch](DAY_SIX_ONE_TWO_HANDOVER.md#why-these-changes-are-separate) mounts a read-only CA bundle, validates with an empty /proc and checks login inside the private client before transferring source. The core upgrade does not replace /opt/aurora-builder or its systemd units. While the builder is disabled, leave it stopped. There is no need to log out or change AppArmor.
+
+Only if you later decide to update an **existing** builder, first confirm all its units are stopped, systemd is at least 257 and the host trust check in section 1 of the patch guide passes. Use the same pinned 0.7.0 checkout as the installed core. The separate upgrade downloads the pinned CLI and updates inactive units. It preserves the existing login. Do not start a mismatched client and runner.
+
+~~~bash
+cd ~/aurora-source
+test "$(git rev-parse HEAD)" = "$candidate" &&
+test "$(cut -d' ' -f1 /opt/aurora/DEPLOYED)" = "$candidate" &&
+make builder-upgrade &&
+make builder-check-update &&
+make builder-version
+sudo systemd-analyze verify /etc/systemd/system/aurora-{codex,engineering}.{socket,@.service}
+~~~
+
+Keep the sockets, timer, authentication and execution off. Core rollback does not roll back this separate installation.
 
 ## 17. Disable Ledger independently
 
@@ -262,7 +284,7 @@ previous=$(sudo cat /opt/aurora-releases/previous)
 sudo cat "/opt/aurora-releases/$previous/DEPLOYED"
 ~~~
 
-Only if the previous marker matches your trusted 0.6.1 or 0.6.1.1 snapshot, use the Day 7 driver as your normal login. Type ROLLBACK after confirming the displayed version.
+Only if the previous marker matches your trusted 0.6.1, 0.6.1.1 or 0.6.1.2 snapshot, use the Day 7 driver as your normal login. Type ROLLBACK after confirming the displayed version.
 
 ~~~bash
 test "$(git rev-parse HEAD)" = "$candidate" && make rollback
@@ -276,16 +298,16 @@ This restores application files and prior service state. Schema and data stay on
 
 | Check | Development result |
 |---|---|
-| Base | [PR 23](https://github.com/leasks/daily-habits/pull/23), feature/aurora-day-six at 9153ba4d81ac98558dd57d8b4e4d538245f607c2, 0.6.1.1 / schema 13. Includes the requested e73b7c0. Main was still 5ec7588. |
-| Executable candidate | ff1cb3ad37128fd97f50b975491806ef8f153740 · Aurora and Ledger 0.7.0 · schema 13. Documentation and screenshots follow it. No migrations or dependency changes. |
+| Base | [PR 23](https://github.com/leasks/daily-habits/pull/23), feature/aurora-day-six at 3d8eda45e6c21877a3a8b2146a697eaaf1e05abc, 0.6.1.2 / schema 13. Includes the requested e73b7c0. Main was still 5ec7588. |
+| Executable candidate | e1d2499091ced48d556144cc0f81c14625564509 · Aurora and Ledger 0.7.0 · schema 13. Only documentation follows it. No migrations or dependency changes. |
 | Baseline | 606 passed and 23 skipped without the optional Mailopoly SDK. After installing the existing optional requirement, 629 passed with none skipped. |
-| Final archive | The pinned remote upgrade planner fetched the candidate, staged the allowlisted assets, checked dependencies and ran **654 passed, 0 skipped** including 25 Ledger tests on Python 3.12.14 and disposable PostgreSQL 16.2. One Starlette warning about future TestClient HTTPX support. No change to the production pin. |
+| Final archive | The pinned remote upgrade planner fetched the candidate, staged the allowlisted assets, checked dependencies and ran **658 passed, 0 skipped** including four additional 0.6.1.2 tests and 25 Ledger tests on Python 3.12.14 and disposable PostgreSQL 16.2. One Starlette warning about future TestClient HTTPX support. No change to the production pin. |
 | Offline checks | Ruff lint and format, shell syntax, ShellCheck, package check, existing demos and menu preview passed. The limited user-mode verifier omits DynamicUser on temporary copies. System-mode verification of Ledger units also passed in an isolated namespace with a temporary /run and substituted Python executable path. |
 | Browser | Headless Chromium tested all five screens at 1440×1000, 1024×768, 390×844 and 375×812, navigation, period changes, evidence expansion, viewport widths and dark Today. Separate synthetic key login and logout succeeded on both loopback hostnames. No external page requests observed. |
-| Installation rehearsal | Temporary directory test with mocked host administration installed the optional files twice, preserved custom settings and refused an unmanaged unit. Staged actual 0.6.1.1 and 0.7.0 release files in a separate tree. The release installer restored the previous exact manifest and preserved a venv sentinel. Systemctl calls were mocked. No real upgrade, service activation or production rollback. |
+| Installation rehearsal | Temporary directory test with mocked host administration installed the optional files twice, preserved custom settings and refused an unmanaged unit. Staged actual 0.6.1.1, 0.6.1.2 and 0.7.0 release files in a separate tree. The release installer restored the previous exact manifest and preserved a venv sentinel. Systemctl calls were mocked. No real upgrade, service activation or production rollback. |
 
 **Limits.** This is a deterministic snapshot, refreshed by timer and reloaded manually. Raw generated briefings can contain sensitive mail or work content, so Today uses local structured evidence. Only manual promises are projected. Calendar changes and scheduled entries cannot prove successful sync or delivery. Backup verification stays with the operator. The schema label is the expected version. AI cost is an estimate. Trial recovery is cumulative and requires comparable, owner-verified samples. There is no dated verification series. [Metric details](docs/LEDGER_METRICS.md) explain uncertainty. Keep sensitive material out of titles and use trusted devices. No live services, mailbox, calendar, bot, Codex or paid APIs were tested. The real dynamic user, peer connection, SSH forwarding, backups, calendar accuracy and live service continuity still need local acceptance.
 
-After PR 23 merges, compare the merged tree with 9153ba4. If equivalent, retarget the Day 7 PR to main using GitHub’s base selector and verify only Day 7 changes remain. For a squash or divergent merge, reconcile against the actual merged code in a separate review branch and rerun the pinned checks before release. Do not force-push or merge automatically.
+After PR 23 merges, compare the merged tree with 3d8eda4. If equivalent, retarget the Day 7 PR to main using GitHub’s base selector and verify only Day 7 changes remain. For a squash or divergent merge, reconcile against the actual merged code in a separate review branch and rerun the pinned checks before release. Do not force-push or merge automatically.
 
 [Day 8 recommendations](docs/DAY_EIGHT.md) start with evidence from a week of actual use. Keep the builder off.

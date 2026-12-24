@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 · Ledger with the 0.6.1.2 Codex fixes
+
+- Includes the Ubuntu CA bundle, validation and private login preflight changes from 8316403. Schema 13 and CLI 0.180.0 remain unchanged. Ledger and builder installation are independent. Use the [updated Day 7 pin](DAY_SEVEN_HANDOVER.md#3-fetch-and-inspect-the-proposed-branch).
+
 ## 0.6.1.2 · Ubuntu trust store and validation
 
 - Bind and parse an explicit read-only system CA bundle. Run disconnected validation with an empty /proc. Check the ChatGPT identity in the private client before approval and again before exec. Preserve the existing CLI, credentials, database and AppArmor settings. See [upgrade instructions](DAY_SIX_ONE_TWO_HANDOVER.md).
