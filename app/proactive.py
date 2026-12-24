@@ -2,7 +2,7 @@
 
 from datetime import datetime, time, timedelta
 
-from . import attention, buttons, capacity, memory
+from . import attention, buttons, capacity, holidays, memory
 from .db import queue
 
 
@@ -31,7 +31,7 @@ def block(c, cfg, now, delivery=False):
         return "mode"
     if quiet(cfg, now) or memory.mode(c, cfg, day) == "quiet":
         return "quiet"
-    if not capacity.working(c, cfg, day):
+    if holidays.active(c, day)["full_mode"] or not capacity.working(c, cfg, day):
         return "leave"
     if any(start <= local.hour < end for start, end in capacity.protected(c, day)):
         return "protected"
@@ -176,6 +176,7 @@ def valid(c, cfg, row, now):
         return not block(c, cfg, now, True) and all(
             pair in current for pair in state["surface"]
         )
+    cfg = holidays.effective(c, cfg, day)
     if name not in due(cfg, now):
         return False
     if name == "workday_prompt":

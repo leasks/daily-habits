@@ -1,0 +1,13 @@
+[Unit]
+Description=Private Aurora subscription client handoff
+
+[Socket]
+ListenStream=/run/aurora-codex.sock
+SocketMode=0600
+SocketUser=aurora-builder
+MaxConnections=1
+Accept=yes
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

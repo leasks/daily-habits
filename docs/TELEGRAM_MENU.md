@@ -51,3 +51,5 @@ Use **Settings → Button preferences** to change optional shortcuts. Choose **R
 ## Day 5 additions
 
 Open **Today** for the plan, tomorrow, attention, preparation, decisions, experiments, commitments and proactive settings. **Settings** also offers proactive settings. The ten native commands remain unchanged. No registration is needed for the new inline routes. A plan action checks the date, current outcome list and revision. Attention actions refresh eligibility and compare the revision. A typed decision answer retires its draft keyboard. A schedule can offer fewer buttons in Minimal mode. See [the conversation guide](USER_GUIDE.md).
+
+Engineering appears under Automations, Delegation and Settings. Holiday Mode is under Settings and Workday. /builder, /assignments, /commission and /holiday are optional text commands. No native command registration changes. Execution approval uses the nonce of the final delivered review, the current user, the exact revision and policy. Stale and repeated actions cannot authorise another paid attempt.

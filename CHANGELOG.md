@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.1.2 · Ubuntu trust store and validation
+
+- Bind and parse an explicit read-only system CA bundle. Run disconnected validation with an empty /proc. Check the ChatGPT identity in the private client before approval and again before exec. Preserve the existing CLI, credentials, database and AppArmor settings. See [upgrade instructions](DAY_SIX_ONE_TWO_HANDOVER.md).
+
+## 0.6.1.1 · Ubuntu builder compatibility
+
+- Move the ChatGPT client into a separate private systemd root. Run Codex's native sandbox directly and retain disconnected Bubblewrap checks for generated code. No AppArmor changes, extra capabilities, new API route, CLI upgrade or migration.
+- Diagnose namespace denial, native isolation, missing client and validation failures separately. Start aurora-codex.socket before checking the builder. See the [upgrade and acceptance guide](DAY_SIX_ONE_ONE_HANDOVER.md).
+
+## 0.6.1 · Day 6.1 review candidate
+
+- Add explicit disabled, ChatGPT and separate API modes. Bind billing and supervised or timer launch to one-use approval. Expire incompatible approvals. No automatic API fallback.
+- Isolate the official CLI from project execution, add protected device login, offline probes and a separately confirmed subscription acceptance test. Keep Codex 0.180.0 and schema 13.
+- Allow 256 named sources, 32 writable paths and selected Python, TypeScript and Node checks. Add per-mode usage, failure reporting and runtime comparison. See [operator handover](DAY_SIX_ONE_HANDOVER.md).
+
+## 0.6.0 · Day 6 review candidate
+
+- Add private engineering briefs, one-use scheduled approvals, optional isolated Codex execution, local patch review and linked trials. Both execution switches default off.
+- Support temporary Holiday Mode with Workday suppression, optional late mornings and personal planning.
+- Add schema 13, retain 0.5.1 polling and protect transfer and rollback. See [handover](DAY_SIX_HANDOVER.md).
+
 ## 0.5.1 · Telegram polling
 
 - Isolate getUpdates, validate responses, honour rate limits and yield during local backlogs. Keep reuse enabled with an operator comparison switch.

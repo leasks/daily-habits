@@ -118,3 +118,32 @@ flowchart LR
 ```
 
 Migration 012 adds forced owner policies to attention, proactive_runs, daily_plans and decisions. Existing commitments gain nullable due_at and waiting and muted flags. experiments gains a measurement snapshot. No historical dates are guessed. Restore verification includes all four tables. The normal owner transaction precedes source selection, schedule reservation and outbox creation. The worker checks a digest of regenerated scheduled content before sending, with a separate hash for model evidence. No provider await holds a transaction. See [attention](ATTENTION_QUEUE.md) and [delivery](PROACTIVE_ENGINE.md).
+
+## Day 6 · optional commissioning
+
+~~~mermaid
+flowchart LR
+    Owner[Private Telegram] --> Nonce[Delivered action and reviewed revision]
+    Nonce --> DB[(PostgreSQL engineering_jobs)]
+    Timer[Optional minute timer] --> Dispatcher[Aurora dispatcher]
+    SSH[Owner starts approved ID] --> Dispatcher
+    Dispatcher --> DB
+    Dispatcher <-->|Narrow Unix socket| Runner[Single-use aurora-builder service]
+    Mirror[Approved local bare repository] --> Runner
+    Runner -->|Private subscription socket| Client[Systemd client root with standalone native Codex sandbox]
+    Identity[Private Codex login] --> Client
+    Client --> Subscription[Official ChatGPT provider]
+    Client -->|Proposed text replacements| Check
+    Runner -->|api_key| Jail[Disconnected Codex workspace]
+    Jail --> Gateway[Per-job Responses gateway]
+    Gateway --> API[OpenAI API]
+    Runner --> Check[Independent diff and optional isolated tests]
+    Check --> Files[Private report and patch]
+    DB --> Morning[Existing morning briefing]
+    DB --> Trial[Owner adoption and experiment]
+    Leave[(Holidays)] --> TimerPolicy[Queue and delivery checks]
+    TimerPolicy --> Dispatcher
+    TimerPolicy --> Morning
+~~~
+
+The dispatcher commits the claim before connecting. It holds no transaction over the builder run. One revision is one queue row. The runner independently checks the local project definition and commit, then asks for a fresh go signal. No model action or network callback can create approval. See [scheduling](OVERNIGHT_WORK.md) and [threat model](BUILDER_SECURITY.md).

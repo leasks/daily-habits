@@ -10,8 +10,11 @@ DAY = timedelta(days=1)
 
 
 def working(c, cfg, day):
+    from . import holidays
+
     if (
-        str(day) in cfg.workday_exclude.split(",")
+        holidays.active(c, day)["release_hours"]
+        or str(day) in cfg.workday_exclude.split(",")
         or c.execute(
             "SELECT 1 FROM work_checkins WHERE day=%s AND lower(step) IN ('day off','/workday off')",
             (day,),

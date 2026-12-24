@@ -14,8 +14,8 @@ demo:
 test:
 	@scripts/disposable.sh
 lint:
-	@$(PY) -m ruff check app tests scripts/release.py
-	@$(PY) -m ruff format --check app tests scripts/release.py
+	@$(PY) -m ruff check app tests scripts/release.py scripts/builder_package.py
+	@$(PY) -m ruff format --check app tests scripts/release.py scripts/builder_package.py
 	@for f in scripts/*.sh; do bash -n "$$f" || exit; done
 	@shellcheck -x -P scripts scripts/*.sh
 .PHONY: polling-status
@@ -72,3 +72,34 @@ email-schema-local:
 .PHONY: proactive-demo simulate-week
 proactive-demo simulate-week:
 	@scripts/disposable.sh proactive_demo
+
+.PHONY: builder-demo
+builder-demo:
+	@scripts/disposable.sh builder_demo
+
+.PHONY: builder-doctor builder-version builder-auth-status builder-status builder-install-plan
+builder-install-plan:
+	@scripts/setup_builder.sh --dry-run
+builder-doctor:
+	@if test -d /opt/aurora-builder/app; then cd /opt/aurora-builder && sudo -u aurora-builder env -i PATH=/usr/bin:/bin /usr/bin/python3 -B -m app.builder_admin doctor; else /usr/bin/python3 -B -m app.builder_admin doctor; fi
+builder-version:
+	@cd /opt/aurora-builder && /usr/bin/python3 -B -m app.builder_admin version
+export JOB MODEL CONFIRM
+.PHONY: builder-install builder-upgrade builder-check-update builder-login builder-logout builder-verify builder-run-approved builder-smoke builder-api-status
+builder-install builder-upgrade:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	scripts/setup_builder.sh --download "$$tmp/package"; \
+	sudo scripts/setup_builder.sh --install "$$tmp/package"; \
+	scripts/setup_builder.sh --check
+builder-check-update:
+	@scripts/setup_builder.sh --check
+builder-login builder-logout builder-auth-status:
+	@cd /opt/aurora-builder && sudo -u aurora-builder env -i PATH=/usr/bin:/bin /usr/bin/python3 -B -m app.builder_admin $(if $(filter builder-auth-status,$@),status,$(subst builder-,,$@))
+builder-verify builder-smoke:
+	@scripts/builder_verify.sh $(subst builder-,,$@)
+builder-api-status:
+	@sudo systemd-run --quiet --pipe --wait --collect -p User=aurora-builder -p WorkingDirectory=/opt/aurora-builder -p LoadCredential=builder-key:/etc/aurora-builder/api-key /usr/bin/python3 -B -m app.builder_admin auth
+builder-status:
+	@cd /opt/aurora && sudo -u aurora env -i PATH=/usr/bin:/bin .venv/bin/python -B -m app.builder_service status
+builder-run-approved:
+	@[[ "$$JOB" =~ ^[1-9][0-9]{0,17}$$ ]] && cd /opt/aurora && sudo -u aurora env -i PATH=/usr/bin:/bin .venv/bin/python -B -m app.builder_service run-approved "$$JOB"

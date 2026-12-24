@@ -1,0 +1,19 @@
+[Unit]
+Description=Dispatch one approved assignment
+After=postgresql.service aurora-engineering.socket
+Requires=aurora-engineering.socket
+
+[Service]
+Type=oneshot
+User=aurora
+Group=aurora
+WorkingDirectory=/opt/aurora
+ExecStart=/opt/aurora/.venv/bin/python -B -m app.builder_service tick
+TimeoutStartSec=3700
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+LimitCORE=0
+UMask=0077

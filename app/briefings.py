@@ -48,9 +48,22 @@ def debrief(c, cfg, day):
 
 
 def render(c, cfg, now, name, state, save=False):
+    from . import engineering
+
+    body = _render(c, cfg, now, name, state, save)
+    if name == "morning" and (summary := engineering.overnight(c, now)):
+        body += "\nOvernight engineering\n" + summary
+    return body
+
+
+def _render(c, cfg, now, name, state, save=False):
     from .activities import report
 
     day = now.astimezone(cfg.zone).date()
+    from . import holidays
+
+    if holidays.active(c, day)["full_mode"]:
+        return holidays.digest(c, cfg, now, name)
     enabled = attention.mode(c, cfg) != "off" and memory.mode(c, cfg, day) != "quiet"
     simple = buttons.preference(c) == "minimal"
     if not enabled:

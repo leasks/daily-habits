@@ -70,3 +70,25 @@ Release candidate 0.5.0 uses additive schema 12 on Day 4 tip 16895710843feace10e
 0.5.1 stays on schema 12 and the open Day 5 branch. Read DAY_FIVE_ONE_HANDOVER.md and docs/TELEGRAM_POLLING_INVESTIGATION.md. The Mac mini's 66-second cadence is ambiguous. Never infer a stale connection from timing alone. Only the operator should run the comparison in docs/TELEGRAM_TROUBLESHOOTING.md.
 
 Keep one locked getUpdates loop, its dedicated session client, default reuse, commit-before-acknowledgement and bounded retries with Telegram rate limits. Preserve the outbound pool. app/polling.py owns validated categories, session aggregates and the :poll_health snapshot. Keep logger fields content-free and filter network loggers including descendants. Never expose raw provider errors. Use make polling-status under the installed service account for read-only checks. Run tests/test_polling.py with scripts/disposable.sh, including the synthetic loopback peer. No live bot calls.
+
+## Day 6 engineering memory
+
+0.6.1 continues Day 6 (96f7e10) and targets forced-RLS schema 13 on verified main 5ec7588. Read DAY_SIX_ONE_HANDOVER.md, docs/BUILDER_AUTH_REVIEW.md, docs/BUILDER_SECURITY.md and docs/OVERNIGHT_WORK.md. Migration 014 is next. Keep the optional units in builder/ outside the managed systemd/ set. Stop the dispatcher and socket before upgrades, rollback or restore. Restore transfer must invalidate pending approvals. Keep Day 5.1 polling untouched.
+
+- app/commission.py handles private text and server-side buttons. app/engineering.py owns checks, lease, cap, dates and trials. Only a consumed owner callback may sign off an exact packet. Use new rows for edits, including retries. Keep adoption and owner verification separate. app/holidays.py handles local half-open date ranges. Apply them at queue and delivery time.
+- app/builder_service.py separates the Aurora dispatcher from one socket-activated aurora-builder instance. Keep app/builder_{policy,runner,proxy,admin,chat}.py standard-library only. No production configuration, database, host home, provider credential, broad network or publishing rights inside any repository or validation jail. Never use the mock path with external input. Changing the CLI pin requires rechecking flags, provider contract, limits and both digests.
+- Run make builder-demo, make lint, make test, scripts/verify_units.sh and earlier offline demos. No live smoke, bot message, API test or deployment in development. Confirm standalone native and disconnected validation sandbox support as the actual service user on Ubuntu. If unavailable keep execution off. Use the new source driver on schema 13. Review the permission boundary separately before changing any policy.
+
+### Day 6.1 invariants
+
+- The ChatGPT path gives only the pinned trusted CLI a private writable login directory and outbound network. No project mount. Send reviewed blobs through stdin, validate structured replacements and run validation separately without network or credentials. Keep the named child permission probe, exact login method check, clean environment, protected file store and approval recheck. Never read token contents or substitute the gateway.
+- Settings default disabled, no fallback, supervised launch, one concurrent, one nightly, ten monthly and 30 minutes. Bind billing and launch type in the brief and fingerprint. Invalidate mismatched approvals at worker startup and claim. Keep the dedicated API systemd credential in an opt-in operator drop-in only. Never silently migrate old approvals.
+- Match optional modules, units and CLI integrity with make builder-check-update from the reviewed release. Keep the 0.180.0 Linux pins until revalidated. Smoke is exclusively an owner action. An offline status and mocked runs cannot confirm subscription eligibility, refresh, credits, billing or unattended reliability.
+
+### Day 6.1.1 · Ubuntu builder isolation
+
+Read DAY_SIX_ONE_ONE_HANDOVER.md for the upgrade from 8e6f4c0. Keep schema 13 and CLI 0.180.0. Ubuntu 26.04 blocked nested Bubblewrap under unpriv_bwrap. The dedicated systemd client in app/builder_client.py receives a private root and a one-use socket. Keep native Codex outside runner.jail for subscription turns, retain Bubblewrap for login management and separate validation, and never disable host policy. Verify the same identity mount, native probe, live approval, strict login method and cancellation. The installer preserves login state. Stop both sockets, client instances, dispatcher and timer before changes. Check systemd 257+ on the actual host. Offline tests do not certify production systemd activation or billing.
+
+### Day 6.1.2 · Ubuntu trust and procfs
+
+Read DAY_SIX_ONE_TWO_HANDOVER.md. Keep the CA file read-only and require parsed roots. Under systemd the Mac mini denied Bubblewrap's procfs mount. Use validation_jail for both checks and tests, with empty /proc and disconnected namespaces. Codex needs /proc/self/exe. Keep login preflight inside the client before source release, then recheck before exec. Never expose host procfs to validation. The old directory-mount diagnostic script no longer describes the current service.

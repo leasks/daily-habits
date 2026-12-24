@@ -1,0 +1,9 @@
+# Day 6 audit
+
+The existing clean checkout was at the Day 2 merge. Fetching leasks/daily-habits main returned 5ec758807195fdbc7bb1a96b4647da2a9b6ac860 (PR 21), including the Day 3–5 merges, fd93ec2 and the Day 5.1 handover. Verified version 0.5.1, migrations through 012, timing and reconciliation, reasoning and personal memory, Mailopoly and Workday, proactive scheduling and release checks. Created feature/aurora-day-six from that remote commit. Initial disposable baseline passed 520 with 23 optional skips.
+
+- Keep polling.py, transport defaults, the dedicated getUpdates client, session lock and durable cursor intact. No evidence here about production latency. Owner ID and private chat are checked before inbox storage. Consume server-side nonce actions against a delivered message under the existing owner lock. Never infer run permission from text.
+- Extend automation_opportunities by topic. Its details refresh from observations, so keep reviewed scopes independent. Personal project tags grant no Git rights. Use experiments for comparison, attention and scheduled digests for follow-up. Preserve independent plan, decision, promise and sharing permissions.
+- Keep engineering data out of conversational evidence, trial minutes out of AI usage and CLI charges out of conversational reservations. Active work belongs in PostgreSQL under forced owner RLS. Keep the executable isolated from the database and provider credentials. Recheck policy on claim and before dispatch.
+- Workday due checks, delivery revalidation, capacity and proactive blocking need a common temporary exception. Preserve manual exclusions, quiet hours, notification caps and explicit reminders.
+- Register migration 013, extend the restore rehearsal and release driver together. Keep the existing worker and timers. Optional units must stay outside the automatic service replacement set. Rollback retains data, so stop commissioning before changing code.

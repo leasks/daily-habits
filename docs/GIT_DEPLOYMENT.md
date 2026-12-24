@@ -19,3 +19,9 @@ The default target is the current branch. Use the [Day 5.1 handover](../DAY_FIVE
 - This is a file-by-file install. A power loss may need manual recovery. Run one upgrade at a time, with no separate webhook or foreground worker. See [rollback](ROLLBACK.md).
 
 For a managed 0.5.0 host use the new source driver. The prior driver pins 0.5.0. The hotfix adds app/polling.py to the normal Python manifest and no migration, unit or package. Existing environment files work unchanged. Check the snapshot after a full poll and keep the source driver for rollback to the previous application on schema 12. A healthy process and database lock do not establish Telegram connectivity.
+
+## Day 6
+
+Use [Day 6.1.2](../DAY_SIX_ONE_TWO_HANDOVER.md) from a managed 0.6.1.1 host. The 0.6.1.2 driver expects schema 13 on the candidate. It accepts prior managed schemas 8–12 or 13 with unchanged requirements. Rehearse other paths separately. Stop the optional commission timer, dispatcher, engineering socket, Codex socket and active instances before rotating files or rolling back. The optional runner installation is versioned separately and never refreshed by make upgrade. Use the Day 6 driver for health on 13.
+
+After the core upgrade, compare the optional installation from the reviewed checkout with make builder-check-update. If installed, update separately with make builder-upgrade and verify isolation before reactivating. Authentication material remains outside the release and PostgreSQL backup. Revoke pending approvals before switching versions or billing methods. Missing mode defaults to disabled even on a previously enabled API host.

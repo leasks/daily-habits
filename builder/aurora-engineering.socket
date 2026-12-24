@@ -1,0 +1,13 @@
+[Unit]
+Description=Private Aurora engineering handoff
+
+[Socket]
+ListenStream=/run/aurora-engineering.sock
+SocketMode=0600
+SocketUser=aurora
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

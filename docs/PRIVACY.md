@@ -23,3 +23,7 @@ Attention titles and evidence, plan outcomes, decision reasons, revisions, feedb
 Only authorised, search-verified mailbox hashes qualify for local follow-ups. Revoking access drops the affected content from the next evaluation. Review generation uses a positive list, separate from the message text. Proactive synthesis accepts only eligible manual promises already in a selected batch. No mail, event titles, decisions, plans, raw Workday text, attention prose or unapproved knowledge is supplied by these paths. Aggregate work counts need both Workday permissions. Personal text you retype is a new input. Avoid including anything confidential.
 
 The worker checks the factual digest and any evidence hash before scheduled sends, including retries. A change after the last check can race an in-flight request. Restart the worker promptly after changing environment settings. Telegram history and provider processing already in flight cannot be withdrawn from Aurora.
+
+## Day 6
+
+Activation requires both server switches, a separate local project and a consumed private approval. Project metadata is operator configuration. Explicit objectives and selected files may reach OpenAI. No automatic transfer of mail, Workday inputs, personal prompt history or calendar content. Telegram stores typed inputs and briefs. Keep them minimal. PostgreSQL and backups retain revisions and leave dates independently of raw-message cleanup. Keep results private. See [security](BUILDER_SECURITY.md).

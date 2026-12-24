@@ -35,18 +35,19 @@ def observations(c, trial, ids, day):
 
 def summary(m):
     gross = (mean(m["before"]) - mean(m["after"])) * len(m["after"])
-    net = gross - m["setup"] - m["maintenance"]
+    net = gross - m["setup"] - m["maintenance"] - m.get("review", 0)
     status = "Owner-verified net" if m["verified"] else "Estimated net"
     return (
         f"{m['topic']} · {len(m['before'])} baseline observations averaging {mean(m['before']):g} min → "
         f"{len(m['after'])} after averaging {mean(m['after']):g} min. Estimated gross {gross:g} min. "
-        f"Setup {m['setup']} min · maintenance {m['maintenance']} min. {status} {net:g} min over recorded runs."
+        f"Setup {m['setup']} min · review {m.get('review', 0)} min · maintenance {m['maintenance']} min. {status} {net:g} min over recorded runs."
     )
 
 
 def measure(c, day, arg):
     m = re.fullmatch(
-        r"(measure|verify) (\d{1,12})(?: ([\d,]{1,240}) (\d{1,5}) (\d{1,5}))?", arg
+        r"(measure|verify) (\d{1,12})(?: ([\d,]{1,240}) (\d{1,5}) (\d{1,5})(?: (\d{1,5}))?)?",
+        arg,
     )
     usage = "Use /experiments measure ID 1,2,3,4,5 setupMinutes maintenanceMinutes."
     if not m:
@@ -74,6 +75,7 @@ def measure(c, day, arg):
             **data,
             "setup": int(m[4]),
             "maintenance": int(m[5]),
+            "review": int(m[6] or 0),
             "verified": False,
         }
     c.execute(

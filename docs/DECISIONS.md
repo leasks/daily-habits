@@ -18,3 +18,11 @@
 14. Bind actions to the existing private callback nonce, record version and dated outcome list. Keep an accepted plan independent of calendar attendance and completion of a linked promise. Corrections invalidate stale drafts.
 15. Drop changed scheduled batches and validate again after optional synthesis. This can cost a slot and omit an update. It avoids replaying obsolete text. The provider call itself cannot be recalled.
 16. Calculate observed trial effort for comparable runs and require explicit owner verification of net time. Do not aggregate potentially overlapping savings.
+
+17. A private button approves a specific assignment revision and window. Use the row as the paid attempt and retire uncertain work. This can waste a slot but prevents automatic repeat spend.
+18. Use local, fixed Git mirrors and selected blobs. The original Day 6 gateway requires dedicated API billing. Day 6.1 adds a separate built-in ChatGPT provider path for supervised and scheduled jobs. Bind both choices to explicit approval.
+19. Keep optional units out of the application release manifest. Use a second account, disconnected workspaces and operator publication. A separate installation must be reviewed again after builder changes.
+20. Use inclusive first day and exclusive return date. Overlaps combine restrictions and options. The underlying host settings remain authoritative after expiry.
+21. Keep project execution separate from the networked official client. Pass bounded reviewed source through stdin, accept only scoped replacements and run checks offline without credentials. Never fall back to paid API usage. See [authentication review](BUILDER_AUTH_REVIEW.md).
+
+22. Avoid nested Bubblewrap for ChatGPT on Ubuntu 26.04. Use a systemd private client root with no project or result mounts, a native permission probe and a separate validation jail. Keep host AppArmor policy unchanged.

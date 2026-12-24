@@ -26,3 +26,7 @@ build/
 backups/
 data/
 .ruff_cache/
+*.patch
+*.bundle
+auth.json
+projects.json

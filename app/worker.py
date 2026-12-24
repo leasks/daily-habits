@@ -11,6 +11,7 @@ from . import (
     buttons,
     correspondence,
     db,
+    engineering,
     intelligence,
     jobs,
     memory,
@@ -261,6 +262,10 @@ async def synthesise(conn, cfg, row):
         return
     now = datetime.now(UTC)
     with db.transaction(conn, cfg) as c:
+        from . import holidays
+
+        if holidays.active(c, now.astimezone(cfg.zone).date())["full_mode"]:
+            return
         if intelligence.mode(c, cfg) not in ("smart", "ai_first"):
             return
         if c.execute("SELECT 1 FROM reply_metrics WHERE ref=%s", (ref,)).fetchone():
@@ -478,6 +483,8 @@ async def run(cfg):
         while not stop.is_set():
             try:
                 with db.connect() as conn:
+                    with db.transaction(conn, cfg) as c:
+                        engineering.invalidate(c, cfg)
                     await session(conn, bot, stop)
             except Exception as exc:
                 log.warning("Worker restarting (%s)", type(exc).__name__)

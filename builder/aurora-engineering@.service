@@ -1,0 +1,35 @@
+[Unit]
+Description=Single approved Aurora builder run
+After=network-online.target
+
+[Service]
+User=aurora-builder
+Group=aurora-builder
+WorkingDirectory=/opt/aurora-builder
+ExecStart=/usr/bin/python3 -B -m app.builder_service serve
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+Restart=no
+RuntimeMaxSec=3660
+TimeoutStopSec=5
+KillMode=control-group
+NoNewPrivileges=yes
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+TemporaryFileSystem=/tmp:rw,size=256M,mode=1777
+ReadWritePaths=/var/lib/aurora-builder/results /var/lib/aurora-builder/codex-home
+InaccessiblePaths=-/opt/aurora -/etc/aurora -/var/lib/aurora -/var/backups/aurora -/run/postgresql -/run/docker.sock
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+LimitCORE=0
+LimitFSIZE=67108864
+MemoryMax=1536M
+CPUQuota=100%
+TasksMax=128
+Nice=15
