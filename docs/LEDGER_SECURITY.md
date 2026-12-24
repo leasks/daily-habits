@@ -26,3 +26,9 @@ Only selected activity fields, short labels, manual promises, case figures, deci
 All user-supplied strings are escaped by the HTML renderer. No external text is interpreted as a template or command. Access logs and OpenAPI routes are disabled. Unhandled errors produce a generic failure. The web process does not execute shell commands or import providers. Sign out, close the tunnel and stop the service immediately on unexpected access. Rotate the key, restart to invalidate all sessions and audit group membership and localhost listeners before reopening. If a core credential has also leaked, rotate it separately.
 
 Keep the browser closed during restore, rebind, upgrade or rollback. Historical dumps and prior code snapshots are separate sensitive resources. Do not publish report files, real screenshots or sign-in credentials.
+
+## Inbox and operational evidence
+
+The read-only exporter supplies current aggregate counts, dates, eligibility flags and fixed status labels for the authorised selection. It never serialises an email subject, excerpt, address, message hash, private follow-up detail, provider exception or generated narrative. Counts and timing still reveal activity. Treat the local report and tunnel as private. Revoking an account affects the next export. Stop the web service during a sensitive scope change until a new snapshot is verified. An existing browser tab may retain what it displayed.
+
+System has no privileged host probe or action route. Keep systemd, credential checks, rotations and provider access outside the web identity. Restart clears sessions. Reuse the existing key for login.

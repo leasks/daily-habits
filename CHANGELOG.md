@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 · Day 8 release candidate
+
+- Add per-account run accounting, local mail classification, reversible preferences, contextual private inbox controls and explicitly enabled, baselined digests.
+- Add /aiusage, bounded optional assessments, range and intent corrections, read-only Ledger Inbox and System evidence.
+- Ship migration 014, updated restore and release guards and optional service state preservation. No required dependency or unit changes. See [the operator guide](DAY_EIGHT_HANDOVER.md).
+
 ## 0.7.0 · Ledger with the 0.6.1.2 Codex fixes
 
 - Includes the Ubuntu CA bundle, validation and private login preflight changes from 8316403. Schema 13 and CLI 0.180.0 remain unchanged. Ledger and builder installation are independent. Use the [updated Day 7 pin](DAY_SEVEN_HANDOVER.md#3-fetch-and-inspect-the-proposed-branch).

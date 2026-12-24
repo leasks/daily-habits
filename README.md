@@ -2,11 +2,15 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 7.1 handover](DAY_SEVEN_ONE_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 8 handover](DAY_EIGHT_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 
 Try `Spent 40 minutes chasing weekly reports. Really frustrating.` Then `Actually that only took 30 minutes`, `/today`, `/undo` or `/week`. Use `/help` for commands. A calendar event is only a plan until confirmed.
+
+## 0.8.0 · Personal inbox
+
+Try /inbox, /emailreport 7d, /aiusage and /assess. Run `make chief-of-staff-demo` with the development environment for a synthetic week. [Local filtering](docs/EMAIL_INTELLIGENCE.md), [optional notifications](docs/EMAIL_NOTIFICATIONS.md) and [AI permissions](docs/AI_INTELLIGENCE.md) operate independently. Use the pinned 0.8.0 release driver for schema 14 and rollback.
 
 ## 0.7.1.1 · Count the time you report
 

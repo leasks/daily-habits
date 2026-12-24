@@ -1,5 +1,9 @@
 # Optional Ledger installation on Ubuntu
 
+**Working 0.7.1.1 → 0.8.0** Use the [complete Day 8 operator procedure](../DAY_EIGHT_HANDOVER.md) for upgrade and recovery. The Day 8 source driver understands schema 14. Pause active optional units before either rotation. Keep keys, binding, environment and enablement. Resume a fresh Ledger and only previously authorised supervised sockets after verification. Leave autonomous commissioning off. A rollback restores compatible files while retaining schema 14. Never rerun setup or bind.
+
+## Earlier paths only
+
 **Existing 0.7.0 or 0.7.1 → 0.7.1.1** Follow [the pinned upgrade and rollback procedure](../DAY_SEVEN_ONE_HANDOVER.md). Stop the refresh timer, web service and refresh service before either rotation. Leave enablement untouched. Keep both environment files, the authentication digest, owner and port. Refresh before restoring previously active units. No installation, key generation, database restore or builder activation is required. Use the 0.7.1.1 source driver for rollback. The older instructions below concern other installation paths.
 
 Use [the handover](../DAY_SEVEN_HANDOVER.md) first. These steps assume a healthy, managed 0.7.0 core, schema 13, an existing owner binding and a supported systemd host. Leave the builder off. No new database user, grants, migration, host package, frontend build or Node service is required. Existing FastAPI, Uvicorn and psycopg pins suffice. The release manifest carries the Python modules, CSS, SVG, scripts and inactive templates. The separate ledger/ directory is outside the automatically managed systemd/ set.

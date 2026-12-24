@@ -38,3 +38,11 @@ Polling reuses app.polling.status, including staleness and successful empty poll
 ## 0.7.1.1 owner intent
 
 An explicit false automation or delegation flag vetoes that action within the topic’s seven-day evidence group. Missing flags express no preference. Other actions remain eligible. A protected or enjoyed activity can instead protect the topic. The current record remains eligible for effort and duration averages. A refusal can retire conflicting cached advice without changing a dismissal, deferral or verification. The high-level Workday flags are evaluated before projection. No employer detail or new preference text is sent to the web process. Explicit /dismiss and /defer decisions keep their existing lifetime. These recommendation flags never grant approval.
+
+## Inbox and System · 0.8.0
+
+Inbox uses the [same retained counters](EMAIL_INTELLIGENCE.md) as Telegram for 24 hours, 7 days and 30 days at snapshot time. Other includes withheld-only, uncertain, unsafe, muted and excluded identities. Private is a separate flag. Active requests, waiting, tentative promises, next non-past date and confirmed items due today through day + 7 use current open non-withheld follow-ups. They are independent of the chart period. No comparison against a complete external mailbox is possible.
+
+Scheduler tick and last successful calendar feed timestamps come from committed integration markers. A tick can precede email failure. The last calendar row change can predate a successful unchanged feed. The latest scheduled entry alone proves no delivery. Treat unknown or stale signals as a prompt for an operator check. A configured builder route says nothing about login validity, socket state or billing. Budget totals use UTC enforcement windows. Detailed reply statistics are available through /aiusage.
+
+Decimal ranges such as 1.5–2 hours give a 90–120 minute band where recognised. A range contributes no confirmed effort. Approximate single durations retain their existing estimate treatment. A privacy objection such as “too sensitive to automate” vetoes an automation suggestion.
