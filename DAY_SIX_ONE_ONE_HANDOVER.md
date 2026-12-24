@@ -1,6 +1,8 @@
 QUICK START FOR STEPHEN
 =======================
 
+For the follow-up TLS and procfs fix see [Day 6.1.2](DAY_SIX_ONE_TWO_HANDOVER.md).
+
 **Aurora 0.6.1.1 · Mac mini upgrade from 0.6.1 · schema 13 unchanged · Codex CLI 0.180.0 unchanged**
 
 This fixes the nested Bubblewrap launch seen on Ubuntu 26.04.1. The saved ChatGPT login stays in place. Leave AppArmor enabled. No API key, new login, sysctl change or capability grant is required. The first four sections make no model requests.

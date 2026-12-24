@@ -89,9 +89,13 @@ Keep one locked getUpdates loop, its dedicated session client, default reuse, co
 
 Read DAY_SIX_ONE_ONE_HANDOVER.md for the upgrade from 8e6f4c0. Keep schema 13 and CLI 0.180.0. Ubuntu 26.04 blocked nested Bubblewrap under unpriv_bwrap. The dedicated systemd client in app/builder_client.py receives a private root and a one-use socket. Keep native Codex outside runner.jail for subscription turns, retain Bubblewrap for login management and separate validation, and never disable host policy. Verify the same identity mount, native probe, live approval, strict login method and cancellation. The installer preserves login state. Stop both sockets, client instances, dispatcher and timer before changes. Check systemd 257+ on the actual host. Offline tests do not certify production systemd activation or billing.
 
+### Day 6.1.2 · Ubuntu trust and procfs
+
+Read DAY_SIX_ONE_TWO_HANDOVER.md. Keep the CA file read-only and require parsed roots. Under systemd the Mac mini denied Bubblewrap's procfs mount. Use validation_jail for both checks and tests, with empty /proc and disconnected namespaces. Codex needs /proc/self/exe. Keep login preflight inside the client before source release, then recheck before exec. Never expose host procfs to validation. The old directory-mount diagnostic script no longer describes the current service.
+
 ## Day 7 · Ledger
 
-0.7.0 stacks on Day 6.1.1 at 9153ba4, schema 13 unchanged. Read DAY_SEVEN_HANDOVER.md and docs/LEDGER{,_SECURITY,_METRICS,_INSTALLATION}.md. Keep ledger/ outside systemd/. Stop optional Ledger services before any code rotation or restore. Use the Day 7 driver. Do not re-enable the builder, alter polling or change holiday delivery.
+0.7.0 stacks on Day 6.1.2 at 3d8eda4, schema 13 unchanged. Read DAY_SEVEN_HANDOVER.md and docs/LEDGER{,_SECURITY,_METRICS,_INSTALLATION}.md. Keep ledger/ outside systemd/. Stop optional Ledger services before any code rotation or restore. Use the Day 7 driver. Do not re-enable the builder, alter polling or change holiday delivery.
 
 - app/ledger_export.py is the only production bridge. Use the bound owner, repeatable-read read-only transaction and allowlisted projection. Never export mailbox text, Workday transcripts, prompts, patches, configuration, raw logs or tokens. Keep app/ledger_web.py independent of DB and provider modules. Do not add execution routes. Report expiry, strict origins and loopback are required.
 - app/ledger_metrics.py uses app/review.py and the exporter rechecks app/measurement.py evidence. Never add floating time to the interval union, extrapolate estimates as savings or credit assignments. Preserve negative verified results and the separate decision states.

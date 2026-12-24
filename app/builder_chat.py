@@ -284,13 +284,11 @@ def apply(work, b, edits):
         path.write_bytes(data)
 
 
-def execute(cli, b, work, deadline, cancel, authorise):
+def execute(b, work, deadline, cancel, authorise):
     data = package(b, work)
     from . import builder_client
 
     with locked():
-        empty = blank(work.parent)
-        status(cli, empty, deadline, cancel)
         result = builder_client.request(
             deadline, cancel, model=b["model"], data=data, authorise=authorise
         )

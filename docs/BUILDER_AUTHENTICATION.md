@@ -1,6 +1,6 @@
 # Builder sign-in
 
-Read the [evidence](BUILDER_AUTH_REVIEW.md) and [Ubuntu instructions](../DAY_SIX_ONE_ONE_HANDOVER.md). An existing installation with no authentication setting remains able to draft work. Execution requires an explicit choice. Both core execution switches and the independent scheduler switch default false. Setting BUILDER_ALLOW_API_FALLBACK=true fails configuration validation.
+Read the [evidence](BUILDER_AUTH_REVIEW.md) and [Ubuntu instructions](../DAY_SIX_ONE_TWO_HANDOVER.md). An existing installation with no authentication setting remains able to draft work. Execution requires an explicit choice. Both core execution switches and the independent scheduler switch default false. Setting BUILDER_ALLOW_API_FALLBACK=true fails configuration validation.
 
 ## ChatGPT on the Mac mini
 

@@ -148,7 +148,7 @@ def discover(cli):
             raise Stop("unsupported CLI")
 
 
-def jail(work, extras=(), readonly=False):
+def jail(work, extras=(), readonly=False, *, proc=True):
     # Never bind /etc, /home, /run, the real /tmp, local installations or credentials.
     return [
         "/usr/bin/bwrap",
@@ -169,7 +169,7 @@ def jail(work, extras=(), readonly=False):
         "--symlink",
         "usr/lib64",
         "/lib64",
-        "--proc",
+        "--proc" if proc else "--dir",
         "/proc",
         "--dev",
         "/dev",
@@ -196,6 +196,16 @@ def jail(work, extras=(), readonly=False):
         *extras,
         "--",
     ]
+
+
+def validation_jail(work):
+    # No process metadata is needed to run checks. Never bind host procfs.
+    return jail(
+        work,
+        ["--setenv", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1"],
+        readonly=True,
+        proc=False,
+    )
 
 
 def arguments(cli, b, schema):
@@ -385,7 +395,7 @@ def execute(
         if mode == "chatgpt":
             from . import builder_chat
 
-            result = builder_chat.execute(cli, b, work, deadline, cancel, authorise)
+            result = builder_chat.execute(b, work, deadline, cancel, authorise)
         else:
             schema = folder / "schema.json"
             schema.write_text(json.dumps(SCHEMA))
@@ -452,14 +462,7 @@ def execute(
             check = CHECKS[profile]
             result["test_command"] = check
             code, stdout, stderr = run(
-                check
-                if fixture
-                else jail(
-                    work,
-                    ["--setenv", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1"],
-                    readonly=True,
-                )
-                + check
+                check if fixture else validation_jail(work) + check
             )
             count = None
             verified = not code

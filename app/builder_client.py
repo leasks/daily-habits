@@ -5,6 +5,7 @@ import os
 import re
 import select
 import socket
+import ssl
 import tempfile
 import time
 from pathlib import Path
@@ -22,8 +23,28 @@ SCRATCH = Path("/scratch")
 SCHEMA_PATH = Path("/tmp/schema.json")
 
 
+CA_FILE = Path("/ca-bundle.crt")
+
+
+def verify_roots(path):
+    try:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(cafile=str(path))
+        if not context.get_ca_certs():
+            raise runner.Stop("invalid TLS roots")
+    except FileNotFoundError as exc:
+        raise runner.Stop("missing TLS roots") from exc
+    except OSError as exc:
+        raise runner.Stop("invalid TLS roots") from exc
+
+
 def native_env(home):
-    return {**runner.ENV, "HOME": str(home), "CODEX_HOME": str(home)}
+    return {
+        **runner.ENV,
+        "HOME": str(home),
+        "CODEX_HOME": str(home),
+        "SSL_CERT_FILE": str(CA_FILE),
+    }
 
 
 def boundary():
@@ -39,9 +60,6 @@ def boundary():
         or not (WORK / ".git").is_dir()
         or set(os.listdir(WORK)) != {".git"}
         or not Path("/proc/self/status").is_file()
-        or not Path("/etc/ssl/certs/ca-certificates.crt").is_file()
-        or not Path("/etc/resolv.conf").is_file()
-        or os.statvfs(IDENTITY).f_flag & os.ST_RDONLY
         or any(
             Path(path).exists()
             for path in (
@@ -55,7 +73,12 @@ def boundary():
         or os.environ.get("CREDENTIALS_DIRECTORY")
     ):
         raise runner.Stop("client isolation failed")
+    if not Path("/etc/resolv.conf").is_file():
+        raise runner.Stop("missing resolver")
+    if os.statvfs(IDENTITY).f_flag & os.ST_RDONLY:
+        raise runner.Stop("read-only login mount")
     chat.private(IDENTITY, True)
+    verify_roots(CA_FILE)
 
 
 def native_probe(deadline, cancel):
@@ -77,11 +100,25 @@ def native_probe(deadline, cancel):
             args, WORK, deadline, cancel, env=native_env(home)
         )
         if code or out.strip() != b"restricted":
+            if b"mount proc" in err:
+                raise runner.Stop("native proc mount denied")
             if re.search(
                 rb"namespace|apparmor|operation not permitted", err, re.IGNORECASE
             ):
                 raise runner.Stop("native namespace denied")
             raise runner.Stop("native isolation failed")
+
+
+def verify_login(deadline, cancel):
+    code, out, err = runner.command(
+        [CLI, "login", *chat.STORE, "status"],
+        WORK,
+        deadline,
+        cancel,
+        env=native_env(IDENTITY),
+        limit=16384,
+    )
+    chat.verify_status(code, out, err, IDENTITY)
 
 
 def turn(packet, cancel):
@@ -90,15 +127,7 @@ def turn(packet, cancel):
         raise runner.Stop("invalid source")
     deadline = min(float(packet["deadline"]), time.monotonic() + 3600)
     env = native_env(IDENTITY)
-    code, out, err = runner.command(
-        [CLI, "login", *chat.STORE, "status"],
-        WORK,
-        deadline,
-        cancel,
-        env=env,
-        limit=16384,
-    )
-    chat.verify_status(code, out, err, IDENTITY)
+    verify_login(deadline, cancel)
     schema = SCHEMA_PATH
     schema.write_text(json.dumps(chat.SCHEMA))
     args = [
@@ -153,6 +182,11 @@ def serve(peer):
         packet = receive(peer, LIMIT)
         if packet == "probe":
             return
+        if packet != "check login":
+            raise ValueError
+        verify_login(time.monotonic() + 12, cancelled)
+        send(peer, "chatgpt")
+        packet = receive(peer, LIMIT)
         if set(packet) != {"model", "deadline", "data"}:
             raise ValueError
         result = turn(packet, cancelled)
@@ -174,7 +208,7 @@ def response(peer, deadline, cancel):
         if time.monotonic() >= deadline:
             raise runner.Stop("timeout")
     message = receive(peer, LIMIT)
-    if "failure" in message:
+    if isinstance(message, dict) and "failure" in message:
         reason = message["failure"]
         raise runner.Stop(reason if reason in REASONS else "client unavailable")
     return message
@@ -187,10 +221,13 @@ def request(deadline, cancel, *, model=None, data=None, authorise=None):
             peer.connect(SOCKET)
             ready = response(peer, min(deadline, time.monotonic() + 40), cancel)
             if ready != {"ready": identity_id(chat.HOME)}:
-                raise runner.Stop("client isolation failed")
+                raise runner.Stop("login mount mismatch")
             if model is None:
                 send(peer, "probe")
                 return None
+            send(peer, "check login")
+            if response(peer, deadline, cancel) != "chatgpt":
+                raise runner.Stop("unverified login method")
             if not authorise():
                 raise runner.Stop("approval withdrawn")
             if cancel():
