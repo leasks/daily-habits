@@ -1107,6 +1107,7 @@ def inbox(s, rows, now, zone, q):
         [
             item("Selected accounts", m["boxes"], " · ".join(m["outcomes"][:4])),
             item("Last attempt", m["attempt"]),
+            item("Last successful check", m["last_success"]),
             item("Last checkpoint", m["checkpoint"]),
             item("Next scheduled check", m["next"]),
             item(

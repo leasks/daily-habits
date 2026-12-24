@@ -94,3 +94,4 @@ progress.urgent{--bar:#bb5544}progress.important{--bar:#d49c42}progress.bulk{--b
 @media(max-width:810px){nav a{min-width:0;padding:6px 2px;flex:1 0 auto;font-size:10px}}
 @media(max-width:600px){.mailtop{gap:6px}.mailtop>div{padding:10px}.mailtop strong{font-size:25px}.mailtop .eyebrow{font-size:9px;letter-spacing:.6px}.mailbar{font-size:12px}}
 .filters a[aria-current=page]{background:var(--teal);color:var(--paper);border-radius:10px}
+.line strong:has(.badge){flex-shrink:0}.line .badge{overflow-wrap:normal}

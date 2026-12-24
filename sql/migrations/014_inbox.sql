@@ -5,14 +5,14 @@ ALTER TABLE follow_ups ADD COLUMN importance text,
 CREATE TABLE email_runs (
  user_id int NOT NULL REFERENCES users, mailbox text NOT NULL,
  run_id uuid NOT NULL, stamp timestamptz NOT NULL, stage text NOT NULL,
- counters jsonb NOT NULL DEFAULT '{}', PRIMARY KEY(user_id,mailbox,run_id)
+ recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(), counters jsonb NOT NULL DEFAULT '{}', PRIMARY KEY(user_id,mailbox,run_id)
 );
 CREATE INDEX email_window ON email_runs(user_id,stamp DESC);
 CREATE TABLE email_seen (
  user_id int NOT NULL REFERENCES users, mailbox text NOT NULL, source_key text NOT NULL,
  observed timestamptz NOT NULL, reason text NOT NULL,
  alert text NOT NULL DEFAULT 'none', detail text NOT NULL DEFAULT '',
- event_key text, ref text, queued timestamptz, delivered timestamptz,
+ policy_key text, domain_key text, event_key text, ref text, queued timestamptz, delivered timestamptz,
  PRIMARY KEY(user_id,mailbox,source_key)
 );
 CREATE INDEX email_pending ON email_seen(user_id,alert,observed);

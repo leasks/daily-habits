@@ -240,6 +240,13 @@ async def ingest(
 ):
     with db.transaction(conn, cfg) as c:
         state = progress(c, account)
+        if not preview:
+            email_report.update(c, account, run, now, "searching", counts)
+            if not cfg.email_alerts_enabled:
+                c.execute(
+                    "UPDATE email_progress SET alert_after=NULL WHERE mailbox=%s",
+                    (mail.key(account),),
+                )
     last = state.get("window_end") or now
     checkpoint = state.get("checkpoint")
     first = (
@@ -255,19 +262,20 @@ async def ingest(
         if isinstance(data, dict) and isinstance(data.get("results"), list):
             counts["rows"] += len(data["results"])
         rows, total = validate(data, account, first, last.date(), offset, limit, cfg)
-        counts["valid"] += len(rows)
+        page_counts = counts.copy()
+        page_counts["valid"] += len(rows)
         offset += len(rows)
         scanned += len(rows)
         complete = offset == total
         with db.transaction(conn, cfg) as c:
             for msg in rows:
                 if msg.date < now - timedelta(days=cfg.mailopoly_retention_days):
-                    counts["expired"] += 1
+                    page_counts["expired"] += 1
                     continue
                 saved += (
                     int(mail.classify(msg, cfg) is not None)
                     if preview
-                    else mail.store(c, msg, cfg, now, counts)
+                    else mail.store(c, msg, cfg, now, page_counts)
                 )
             if not preview:
                 c.execute(
@@ -290,13 +298,20 @@ async def ingest(
                     ),
                 )
                 email_report.update(
-                    c, account, run, now, "indexed" if complete else "partial", counts
+                    c,
+                    account,
+                    run,
+                    now,
+                    "indexed" if complete else "partial",
+                    page_counts,
                 )
                 if complete and cfg.email_alerts_enabled:
                     c.execute(
                         "UPDATE email_progress SET alert_after=coalesce(alert_after,%s) WHERE mailbox=%s",
                         (now, mail.key(account)),
                     )
+        counts.clear()
+        counts.update(page_counts)
         if complete:
             return scanned, saved, True
     return scanned, saved, False

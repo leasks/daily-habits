@@ -8,6 +8,22 @@ from . import correspondence as mail
 AGE = timedelta(hours=18)
 
 
+def policy(cfg):
+    # A change of source filters invalidates outstanding digests conservatively.
+    return mail.key(
+        repr(
+            (
+                cfg.mailopoly_exclude_senders,
+                cfg.mailopoly_exclude_domains,
+                cfg.mailopoly_exclude_categories,
+                cfg.mailopoly_email_only_account,
+                cfg.mailopoly_content_mode,
+                cfg.mailopoly_include_bulk,
+            )
+        )
+    )
+
+
 def consider(c, cfg, now, box, source, msg, f, rule):
     if f.importance not in ("urgent", "important") or msg.sent_by_user or msg.answered:
         return
@@ -43,8 +59,12 @@ def consider(c, cfg, now, box, source, msg, f, rule):
     ).fetchone():
         reason = "repeat event"
     c.execute(
-        """UPDATE email_seen SET event_key=%s,alert=%s,detail=%s WHERE mailbox=%s AND source_key=%s""",
+        """UPDATE email_seen SET policy_key=%s,domain_key=%s,event_key=%s,alert=%s,detail=%s WHERE mailbox=%s AND source_key=%s""",
         (
+            policy(cfg) if not reason else None,
+            mail.key(msg.sender_email.casefold().split("@")[-1])
+            if not reason
+            else None,
             event,
             "suppressed" if reason else "pending",
             reason or "awaiting check",
@@ -97,7 +117,7 @@ def block(c, cfg, now, delivery=False):
 
 
 def candidates(c):
-    return c.execute("""SELECT f.*, f.xmin::text rev,e.observed,e.alert,e.ref,e.detail,p.outcome,p.alert_after,s.sender_key
+    return c.execute("""SELECT f.*, f.xmin::text rev,e.domain_key,e.policy_key,e.observed,e.alert,e.ref,e.detail,p.outcome,p.alert_after,s.sender_key
       FROM email_seen e JOIN follow_ups f USING(user_id,mailbox,source_key)
       JOIN email_progress p USING(user_id,mailbox) JOIN email_sources s USING(user_id,mailbox,source_key)
       WHERE e.alert IN ('pending','deferred','queued')
@@ -107,6 +127,7 @@ def candidates(c):
 def invalid(c, r, cfg, now):
     if (
         r["mailbox"] not in mail.mailboxes(cfg)
+        or r["policy_key"] != policy(cfg)
         or not r["alert_after"]
         or r["stamp"] <= r["alert_after"]
     ):
@@ -129,9 +150,10 @@ def invalid(c, r, cfg, now):
             [
                 ":mute:" + r["sender_key"],
                 ":mail:sender:" + r["sender_key"],
+                ":mail:domain:" + r["domain_key"],
                 ":mail:category:" + r["kind"],
             ],
-            now.date().isoformat(),
+            now.astimezone(cfg.zone).date().isoformat(),
         ),
     ).fetchone():
         return "preference"
@@ -180,8 +202,8 @@ def cycle(c, cfg, now):
     ref = f"job:mail:{int(now.timestamp())}"
     day = now.astimezone(cfg.zone).date()
     if not c.execute(
-        "INSERT INTO scheduled_job_runs(user_id,day,job) VALUES(aurora_uid(),%s,%s) ON CONFLICT DO NOTHING",
-        (day, ref),
+        "INSERT INTO scheduled_job_runs(user_id,day,job,created_at) VALUES(aurora_uid(),%s,%s,%s) ON CONFLICT DO NOTHING",
+        (day, ref, now),
     ).rowcount:
         return
     state = {}

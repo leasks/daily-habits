@@ -63,7 +63,15 @@ def _render(c, cfg, now, name, state, save=False):
     from . import holidays
 
     if holidays.active(c, day)["full_mode"]:
-        return holidays.digest(c, cfg, now, name)
+        body = holidays.digest(c, cfg, now, name)
+        if (
+            cfg.email_alerts_during_holiday
+            and correspondence.mailboxes(cfg)
+            and memory.mode(c, cfg, day) != "quiet"
+        ):
+            rows = correspondence.items(c, cfg, day, "important")
+            body += f"\nPersonal inbox · {len(rows)} open important or urgent items in the index. See /inbox."
+        return body
     enabled = attention.mode(c, cfg) != "off" and memory.mode(c, cfg, day) != "quiet"
     simple = buttons.preference(c) == "minimal"
     if not enabled:

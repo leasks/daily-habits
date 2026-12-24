@@ -63,6 +63,7 @@ def mail_projection(c, cfg, now, day):
         "invalid coverage",
         "search failed",
         "connecting",
+        "searching",
         "partial",
         "capacity",
         "connection failed",

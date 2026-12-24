@@ -224,3 +224,42 @@ async def test_bad_page_isolated(conn):
         assert email_sync.progress(c, B)["checkpoint"] == NOW
         n = email_report.totals(c, cfg, NOW, "today")
         assert n["incomplete"] == n["assessed"] == 1 and n["rows"] == 2
+
+
+async def test_distinct_runs_with_same_clock(conn):
+    row = message(A, 1, "Subscription renewal")
+    await ingest(conn, [row])
+    await ingest(conn, [row])
+    with db.transaction(conn, CFG) as c:
+        latest = email_report.totals(c, CFG, NOW, "latest")
+        assert latest["attempts"] == latest["repeat"] == 1
+        assert latest["assessed"] == 0
+        assert email_report.totals(c, CFG, NOW, "today")["attempts"] == 2
+
+
+async def test_changed_scope_blocks_queued_digest(conn):
+    await fresh(conn)
+    with db.transaction(conn, CFG) as c:
+        jobs.tick(c, CFG, NOW)
+        out = c.execute("SELECT * FROM outbox").fetchone()
+        assert proactive.valid(c, CFG, out, NOW)
+        excluded = CFG.model_copy(
+            update={"mailopoly_exclude_domains": "example.invalid"}
+        )
+        assert not proactive.valid(c, excluded, out, NOW)
+        activities.handle(
+            c, "/emailpreferences domain example.invalid quiet", NOW, CFG, 99
+        )
+        assert not proactive.valid(c, CFG, out, NOW)
+
+
+async def test_snippet_category_preference(conn):
+    cfg = CFG.model_copy(update={"mailopoly_content_mode": "snippet"})
+    with db.transaction(conn, cfg) as c:
+        activities.handle(c, "/emailpreferences category football mute", NOW, cfg, 99)
+    await ingest(
+        conn, [message(A, 1, "Please reply", snippet="football by tomorrow")], cfg=cfg
+    )
+    with db.transaction(conn, cfg) as c:
+        assert email_report.totals(c, cfg, NOW, "latest")["muted"] == 1
+        assert not c.execute("SELECT * FROM email_sources").fetchone()

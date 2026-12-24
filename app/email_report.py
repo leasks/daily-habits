@@ -38,7 +38,7 @@ def overview(c, cfg, now):
     rows = c.execute(
         """SELECT p.*,r.stamp,r.stage FROM unnest(%s::text[]) b(id)
     LEFT JOIN email_progress p ON mailbox=b.id
-    LEFT JOIN LATERAL (SELECT stamp,stage FROM email_runs WHERE mailbox=b.id ORDER BY stamp DESC LIMIT 1) r ON true""",
+    LEFT JOIN LATERAL (SELECT stamp,stage FROM email_runs WHERE mailbox=b.id ORDER BY stamp DESC,recorded_at DESC LIMIT 1) r ON true""",
         (boxes,),
     ).fetchall()
 
@@ -59,7 +59,9 @@ def overview(c, cfg, now):
         else "Awaiting configuration"
         if not rows
         else "Degraded"
-        if failed or partial
+        if failed
+        or partial
+        or any(r["stage"] and r["stage"] != "indexed" for r in rows)
         else "Unknown"
         if any(not r["checkpoint"] for r in rows)
         else "Stale"
@@ -86,6 +88,12 @@ def overview(c, cfg, now):
         "next": stamp(next_time) if cfg.mailopoly_scheduled else "Manual",
     }
     data["outcomes"] = [r["stage"] or "unknown" for r in rows]
+    data["last_success"] = stamp(
+        c.execute(
+            "SELECT max(stamp) t FROM email_runs WHERE mailbox=ANY(%s) AND stage='indexed'",
+            (boxes,),
+        ).fetchone()["t"]
+    )
     return data
 
 
@@ -97,18 +105,18 @@ def totals(c, cfg, now, period):
         if period == "today"
         else now - timedelta(days={"24h": 1, "7d": 7, "30d": 30}.get(period, 30))
     )
+    latest_run = None
     if period == "latest":
-        first = (
-            c.execute(
-                "SELECT max(stamp) t FROM email_runs WHERE mailbox=ANY(%s) AND stamp<=%s",
-                (boxes, now),
-            ).fetchone()["t"]
-            or now
-        )
-    params = (boxes, first, now)
+        latest_run = c.execute(
+            """SELECT stamp,run_id FROM email_runs WHERE mailbox=ANY(%s) AND stamp<=%s
+            ORDER BY stamp DESC,recorded_at DESC LIMIT 1""",
+            (boxes, now),
+        ).fetchone()
+        first = latest_run["stamp"] if latest_run else now
+    params = (boxes, first, now, latest_run and latest_run["run_id"])
     n = Counter()
     for row in c.execute(
-        """SELECT stage,counters FROM email_runs WHERE mailbox=ANY(%s) AND stamp BETWEEN %s AND %s""",
+        """SELECT stage,counters FROM email_runs WHERE mailbox=ANY(%s) AND stamp BETWEEN %s AND %s AND run_id=coalesce(%s,run_id)""",
         params,
     ):
         n.update(row["counters"])
@@ -132,7 +140,7 @@ def summary(c, cfg, now):
     data = overview(c, cfg, now)
     return (
         f"{data['boxes']} selected · {data['health']} · indexed coverage only\n"
-        f"Last checkpoint {data['checkpoint']} · next {data['next']}\n"
+        f"Last success {data['last_success']} · checkpoint {data['checkpoint']} · next {data['next']}\n"
         f"Latest attempt {data['attempt']} · {', '.join(data['outcomes'][:5])} · failures {data['failures']}\n"
         f"Alerts {'on' if data['alerts'] else 'off'} · baseline {data['baseline']}/{data['boxes']}"
     )
@@ -154,6 +162,7 @@ def report(c, cfg, now, period=None):
         n = totals(c, cfg, now, p)
         lines += [
             f"\n{p} · {n['attempts']} mailbox attempts · {n['incomplete']} incomplete",
+            f"{n['account validated']} account validations · {n['indexed']} indexed · {n['partial']} partial · {n['invalid coverage']} invalid · {n['search failed'] + n['connection failed']} failures",
             f"{n['rows']} returned · {n['valid']} validated · {n['expired']} outside retention",
             headline(n),
             " · ".join(f"{n[k]} {k}" for k in LABELS[4:]),

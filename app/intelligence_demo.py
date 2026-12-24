@@ -17,7 +17,7 @@ DIALOGUE = [
     ("/mode chief", None),
     ("/priorities Ship the Aurora prototype", None),
     ("/share 1", None),
-    ("Spent 45 minutes walking the dog.", ("Enjoy the breathing space.", "question")),
+    ("Spent 45 minutes walking the dog.", None),
     (
         "Another hour preparing the weekly report. It's frustrating.",
         (
@@ -53,7 +53,7 @@ def comparison():
         yield "/ai " + mode, None
         yield (
             "Spent 20 minutes walking.",
-            ("Keep that time protected.", "question") if mode == "first" else None,
+            None,
         )
         yield (
             "How could I reduce reporting effort?",

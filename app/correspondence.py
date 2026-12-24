@@ -84,6 +84,16 @@ class Assessment:
     sensitive: bool = False
 
 
+def content(msg, cfg):
+    text = msg.subject.casefold()
+    if cfg.mailopoly_content_mode == "snippet":
+        text += " " + msg.snippet[:400].casefold().split("\non ")[0].split("\n>")[0]
+    text = text.replace("’", "'")
+    return text, next(
+        (k for k, v in KINDS.items() if re.search(v, text)), "correspondence"
+    )
+
+
 def assess(msg, cfg, rule=""):
     sender = msg.sender_email.casefold()
     if sender in csv(cfg.mailopoly_exclude_senders):
@@ -94,11 +104,7 @@ def assess(msg, cfg, rule=""):
         return Assessment("domain exclusion")
     cats = {s.casefold() for s in msg.categories}
     excluded = csv(cfg.mailopoly_exclude_categories)
-    text = msg.subject.casefold()
-    if cfg.mailopoly_content_mode == "snippet":
-        text += " " + msg.snippet[:400].casefold().split("\non ")[0].split("\n>")[0]
-    text = text.replace("’", "'")
-    kind = next((k for k, v in KINDS.items() if re.search(v, text)), "correspondence")
+    text, kind = content(msg, cfg)
     if kind in excluded or cats & excluded:
         return Assessment("category exclusion")
     if rule == "mute":
@@ -256,15 +262,14 @@ def classify(msg, cfg):
     return assess(msg, cfg).finding
 
 
-def preference(c, msg, now):
+def preference(c, msg, now, cfg):
     sender = msg.sender_email.casefold()
     keys = [
         ":mute:" + key(sender),
         ":mail:sender:" + key(sender),
         ":mail:domain:" + key(sender.split("@")[-1]),
     ]
-    text = msg.subject.casefold()
-    kind = next((k for k, v in KINDS.items() if re.search(v, text)), "correspondence")
+    _, kind = content(msg, cfg)
     keys.append(":mail:category:" + kind)
     rules = []
     for r in c.execute(
@@ -309,7 +314,7 @@ def store(c, msg, cfg, now, counts=None):
                 (mailbox, source),
             ).rowcount
         return 0
-    rule = preference(c, msg, now)
+    rule = preference(c, msg, now.astimezone(cfg.zone), cfg)
     decision = assess(msg, cfg, rule)
     counts["assessed"] += 1
     counts[decision.bucket] += 1
@@ -406,6 +411,19 @@ def reconcile(c, row):
         "cancelled",
         "rescheduled",
         "booking",
+        "tomorrow",
+        "today",
+        "change",
+        "please",
+        "confirm",
+        "changed",
+        "about",
+        "your",
+        "from",
+        "this",
+        "with",
+        "have",
+        "that",
     }
     for a in c.execute(
         """SELECT id,title,day FROM activities WHERE source_type='calendar' AND NOT cancelled
@@ -418,6 +436,8 @@ def reconcile(c, row):
                 if a["day"] == row["due"]
                 else "Check conflicting date"
             )
+            if row["evidence"] == "Changed arrangement":
+                label += " · check whether the plan still stands"
             return f" · {label} #{a['id']} (tentative)"
     return " · Check for missing calendar entry"
 
@@ -561,7 +581,15 @@ def digest(c, cfg, day, weekly=False):
                 )
                 break
     if not lines:
-        return ""
+        recent = c.execute(
+            "SELECT max(checkpoint) t FROM email_progress WHERE mailbox=ANY(%s)",
+            (mailboxes(cfg),),
+        ).fetchone()["t"]
+        return (
+            f"\nIndexed mail · checkpoint {recent.astimezone(cfg.zone):%d %b %H:%M}. No open matches here."
+            if recent
+            else ""
+        )
     return "\nPersonal administration · partial index\n" + "\n".join(lines)
 
 
@@ -679,7 +707,7 @@ def respond(c, s, day, cfg, old, state, now):
     page = 0
     mode = None
     if found := re.fullmatch(
-        r"/email (important|recent|waiting|commitments|email|respond|holiday|today|renewal)(?: (\d{1,5}))?",
+        r"/email (important|recent|waiting|commitments|email|respond|holiday|today|renewal|weekend|next|followups|promises)(?: (\d{1,5}))?",
         s,
     ):
         mode = found[1]
@@ -740,6 +768,27 @@ def respond(c, s, day, cfg, old, state, now):
                 or "No repeated administration found in the partial index."
             )
         all_rows = items(c, cfg, day, mode)
+        if phrase == "what's happened since i last checked":
+            last = c.execute(
+                """SELECT max(occurred) t FROM conversation_turns
+               WHERE subject ? 'inbox_view' AND occurred<%s AND cardinality(sent_ids)>0""",
+                (now,),
+            ).fetchone()["t"]
+            if last:
+                ids = {
+                    r["source_key"] + r["mailbox"]
+                    for r in c.execute(
+                        "SELECT source_key,mailbox FROM email_seen WHERE observed>%s AND mailbox=ANY(%s)",
+                        (last, mailboxes(cfg)),
+                    )
+                }
+                all_rows = [
+                    r for r in all_rows if r["source_key"] + r["mailbox"] in ids
+                ]
+                mode = "since last delivered inbox view"
+            else:
+                mode = "recent · no retained delivered view"
+        state["inbox_view"] = True
         rows = all_rows[page * 5 : page * 5 + 5]
         prefix = plans if mode == "next" else ""
         focus(rows, state)
@@ -751,7 +800,7 @@ def respond(c, s, day, cfg, old, state, now):
             ("Commitments", "mail /email commitments"),
             ("Filtering report", "mail /emailreport 24h"),
         )
-        if len(all_rows) > (page + 1) * 5:
+        if " " not in mode and len(all_rows) > (page + 1) * 5:
             add(state, ("More", f"mail /email {mode} {page + 1}"))
         header = (
             "Personal inbox · "
@@ -825,9 +874,12 @@ def respond(c, s, day, cfg, old, state, now):
     reminder = s.startswith(("remind me", "chase that"))
     if not detail and not pref and s not in actions and not reminder:
         return None
-    for i, name in enumerate(["first", "second", "third", "fourth", "fifth"]):
-        if name in s:
-            ids = ids[i : i + 1]
+    ordinal = re.findall(r"\b(first|second|third|fourth|fifth)\b", s)
+    if len(ordinal) > 1 or re.search(r"\b(sixth|seventh|last|\d+(?:st|nd|rd|th))\b", s):
+        return "Which item? Use one E number from /inbox."
+    if ordinal:
+        i = ["first", "second", "third", "fourth", "fifth"].index(ordinal[0])
+        ids = ids[i : i + 1]
     if len(ids) != 1:
         return "Which item? Try /email E12 with its number."
     row = c.execute(
@@ -857,7 +909,7 @@ def respond(c, s, day, cfg, old, state, now):
             (row["mailbox"], row["source_key"]),
         ).fetchone()
         note = (
-            " · ".join(filter(None, alert.values()))
+            " · ".join(dict.fromkeys(filter(None, alert.values())))
             if alert
             else "no retained decision"
         )
