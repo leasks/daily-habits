@@ -4,6 +4,7 @@ import re
 from datetime import UTC, datetime, timedelta
 
 from . import buttons, dialogue, reconcile, timing
+from .durations import normalise
 from .parsing import Activity, duration
 
 
@@ -77,6 +78,8 @@ def receipt(c, aid, state, cfg):
     buttons.watch(c, state, aid)
     state.update(ids=[aid], logged=True)
     text = f"Logged {dialogue.length(a.minutes)} on {a.project or subject(timing.spoken(a.title)) or dialogue.label(a)}."
+    if a.confidence == "estimated":
+        text = text.replace("Logged ", "Logged approximately ", 1)
     if a.start_at:
         text += " " + timing.display(a.start_at, a.end_at, cfg.zone)
     if a.estimate_start:
@@ -89,12 +92,13 @@ def receipt(c, aid, state, cfg):
 def respond(c, text, now, cfg, old, state):
     from .activities import change
 
-    s = timing.spoken(text)
+    s = timing.spoken(normalise(text))
     if old.get("duration_for") and re.fullmatch(
         rf"(?:other|unknown|leave duration unknown|(?:about |roughly )?{timing.AMOUNT})",
         s,
     ):
         return answer(c, old, state, s, cfg)
+    supplied = None
     correction = re.fullmatch(rf"actually (?:i )?finished at ({timing.CLOCK})", s)
     cancel = s == "cancel that activity"
     if correction or cancel:
@@ -127,7 +131,7 @@ def respond(c, text, now, cfg, old, state):
         if (
             not timing.FINISH.match(s)
             or timing.not_done(s)
-            or duration(s)
+            or timing.RANGE.search(s)
             or timing.DATE.search(s)
             or timing.WINDOW.search(s)
             or re.search(
@@ -136,7 +140,19 @@ def respond(c, text, now, cfg, old, state):
             )
         ):
             return
-        name = subject(s)
+        supplied = duration(s)
+        clean = timing.AGO.sub("", s)
+        if supplied:
+            if len(re.findall(rf"\b{timing.AMOUNT}", clean)) != 1 or re.search(
+                r"\b(?:followed by|including|then)\b", clean
+            ):
+                return
+            clean = re.sub(
+                rf"\b(?:for |lasted )?(?:about |roughly |approximately )?{timing.AMOUNT}(?: of)?",
+                "",
+                clean,
+            )
+        name = subject(" ".join(clean.split()))
         rows = c.execute(
             "SELECT * FROM activities WHERE kind='running' AND NOT cancelled AND start_at<=%s ORDER BY start_at DESC FOR UPDATE",
             (now,),
@@ -155,7 +171,12 @@ def respond(c, text, now, cfg, old, state):
                 + ". Say finished followed by its name."
             )
         if not matches:
-            if not name and not old.get("ids") and not old.get("promise"):
+            if (
+                not supplied
+                and not name
+                and not old.get("ids")
+                and not old.get("promise")
+            ):
                 return "Which activity did you finish?"
             return
         if not name and old.get("promise"):
@@ -164,14 +185,22 @@ def respond(c, text, now, cfg, old, state):
         end = finish_time(s, now, cfg)
     if end > now or not timedelta(minutes=1) <= end - a.start_at <= timedelta(hours=12):
         return f"Please check the elapsed time for #{a.id}. Use /correct {a.id} followed by the duration."
+    start = a.start_at
+    if supplied is not None:
+        elapsed = int((end - start).total_seconds() // 60)
+        if not supplied or abs(elapsed - supplied) > 5:
+            return f"Timer #{a.id} shows {elapsed} minutes. You reported {supplied}. Which duration should I use? Send /correct {a.id} followed by the minutes."
+        start = end - timedelta(minutes=supplied)
     changes = timing.interval(
-        a.start_at,
+        start,
         end,
         cfg.zone,
         "explicit"
         if a.timing_precision == "explicit" and (correction or " at " in s)
         else "relative",
     )
+    if supplied and timing.UNCERTAIN.search(s):
+        changes["confidence"] = "estimated"
     if not reconcile.compatible(c, a.model_copy(update=changes)):
         return "Check linked times in /timeline."
     change(c, a, "finish", kind="activity", status="CONFIRMED", **changes)

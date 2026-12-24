@@ -11,6 +11,7 @@ from . import (
     capacity,
     correspondence,
     dialogue,
+    durations,
     insights,
     intelligence,
     journal,
@@ -342,7 +343,11 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
     if cached:
         return cached["response"]
     state = {}
-    response = respond(c, text, now, cfg, ref, source, state, reply)
+    try:
+        durations.normalise(text)
+        response = respond(c, text, now, cfg, ref, source, state, reply)
+    except durations.InvalidDuration:
+        response = "Please check the duration. Try 1.5 hours or 1 hour 30 minutes."
     menus.contextual(
         c,
         state,

@@ -3,20 +3,9 @@
 import re
 from datetime import UTC, date, timedelta
 
-HOURS = [
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-]
+from .durations import AMOUNT, WORDS, normalise
+
+HOURS = list(WORDS)[:12]
 CLOCK = r"(?:half past )?(?:\d{1,2}(?::\d{2})?|" + "|".join(HOURS) + r")(?:\s*[ap]m)?"
 SPAN = re.compile(rf"\b(?:between |from )?({CLOCK})\s*(?:and |to |[-–]|\s+)({CLOCK})\b")
 WINDOW = re.compile(r"\b(before lunch|after lunch|morning|afternoon|evening|tonight)\b")
@@ -34,11 +23,6 @@ FIELDS = (
 )
 
 
-AMOUNT = (
-    r"(?:\d{1,5}|an?|another|"
-    + "|".join(HOURS)
-    + r"|fifteen|twenty|thirty|forty[- ]five|ninety|half(?: an?)?|(?:a )?quarter(?: of an?)?)[-‑ ]*(?:hours?|hrs?|h|minutes?|mins?|m)\b"
-)
 AGO = re.compile(rf"\b({AMOUNT}) ago\b")
 RANGE = re.compile(
     r"\b(?:between )?(?:\d+|"
@@ -195,6 +179,7 @@ def evidence(s, day, now, zone, minutes, *, capture=False):
     """Return a partial update, or no time evidence. Never anchor plain duration."""
     from .parsing import duration
 
+    s = normalise(s)
     estimated = bool(re.search(r"\b(about|around|roughly|approximately|approx)\b", s))
     precision = "estimated" if estimated else "explicit"
     clean = DATE.sub("", s).strip()

@@ -6,6 +6,7 @@ from datetime import timedelta
 from psycopg.types.json import Jsonb
 
 from . import memory, timing
+from .durations import normalise
 from .parsing import Activity, duration
 from .review import opportunities
 
@@ -236,11 +237,11 @@ def answer(c, items, day, cfg, state):
 def follow(c, text, now, cfg, old, state):
     from .activities import change, correct
 
-    s = text.lower().strip(" .!?").replace("’", "'")
+    s = normalise(text.lower().strip(" .!?")).replace("’", "'")
     day = now.astimezone(cfg.zone).date()
     ids = old.get("ids", [])
     correction = s.startswith(("actually", "it was ", "that was ")) or re.fullmatch(
-        r"\d+ (?:minutes?|hours?)", s
+        timing.AMOUNT, s
     )
     if correction and re.search(r"#\d+", s):
         return correct(c, s, cfg)
@@ -321,6 +322,8 @@ def follow(c, text, now, cfg, old, state):
             "two",
             "hours",
             "hour",
+            "hr",
+            "hrs",
             "minute",
             "minutes",
             "min",

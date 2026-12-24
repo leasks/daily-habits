@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from . import timing
+from . import durations, timing
 
 CATEGORIES = {
     "Career and leadership": "meeting|leadership|team|client",
@@ -78,34 +78,12 @@ def categories(cfg):
 
 
 def duration(text):
-    text = timing.spoken(text)
+    text = timing.spoken(durations.normalise(text))
     if timing.RANGE.search(text):
         return None
-    text = timing.AGO.sub("", text)
-    words = {word: str(i) for i, word in enumerate(timing.HOURS, 1)}
-    words.update(fifteen="15", twenty="20", thirty="30", ninety="90")
-    text = re.sub(r"\bforty[- ]five\b", "45", text)
-    text = re.sub(r"\b(" + "|".join(words) + r")\b", lambda m: words[m[0]], text)
-    text = re.sub(r"[-‑](?=minute|hour)", " ", text)
-    if re.search(r"\bquarter(?: of an?)? hour", text):
-        return 15
-    if re.search(r"\b(?:an?|1) hour and a half", text):
-        return 90
-    if re.search(r"\bhalf an hour\b", text, re.IGNORECASE):
-        return 30
-    m = re.search(
-        r"\b(\d{1,5}|(?:another|an?|one|half)(?=\s))\s*(hours?|hrs?|h|minutes?|mins?|m)\b",
-        text.lower(),
-    )
-    if not m:
-        return None
-    n = m[1]
-    if n == "half" and not m[2].startswith("h"):
-        return None
-    return int(
-        (int(n) if n.isdigit() else 0.5 if n == "half" else 1)
-        * (60 if m[2].startswith("h") else 1)
-    )
+    match = durations.SIMPLE.search(timing.AGO.sub("", text))
+    if match:
+        return int(durations.number(match[1])) * (60 if match[2].startswith("h") else 1)
 
 
 def relative(text, today):
@@ -187,7 +165,7 @@ def topic(s):
 def parse(text, now, cfg):
     result = []
     local = now.astimezone(cfg.zone)
-    normal = timing.spoken(text)
+    normal = timing.spoken(durations.normalise(text))
     pair = re.fullmatch(
         rf"(.+?) (followed by|including|and) ((?:about |roughly )?{timing.AMOUNT} .+)",
         normal,
@@ -237,12 +215,12 @@ def parse(text, now, cfg):
         title = fragment.strip(" .")
         if not title:
             continue
-        s = timing.spoken(title)
+        s = timing.spoken(durations.normalise(title))
         if result and s.startswith(
             ("this happens", "best part", "loved it", "really frustrating")
         ):
             title = result.pop().title + ". " + title
-            s = timing.spoken(title)
+            s = timing.spoken(durations.normalise(title))
         day = timing.on_day(s, relative(s, local.date()), local.date())
         if (
             "tomorrow" in s

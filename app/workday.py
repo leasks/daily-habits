@@ -7,6 +7,7 @@ from secrets import token_hex
 
 from psycopg.types.json import Jsonb
 
+from .durations import normalise
 from .parsing import Activity, duration
 
 AREAS = {
@@ -95,18 +96,7 @@ def component(day, purpose, form, cfg, **kwargs):
 
 
 def parse_work(text, day, cfg):
-    s = text.lower().replace("another hour", "one hour").replace("’", "'")
-    s = re.sub(
-        r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|one)[- ]hour\b",
-        r"\1 hour",
-        s,
-    )
-    s = re.sub(r"\b(\d+)[- ](hour|minute)\b", r"\1 \2", s)
-    s = re.sub(
-        r"\b(\d{1,2})\.(\d{1,2})\s*(?:hrs?|hours?)\b",
-        lambda m: f"{round(float(m[1] + '.' + m[2]) * 60)} minutes",
-        s,
-    )
+    s = normalise(text.lower().replace("’", "'"))
     s = re.sub(r"\b(including|of which)\b", r", \1", s)
     s = re.sub(r"\b(?:half a day|half day|half-day)\b", "partial day", s)
     s = re.sub(r"\b(?:nearly|roughly|circa|about)\b", "around", s)
