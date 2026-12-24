@@ -78,12 +78,19 @@ def categories(cfg):
 
 
 def duration(text):
-    text = re.sub(r"(?<=\d)[-‑](?=minute|hour)", " ", text, flags=re.IGNORECASE)
-    text = re.sub(
-        r"\b(two|three|four|five)\b",
-        lambda m: str(["two", "three", "four", "five"].index(m[0]) + 2),
-        text.lower(),
-    )
+    text = timing.spoken(text)
+    if timing.RANGE.search(text):
+        return None
+    text = timing.AGO.sub("", text)
+    words = {word: str(i) for i, word in enumerate(timing.HOURS, 1)}
+    words.update(fifteen="15", twenty="20", thirty="30", ninety="90")
+    text = re.sub(r"\bforty[- ]five\b", "45", text)
+    text = re.sub(r"\b(" + "|".join(words) + r")\b", lambda m: words[m[0]], text)
+    text = re.sub(r"[-‑](?=minute|hour)", " ", text)
+    if re.search(r"\bquarter(?: of an?)? hour", text):
+        return 15
+    if re.search(r"\b(?:an?|1) hour and a half", text):
+        return 90
     if re.search(r"\bhalf an hour\b", text, re.IGNORECASE):
         return 30
     m = re.search(
@@ -139,6 +146,8 @@ def topic(s):
         "availability": "availability|who can play",
         "finding information": "finding information|looking up|searching for",
         "email": "inbox|emails?",
+        "admin": r"\badmin\b",
+        "walking": r"\bwalk\b",
     }.items():
         if re.search(pattern, s):
             return group
@@ -178,6 +187,48 @@ def topic(s):
 def parse(text, now, cfg):
     result = []
     local = now.astimezone(cfg.zone)
+    normal = timing.spoken(text)
+    pair = re.fullmatch(
+        rf"(.+?) (followed by|including|and) ((?:about |roughly )?{timing.AMOUNT} .+)",
+        normal,
+    )
+    if (
+        pair
+        and duration(pair[1])
+        and not timing.not_done(normal)
+        and not re.search(r"[;\n]|\bat |\d:", normal)
+    ):
+        left = parse(pair[1], now, cfg)
+        right = parse(pair[3], now, cfg)
+        if len(left) == len(right) == 1 and all(
+            a.minutes and a.status == "CONFIRMED" for a in left + right
+        ):
+            a, b = left[0], right[0]
+            if not timing.DATE.search(pair[3]):
+                b.day = a.day
+            if pair[2] == "including":
+                if b.minutes > a.minutes:
+                    raise ValueError
+                b.relation = "inside"
+            elif (
+                pair[2] == "followed by"
+                and (a.end_at or a.estimate_end)
+                and a.day == b.day
+            ):
+                end = a.end_at or a.estimate_end
+                for item in (b, a):
+                    start = end - timedelta(minutes=item.minutes)
+                    for k, v in timing.interval(
+                        start,
+                        end,
+                        cfg.zone,
+                        "estimated" if timing.UNCERTAIN.search(normal) else "relative",
+                    ).items():
+                        setattr(item, k, v)
+                    end = start
+            elif pair[2] == "followed by":
+                b.relation = "after"
+            return [a, b]
     for fragment in re.split(
         r"[;\n]+|\s+(?:and then|then|and (?=spent|worked|did|started|finished))\s*|(?<=\.)\s+(?=(?:I |Spent |Started |Finished |Worked ))",
         text,
@@ -186,14 +237,18 @@ def parse(text, now, cfg):
         title = fragment.strip(" .")
         if not title:
             continue
-        s = title.lower()
+        s = timing.spoken(title)
         if result and s.startswith(
             ("this happens", "best part", "loved it", "really frustrating")
         ):
             title = result.pop().title + ". " + title
-            s = title.lower()
+            s = timing.spoken(title)
         day = timing.on_day(s, relative(s, local.date()), local.date())
-        if "tomorrow" in s and re.search(r"spent|worked|prepared", s):
+        if (
+            "tomorrow" in s
+            and re.search("prepar|planning", s)
+            and re.search(r"spent|worked|prepared", s)
+        ):
             day = local.date()
         a = Activity(title=title[:4096], day=day, topic=topic(s), minutes=duration(s))
         a.category = next(
@@ -231,7 +286,28 @@ def parse(text, now, cfg):
         f = re.search(r"every \w+|daily|weekly|monthly", s)
         if f:
             a.frequency = f[0]
-        span = timing.capture_time(a, s, now, cfg.zone)
+        if timing.not_done(s) and not (
+            s.startswith("could we ")
+            or ((a.automation or a.delegation) and not a.minutes)
+        ):
+            a.kind, a.status, a.minutes = (
+                "question" if "?" in s else "note",
+                "OBSERVED",
+                None,
+            )
+            result.append(a)
+            continue
+        if (
+            timing.UNCERTAIN.search(s)
+            and a.minutes
+            and not re.search(r"\b(?:around|about|roughly) \d{1,2}:\d\d", s)
+        ):
+            a.confidence = "estimated"
+        span = (
+            False
+            if timing.RANGE.search(s)
+            else timing.capture_time(a, s, now, cfg.zone)
+        )
         if (
             re.search(r"promis|need to|i will|i'll|remember to|must |plan to", s)
             or day > local.date()
@@ -240,18 +316,39 @@ def parse(text, now, cfg):
             a.status = "PLANNED"
         elif s.endswith("?"):
             a.kind, a.status = "question", "OBSERVED"
-        elif a.automation or a.delegation or s.startswith("idea"):
+        elif (
+            (a.automation or a.delegation)
+            and not (a.minutes and re.search(r"\b(spent|worked|finished)\b", s))
+        ) or s.startswith("idea"):
             a.kind = "idea"
             a.status = "OBSERVED"
         elif (
-            re.search(r"\bstarted\b|^starting |^working on ", s)
+            timing.START.match(s)
+            and "finished" not in s
             and day == local.date()
             and not span
         ):
             a.kind = "running"
-            a.start_at = now.astimezone(UTC)
+            at = re.search(rf"\bat ({timing.CLOCK})\b", s)
+            ago = timing.AGO.search(s)
+            a.start_at = (
+                timing.stamp(day, timing.clock(at[1]), cfg.zone)
+                if at
+                else now.astimezone(UTC).replace(second=0, microsecond=0)
+                - timedelta(minutes=duration(ago[1]) if ago else 0)
+            )
+            if a.start_at > now:
+                raise ValueError
+            a.day = a.start_at.astimezone(cfg.zone).date()
+            a.minutes = None
+            a.timing_precision = "explicit" if at else "relative"
             a.status = "OBSERVED"
-        elif re.search(r"\bfinished\b", s) and not a.minutes and not span:
+        elif (
+            timing.FINISH.match(s)
+            and not a.minutes
+            and not span
+            and ("completed" not in s or "just completed" in s)
+        ):
             a.kind = "finish"
         elif re.search(r"achieved|shipped|completed|won ", s):
             a.kind = "achievement"

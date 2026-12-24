@@ -164,7 +164,13 @@ async def process(conn, bot):
         if (
             payload.get("missing_stamp")
             and text
-            and (timing.RELATIVE.search(text.lower()) or " ago" in text.lower())
+            and (
+                timing.RELATIVE.search(text.lower())
+                or timing.RECENT.search(timing.spoken(text))
+                or timing.START.match(timing.spoken(text))
+                or timing.FINISH.match(timing.spoken(text))
+                or " ago" in text.lower()
+            )
         ):
             with db.transaction(conn, cfg) as c:
                 finish_message(

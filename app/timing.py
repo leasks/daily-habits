@@ -34,6 +34,85 @@ FIELDS = (
 )
 
 
+AMOUNT = (
+    r"(?:\d{1,5}|an?|another|"
+    + "|".join(HOURS)
+    + r"|fifteen|twenty|thirty|forty[- ]five|ninety|half(?: an?)?|(?:a )?quarter(?: of an?)?)[-‑ ]*(?:hours?|hrs?|h|minutes?|mins?|m)\b"
+)
+AGO = re.compile(rf"\b({AMOUNT}) ago\b")
+RANGE = re.compile(
+    r"\b(?:between )?(?:\d+|"
+    + "|".join(HOURS)
+    + r")(?: and | to |[-–])(?:\d+|"
+    + "|".join(HOURS)
+    + r") (?:hours?|minutes?)\b"
+)
+RECENT = re.compile(
+    r"\b(?:just (?:finished|done|completed|spent|(?:come |got )?back from)|been (?:doing|working)|(?:the |for the )(?:last|past)|finished now|wrapped up|all done with)\b"
+)
+START = re.compile(
+    r"^(?:i(?:'ve| have| am|'m)? )?(?:just )?(?:started|starting|working on)\b"
+)
+FINISH = re.compile(
+    r"^(?:i(?:'ve| have| am|'m)? )?(?:just )?(?:finished|finishing|all done|wrapped up|done|completed)\b"
+)
+UNCERTAIN = re.compile(
+    r"\b(about|around|roughly|approximately|approx|probably|maybe|nearly)\b"
+)
+
+
+def spoken(s):
+    return " ".join(s.lower().replace("’", "'").replace(",", " ").strip(" .!").split())
+
+
+def not_done(s):
+    return bool(
+        "?" in s
+        or re.search(
+            r"\b(?:might|should have|would have|could have|hoping to|thinking of|should spend|would spend|could spend|didn't|did not|haven't|have not|never finished|cancelled|canceled|meaning to|going to spend|planning (?:a|an|the)|next week|if i|want to spend|intend to|will spend)\b|^(?:did i|will i|could i|should i)\b",
+            s,
+        )
+    )
+
+
+def recent_interval(s, day, now, zone, minutes):
+    from .parsing import duration
+
+    anchor = now.astimezone(UTC).replace(second=0, microsecond=0)
+    today = day == anchor.astimezone(zone).date()
+    approximate = UNCERTAIN.search(s) or "back from" in s
+    precision = "estimated" if approximate else "relative"
+    at = re.search(rf"\bat (?:about |around )?({CLOCK})\b", s)
+    ago = AGO.search(s)
+    if START.match(s) and re.search(r"\b(?:just finished|finished now|all done)\b", s):
+        if at:
+            start = stamp(day, clock(at[1]), zone)
+        elif ago and today:
+            start = anchor - timedelta(minutes=duration(ago[1]))
+        else:
+            return
+        return interval(start, anchor, zone, precision)
+    if FINISH.match(s) and minutes and (at or (ago and today)):
+        end = (
+            stamp(day, clock(at[1]), zone)
+            if at
+            else anchor - timedelta(minutes=duration(ago[1]))
+        )
+        return interval(
+            end - timedelta(minutes=minutes),
+            end,
+            zone,
+            ("estimated" if approximate else "explicit") if at else precision,
+        )
+    if (
+        today
+        and RECENT.search(s)
+        and minutes
+        and not (at or ago or WINDOW.search(s) or "earlier" in s)
+    ):
+        return interval(anchor - timedelta(minutes=minutes), anchor, zone, precision)
+
+
 class Unclear(ValueError):
     pass
 
@@ -127,13 +206,29 @@ def evidence(s, day, now, zone, minutes, *, capture=False):
         start = stamp(day, left, zone)
         end = stamp(day + timedelta(days=int(right < left)), right, zone)
         return interval(start, end, zone, precision)
-    if (not DATE.search(s) or "today" in s) and (
-        RELATIVE.search(s) or re.search(r"\bstarted .* ago\b", s)
+    if capture and "earlier" in s and " at " not in s:
+        return floating(
+            day, minutes, window[0] if (window := WINDOW.search(s)) else None
+        )
+    if capture and (value := recent_interval(s, day, now, zone, minutes)):
+        return value
+    if (
+        (
+            not capture
+            or (
+                not AGO.search(s)
+                and " at " not in s
+                and not WINDOW.search(s)
+                and day == now.astimezone(zone).date()
+            )
+        )
+        and (not DATE.search(s) or "today" in s)
+        and (RELATIVE.search(s) or re.search(r"\bstarted .* ago\b", s))
     ):
         ago = "ago" in s
-        amount = duration(s) or (
-            60 if re.search(r"\b(last|past) hour\b", s) else minutes
-        )
+        amount = (
+            duration(offset[1]) if (offset := AGO.search(s)) else duration(s)
+        ) or (60 if re.search(r"\b(last|past) hour\b", s) else minutes)
         if amount:
             anchor = now.astimezone(UTC).replace(second=0, microsecond=0)
             start = anchor - timedelta(minutes=amount)
@@ -153,6 +248,8 @@ def evidence(s, day, now, zone, minutes, *, capture=False):
         single = re.fullmatch(rf"()(?:about |around )?({CLOCK})", clean)
     if single:
         t = stamp(day, clock(single[2]), zone)
+        if capture and not minutes and (START.match(s) or FINISH.match(s)):
+            return None
         if not minutes:
             raise Unclear("Please give both times or a duration.")
         length = timedelta(minutes=minutes)

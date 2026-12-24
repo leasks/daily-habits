@@ -100,8 +100,10 @@ def render(c, day, cfg, state, view="timeline"):
                 "These records are saved separately because their minutes may overlap."
             )
             buttons.add(state, ("Review activities", "review " + str(day)))
-        if summary := workday.summary([a for a in rows if a.source_type == "workday"]):
-            lines.append(summary)
+        if professional := workday.summary(
+            [a for a in rows if a.source_type == "workday"]
+        ):
+            lines.append(professional)
     if view != "overlaps":
         section(
             "Scheduled calendar events awaiting confirmation", [line(a) for a in plans]

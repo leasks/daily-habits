@@ -36,6 +36,23 @@ def label(a):
         return "reporting"
     if a.project:
         return a.project
+    if a.minutes:
+        for keyword, name in (
+            ("walk", "walking"),
+            ("gym", "the gym"),
+            ("gardening", "gardening"),
+            ("admin", "admin"),
+            ("reading", "reading"),
+            ("meeting", "a meeting"),
+        ):
+            if re.search(r"\b" + keyword + r"\b", s):
+                return name
+    if a.topic == "email":
+        return "emails"
+    if a.kind == "running":
+        from .sessions import subject
+
+        return subject(timing.spoken(a.title)) or "this activity"
     return (
         re.sub(
             r"^(?:i |just |i’ve |i've |spent |started |finished |another |working on |worked on |worked from \d{1,2}:\d\d to \d{1,2}:\d\d on |(?:an?|one|two|three|\d+) (?:hours?|minutes?|mins?) (?:on )?)+",
@@ -83,6 +100,12 @@ def answer(c, items, day, cfg, state):
 
     def acknowledgement(a):
         msg = describe(a).rstrip(".") + "."
+        if a.kind == "running":
+            return msg.rstrip(".") + a.start_at.astimezone(cfg.zone).strftime(
+                " at %H:%M."
+            )
+        if a.confidence == "estimated":
+            msg = msg.replace("Logged ", "Logged approximately ", 1)
         if a.start_at and a.end_at and a.status == "CONFIRMED":
             return msg + " " + timing.display(a.start_at, a.end_at, cfg.zone)
         if a.estimate_start:
@@ -93,6 +116,10 @@ def answer(c, items, day, cfg, state):
             )
         if a.time_window:
             return msg + " Approximate window · " + a.time_window
+        if a.minutes and a.status == "CONFIRMED":
+            msg = msg.rstrip(".") + (
+                " today." if a.day == day else f" on {a.day:%d %b}."
+            )
         return msg
 
     msg = "\n".join(map(acknowledgement, items))
@@ -100,6 +127,29 @@ def answer(c, items, day, cfg, state):
         return msg
     a = items[0]
     state.update(topic=a.topic, project=a.project)
+    if (
+        a.minutes
+        and a.timing_precision in ("relative", "estimated")
+        and not (a.frustration or a.automation or a.delegation or a.enjoyment)
+    ):
+        if a.topic == "reporting":
+            from .review import account, evidence
+
+            first = day - timedelta(days=day.weekday())
+            week = [
+                b
+                for b in evidence(history(c, day, cfg))
+                if b.topic == a.topic
+                and first <= b.day <= day
+                and b.source_type != "workday"
+            ]
+            if len(week) == 3:
+                msg += (
+                    " That’s "
+                    + length(account(week, first, day, cfg.zone)["effort"])
+                    + " on reporting this week."
+                )
+        return msg
     priorities = memory.facts(c, day, ["priority"])
     if a.kind == "idea" and not a.delegation and priorities and mode == "chief":
         return (
@@ -137,7 +187,7 @@ def answer(c, items, day, cfg, state):
     if not proposal and a.topic == "reporting" and a.minutes:
         proposal = {
             "topic": "reporting",
-            "action": "AUTOMATE",
+            "action": "SIMPLIFY",
             "evidence": [a.id],
             "next": "Compare a common update form with the current process.",
             "weekly": None,

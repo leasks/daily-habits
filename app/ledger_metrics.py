@@ -81,7 +81,7 @@ def allocation(rows, first, last, zone):
             overlaps.update((latest.id, a.id))
         if not latest or review.endpoints(a)[1] > review.endpoints(latest)[1]:
             latest = a
-    counted = [a for a in work if review.eligible(a)]
+    counted = list(review.evidence(work))
     return {
         **review.account(items, first, last, zone),
         "timed": sum(placed.values()),
@@ -155,8 +155,7 @@ def rank(rows, day, cfg, decisions, hidden):
         ):
             p.update(
                 action="INVESTIGATE",
-                weekly=None,
-                next="Check whether changing this routine would actually help.",
+                next=review.SOLUTIONS["INVESTIGATE"],
             )
         build, upkeep = d.get("build"), d.get("maintenance")
         net = (
@@ -172,6 +171,8 @@ def rank(rows, day, cfg, decisions, hidden):
         score = (net if net is not None else p["weekly"] or 0) * (
             1 if p["confidence"] == "medium" else 0.6
         )
+        if p["action"] == "INVESTIGATE" and d.get("build") is None:
+            score = 0
         if risk.lower().startswith("high"):
             score *= 0.5
         if build is not None:

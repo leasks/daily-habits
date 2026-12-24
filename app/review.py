@@ -83,7 +83,8 @@ def account(rows, first, last, zone):
     classes, categories = defaultdict(int), defaultdict(int)
     firm, approx = [], []
     estimated = unplaced = professional = 0
-    for a in evidence(window(rows, first, last, zone)):
+    items = window(rows, first, last, zone)
+    for a in evidence(items):
         if a.source_type == "workday":
             professional += a.minutes
             continue
@@ -99,20 +100,35 @@ def account(rows, first, last, zone):
         categories[a.category] += n
         if uncertain(a):
             estimated += n
+    # A linked overlap cannot establish extra effort, but its actual
+    # endpoints can extend the represented clock beyond its parent.
+    placed = sum(classes.values()) - unplaced
+    for a in items:
+        if (
+            a.relation != "overlap"
+            or a.status != "CONFIRMED"
+            or a.source_type == "workday"
+        ):
+            continue
+        left, right = endpoints(a)
+        if left and right:
+            span = max(lo, left), min(hi, right)
+            placed += int((span[1] - span[0]).total_seconds() // 60)
+            (approx if timing_class(a) == "Approximate" else firm).append(span)
     total = sum(classes.values())
     clock = union(firm)
     combined = union(firm + approx)
-    return dict(
-        effort=total,
-        classes=classes,
-        effort_categories=categories,
-        firm=clock,
-        incremental=combined - clock,
-        overlap=max(0, total - unplaced - combined),
-        estimates=estimated,
-        unplaced_minutes=unplaced,
-        professional=professional,
-    )
+    return {
+        "effort": total,
+        "classes": classes,
+        "effort_categories": categories,
+        "firm": clock,
+        "incremental": combined - clock,
+        "overlap": max(0, placed - combined),
+        "estimates": estimated,
+        "unplaced_minutes": unplaced,
+        "professional": professional,
+    }
 
 
 def summary(rows, first, last, zone):
@@ -137,7 +153,7 @@ def conservative(rows, first, day, zone):
         # An explicit 'after' chain establishes distinct floating observations.
         previous = {a.id: a.related_id for a in items if a.relation == "after"}
 
-        def chain(key):
+        def chain(key, loose=loose, previous=previous):
             seen = set()
             while key in loose and key not in seen:
                 seen.add(key)
@@ -176,14 +192,23 @@ def totals(rows, first, last, zone):
     hi = bounds(last + timedelta(days=1), zone)
     confirmed = [a for a in window(rows, first, last, zone) if a.status == "CONFIRMED"]
     for a in sorted(confirmed, key=lambda a: (a.start_at or hi, a.id)):
-        if a.start_at and a.end_at:
+        if a.start_at and a.end_at and timing_class(a) != "Approximate":
             start = max(cursor, a.start_at)
             end = min(hi, a.end_at)
             if end > start:
                 timed[a.category] += int((end - start).total_seconds() // 60)
                 cursor = end
         elif a.minutes is not None and a.relation not in ("inside", "overlap"):
-            untimed[a.category] += a.minutes
+            if a.estimate_start and a.estimate_end:
+                untimed[a.category] += int(
+                    (
+                        min(hi, a.estimate_end)
+                        - max(bounds(first, zone), a.estimate_start)
+                    ).total_seconds()
+                    // 60
+                )
+            else:
+                untimed[a.category] += a.minutes
     return timed, untimed
 
 
@@ -192,10 +217,14 @@ def describe(a):
     hint = (
         " · " + a.time_window
         if a.time_window
+        else " · relative"
+        if a.timing_precision == "relative"
         else " · estimated time"
         if a.estimate_start
         else ""
     )
+    if a.confidence == "estimated":
+        hint += " · estimated duration"
     link = f" · {a.relation} #{a.related_id}" if a.relation else ""
     return f"#{a.id} {a.title[:120]}{length}{hint}{link}"
 
@@ -280,6 +309,7 @@ SOLUTIONS = {
     "SIMPLIFY": "Try one shared checklist. Measure the next run.",
     "ELIMINATE": "Check who needs this. Agree a trial pause first.",
     "DELEGATE": "Agree an owner and handover criteria before transferring.",
+    "INVESTIGATE": "Check whether changing this routine would actually help.",
     "PROTECT": "Reserve a repeat slot and guard it against interruptions.",
 }
 
@@ -287,12 +317,12 @@ SOLUTIONS = {
 def opportunities(rows, day, cfg):
     first = day - timedelta(days=6)
     history = defaultdict(list)
-    for a in rows:
+    for a in [*evidence(rows), *(r for r in rows if not eligible(r))]:
         if (
             eligible(a)
             or (
                 not a.cancelled
-                and a.source_type != "workday"
+                and (a.source_type != "workday" or a.delegation or a.automation)
                 and a.status in ("CONFIRMED", "OBSERVED")
                 and a.kind not in ("running", "note", "question", "commitment")
                 and not a.relation
@@ -316,7 +346,7 @@ def opportunities(rows, day, cfg):
                     "Football and coaching",
                 )
             )
-            for a in group
+            for a in past
         )
         freq = next((a.frequency for a in group if a.frequency), None)
         friction = sum(bool(a.frustration) for a in group)
@@ -326,9 +356,7 @@ def opportunities(rows, day, cfg):
             action = "PROTECT"
         elif delegate:
             action = "DELEGATE"
-        elif auto or (
-            key in ("reporting", "availability", "email") and (len(past) > 1 or freq)
-        ):
+        elif auto:
             action = "AUTOMATE"
         elif any("unnecessary" in a.title.lower() for a in group):
             action = "ELIMINATE"
@@ -337,8 +365,14 @@ def opportunities(rows, day, cfg):
         else:
             continue
         samples = list(evidence(group))
+        signalled = bool(
+            friction or auto or delegate or action in ("ELIMINATE", "PROTECT")
+        )
+        if not signalled:
+            action = "INVESTIGATE"
         known = conservative(samples, first, day, cfg.zone)
-        saving = (known + 2) // 4 if known and not protected and len(past) > 1 else None
+        recurring = sum(1 for _ in evidence(past)) > 1
+        saving = (known + 2) // 4 if known and not protected and recurring else None
         result.append(
             {
                 "topic": key,
@@ -369,6 +403,7 @@ def opportunities(rows, day, cfg):
         result,
         key=lambda x: (
             x["action"] == "PROTECT",
+            x["action"] == "INVESTIGATE",
             -(x["weekly"] or 0),
             -x["friction"],
             x["topic"],

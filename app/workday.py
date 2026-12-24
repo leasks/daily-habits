@@ -114,6 +114,18 @@ def parse_work(text, day, cfg):
         ("six", "seven", "eight", "nine", "ten", "eleven", "twelve"), 6
     ):
         s = re.sub(r"\b" + word + r"\b", str(n), s)
+    s = re.sub(
+        r"between (\w+) and (\w+) (hours?|minutes?)",
+        lambda m: (
+            str(duration(m[1] + " minutes"))
+            + "-"
+            + str(duration(m[2] + " minutes"))
+            + " "
+            + m[3]
+        ),
+        s,
+    )
+    s = re.sub(r"\s+(including|of which|within) ", r";\1 ", s)
     parts = re.split(
         r"[;,\n.!]+|\s+(?:then |and )(?=(?:about |around |another |roughly |spent |an? |one |two |three |four |five |half |\d))",
         s,
@@ -183,6 +195,15 @@ def parse_work(text, day, cfg):
             ),
             None,
         )
+        if (
+            rows
+            and purpose == "Other"
+            and not form
+            and not minutes
+            and not band
+            and re.fullmatch(r"\s*(?:automate|delegate) (?:this|it|that)\s*", part)
+        ):
+            prior = rows[-1]
         if prior and minutes is None and not band:
             for name, value in flags.items():
                 setattr(prior, name, value)
