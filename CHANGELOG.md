@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.8.0 · Day 8 release candidate
+## 0.8.1 · Day 8 release candidate
+
+- Correct requests, negative acknowledgements, disruption and British date handling. Preserve valid digest members during retries and allow explicitly bounded urgent overflow. Schema 14 stays unchanged from 0.8.0.
 
 - Add per-account run accounting, local mail classification, reversible preferences, contextual private inbox controls and explicitly enabled, baselined digests.
 - Add /aiusage, bounded optional assessments, range and intent corrections, read-only Ledger Inbox and System evidence.

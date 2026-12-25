@@ -121,3 +121,9 @@ Read DAY_EIGHT_HANDOVER.md and docs/EMAIL_{INTELLIGENCE,NOTIFICATIONS}.md, AI_IN
 - Keep app/email_alerts.py behind explicit consent. Recheck authorisation, versions, owner preferences, expiry and gates at private delivery. Preserve final-chunk acknowledgement. No second timer. Keep alert IDs separate from manual activity identifiers.
 - Never pass imported mail to chat, narrative or general assessment. app/assessment.py allows only explicit aggregate count advice and eligible anonymous routine summaries under distinct switches. Recheck evidence and cache scope. Keep voice, review, employment aggregates, paid API and supervised builder permissions separate. No billed/live validation in development.
 - Ledger receives fixed aggregates only. Run make chief-of-staff-demo, make time-demo, make intelligence-demo, make ledger-test, make lint, scripts/verify_units.sh and make test with the optional SDK in a private development venv. Test real archive rotation on a separate fresh cluster. Recheck synthetic browser views at desktop, tablet and phone widths. Never target production.
+
+### Day 8 independent corrections · 0.8.1
+
+Keep schema 14 and the existing 014 unchanged. Upgrade from 13 or 14 with the pinned Day 8 guide. Preserve activation cutoffs on enabled accounts. Classify local requests independently of privacy, negation and promotional context. Resolve dates from local receipt. A single date field cannot express conflicting deadlines.
+
+EMAIL_ALERTS_URGENT_MAX_PER_DAY defaults to zero extra slots. Only a positive opt-in can exceed ordinary capacity. Both shared and mail zero caps block all digests. Before sending recheck each original version, rebuild surviving ordinals and callbacks on the same outbox row, and acknowledge queued members only. Keep legacy policy hashes fail-closed. Run focused tests/test_day_eight.py, tests/test_mail.py and tests/test_release.py before the pinned planner.

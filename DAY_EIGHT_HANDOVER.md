@@ -5,7 +5,7 @@ Open **/inbox**. Start with the last successful check, then read the urgent item
 
 For an item you want to understand, tap **More detail** or say “Tell me more about the second one.” Ask “Why was that marked important?” or “Is that booking in my calendar?” Aurora can suggest a conflict, track a promise or bring an item back tomorrow. You still send the reply and make any calendar change. Review the source before acting.
 
-**My recommendation** is to keep your existing calendar, quiet hours, holiday, AI limits and supervised builder settings. Install after review, watch a successful indexed cycle with new alerts off, then opt into a 15-minute search and a maximum of two personal digests per day. Keep generic private notices only if you want them on your phone. Check your shared notification allowance first. During leave you can keep personal alerts without bringing back professional prompts.
+**My recommendation** is to keep your existing calendar, quiet hours, holiday, AI limits and supervised builder settings. Install after review, watch a successful indexed cycle with new alerts off, then opt into a 15-minute search and two ordinary personal digests per day with urgent overflow off initially. Keep generic private notices only if you want them on your phone. Check your shared notification allowance first. During leave you can keep personal alerts without bringing back professional prompts.
 
 ### What you will notice
 
@@ -25,7 +25,27 @@ For an item you want to understand, tap **More detail** or say “Tell me more a
 | A low API bill | Hard to tell whether routing or the budget explained it | /aiusage distinguishes local, privacy, cache and budget decisions from provider attempts |
 | “1.5 to 2 hours” | Decimal ranges could be misread | 90–120 minutes, outside confirmed effort. A trial scenario still counts as zero verified savings |
 
-## One in-place upgrade from managed 0.7.1.1
+## INDEPENDENT REVIEW CORRECTIONS
+
+Aurora **0.8.1** corrects the following examples using local rules. Urgent means eligible for consideration. All delivery and privacy controls still apply.
+
+| Example | 0.8.0 | 0.8.1 |
+|---|---|---|
+| Please send me your availability by tomorrow | Unsafe | Urgent request |
+| Please send your availability by tomorrow | Unsafe | Urgent request |
+| No action required | Important | Informational |
+| No response required | Important | Informational |
+| Flight cancelled tomorrow — discount voucher enclosed | Background | Urgent travel change |
+| School newsletter - please confirm by tomorrow | Background | Urgent request |
+| Your train has been delayed today | Uncertain | Urgent travel change |
+| Your appointment has changed tomorrow | Informational | Urgent appointment change |
+| School closure tomorrow | Informational | Urgent school change |
+| Your parcel could not be delivered today | Informational | Urgent delivery problem |
+| Your flight has been cancelled on 26 December, received 25 December 2026 | Important | Urgent for 26 December |
+
+A separate positive action can survive a negative clause. Ordinary sales urgency stays in the background. Owner preferences can elevate ordinary newsletters without authenticating them. Dates use the original local receipt time. A conflicting weekday or several dates generally leaves the date unknown. A single stored date cannot capture an exact hour, both ends of a reschedule or a separate response deadline. Review the original message.
+
+## One in-place upgrade to 0.8.1 from managed 0.7.1.1 or 0.8.0
 
 [PR #27](https://github.com/leasks/daily-habits/pull/27) targets main. Keep this guide open separately while checking out the executable commit. **No merge or deployment has been performed.** Allow a quiet maintenance window, defer assignments and keep one private Bash login open as the ordinary deployment account. Run the numbered blocks one at a time. Read each expected result before continuing. Stop on any error, missing confirmation, unexplained difference or uncertain identity. Do not paste the whole guide into a shell. Do not use setup, deploy, bind, ledger-install, builder-install, a live evaluation, a new credential or a database reset.
 
@@ -43,7 +63,7 @@ aurora_sql() {
 aurora_sql 'SELECT max(version) FROM aurora_versions'
 ~~~
 
-Require managed 0.7.1.1, schema 13 and the expected deployment marker. Record the installed SHA privately. Confirm it against your release records. The checkout can be at a different commit. Stop for a different baseline.
+Require managed 0.7.1.1 on schema 13 or 0.8.0 on schema 14 and the expected deployment marker. Record the installed SHA privately. Confirm it against your release records. The checkout can be at a different commit. Stop for a different baseline.
 
 ### 2. Verify the working services
 
@@ -109,7 +129,7 @@ Require both confirmations and the intended repository. Preserve local edits. If
 
 ~~~bash
 base=c9d2591bbed56b2bb490bebd72007f1210ab69f5
-candidate=681ce2dbca3dde3db6efb465294574edbc789979
+candidate=16abd07a4bee274470d23ae3d1f5b1799753d3e3
 git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main \
   refs/heads/feature/aurora-day-eight:refs/remotes/origin/feature/aurora-day-eight &&
 tip=$(git rev-parse origin/feature/aurora-day-eight) &&
@@ -136,7 +156,7 @@ optional_services record
 stat -c '%U %a %n' "$state"
 ~~~
 
-Review changes before executing the new driver or helper. Expect proposed 0.8.0, schema 14, additive 014 only, unchanged requirements and unit files, and a new private 600 snapshot owned by you. Compare installed, enabled and active values with step 3. Resolve any drift before continuing. The helper rejects active assignments and enabled autonomous scheduling. The snapshot expires after 24 hours.
+Review changes before executing the new driver or helper. Expect proposed 0.8.1, schema 14, additive 014 only from schema 13 and no new migration on 14, unchanged requirements and unit files, and a new private 600 snapshot owned by you. Compare installed, enabled and active values with step 3. Resolve any drift before continuing. The helper rejects active assignments and enabled autonomous scheduling. The snapshot expires after 24 hours.
 
 ### 7. Run the synthetic demonstrations
 
@@ -162,7 +182,7 @@ Expect passing checks. This uses Python 3.11+, PostgreSQL tools, FFmpeg, ShellCh
 test "$(git rev-parse HEAD)" = "$candidate" && make upgrade-plan TARGET="$candidate" && make health
 ~~~
 
-Require **Dry run complete**, all tests passing, healthy current installation and manifest `ea64b1a07c3a7f473015a5b857f04e2a339f11f5f20a62b9963187c2d255c67f`. The planner fetches the exact commit, checks its archive and uses a disposable database. Stop for a changed manifest, database identity warning, extra managed file or dependency mismatch.
+Require **Dry run complete**, all tests passing, healthy current installation and manifest `0fff06a4c8b2274e1fc424aa981335759984cda3dc1e0472b5cb107b4300b1b1`. The planner fetches the exact commit, checks its archive and uses a disposable database. Stop for a changed manifest, database identity warning, extra managed file or dependency mismatch.
 
 ### 10. Create and verify a trusted backup
 
@@ -180,7 +200,7 @@ scripts/restore.sh --trust-dump "$maintenance/backup.dump" &&
 rm -- "$maintenance/backup.dump"
 ~~~
 
-Require PASS isolated restore and migration, plausible historical counts and initially empty Day 8 tables. Keep the actual backup and a protected off-machine copy. Only the temporary verification copy is removed. Stop on any discrepancy.
+Require PASS isolated restore and migration, plausible historical counts and empty Day 8 tables from 13 or retained Day 8 counts from 14. Keep the actual backup and a protected off-machine copy. Only the temporary verification copy is removed. Stop on any discrepancy.
 
 ### 11. Pause the relevant optional services
 
@@ -200,7 +220,7 @@ test -z "$(git status --porcelain)" &&
 make upgrade TARGET="$candidate"
 ~~~
 
-Check the manifest again. At the first prompt type **TEST**. After passing tests, enter **681ce2dbca3d** at the deployment prompt only. The driver takes a second backup, captures a previous snapshot, stops active core units for rotation, migrates, installs and checks recovery. Require **Verified** with the candidate and 0.8.0. On failure go to step 28. Do not repeatedly retry a partial rotation.
+Check the manifest again. At the first prompt type **TEST**. After passing tests, enter **16abd07a4bee** at the deployment prompt only. The driver takes a second backup, captures a previous snapshot, stops active core units for rotation, migrates, installs and checks recovery. Require **Verified** with the candidate and 0.8.1. On failure go to step 28. Do not repeatedly retry a partial rotation.
 
 ### 13. Verify the migration and configuration
 
@@ -322,11 +342,13 @@ This local aggregate check has no provider call. Compare /emailstatus, /emailrep
 installed_aurora email-alert-preview
 ~~~
 
-Require Dry run and No delivery. Review examples privately. The gate should still show disabled. The preview uses existing open items to demonstrate wording. It cannot predict exactly which future messages will qualify. It sends nothing, advances no cursor and establishes no baseline.
+Require Dry run and No delivery. Review examples privately. On first activation expect disabled. On an existing 0.8.0 setup compare with the prior gate. The preview uses existing open items to demonstrate wording. It cannot predict exactly which future messages will qualify. It sends nothing, advances no cursor and establishes no baseline.
 
 ### 21. Establish a silent notification baseline
 
-Optional. Skip 21–22 to leave alerts off. Read the consolidated settings below first. Edit existing names in place, one assignment per name. Keep all unrelated settings. Change the interval to 15 minutes only if you approve the extra read frequency. Stage **EMAIL_ALERTS_ENABLED=true** with **EMAIL_ALERTS_MAX_PER_DAY=0**. Use important mode, grouping 15, holiday true if desired and sensitive mode generic or off. Leave both new AI switches false. Use the existing verified scheduled account selection.
+**Existing 0.8.0 with alerts already active** — keep the switch and original baseline intact. Verify the established count, checkpoint and active settings. Skip staging and use step 22 only for deliberate changes. No message history is rescanned specifically for this patch. Already assessed items keep their decisions. Previously queued eligible items can still be delivered.
+
+**First activation** — skip 21–22 to leave alerts off. Read the consolidated settings below first. Edit existing names in place, one assignment per name. Keep all unrelated settings. Change the interval to 15 minutes only if you approve the extra read frequency. Stage **EMAIL_ALERTS_ENABLED=true** with **EMAIL_ALERTS_MAX_PER_DAY=0** and **EMAIL_ALERTS_URGENT_MAX_PER_DAY=0**. Use important mode, grouping 15, holiday true if desired and sensitive mode generic or off. Leave both new AI switches false. Use the existing verified scheduled account selection.
 
 ~~~bash
 reload_aurora() {
@@ -348,7 +370,7 @@ Require **Alerts on**, baseline equal to the selected count, fresh complete resu
 
 ### 22. Enable recommended personal email alerts
 
-In the private chat inspect /proactive and /mode. Respect off or quiet if intentional. Briefings-only controls general proactive suggestions. A separate explicit mail opt-in can add digests in that mode. Inspect your shared allowance. Change only **EMAIL_ALERTS_MAX_PER_DAY=2** if ready. Leave the switch true to keep the baseline.
+In the private chat inspect /proactive and /mode. Respect off or quiet if intentional. Briefings-only controls general proactive suggestions. A separate explicit mail opt-in can add digests in that mode. Inspect your shared allowance. Choose **EMAIL_ALERTS_MAX_PER_DAY=2** if ready. Leave EMAIL_ALERTS_URGENT_MAX_PER_DAY=0 unless you explicitly approve extra urgent capacity as explained below. Leave the switch true to keep the baseline.
 
 ~~~bash
 sudoedit /etc/aurora/aurora.env && reload_aurora
@@ -428,7 +450,7 @@ sudo cat /opt/aurora-releases/previous
 record_units
 ~~~
 
-For deliberate code rollback require a verified 0.8.0 installation on 14, a known compatible 0.7.1.1 previous snapshot, and a verified backup. First use step 27 to disable new features, disable paid processing and let the jobs and delivery workers clear pending notices. Restore any original interval and preserve authentication. Record a fresh pre-rollback fingerprint with `before_settings=$(settings_fingerprint)` after reviewing intentional edits. Repeat step 10. If the old state file is expired, establish a **new** private record following steps 3 and 6 while healthy, before pausing. Never replace the record of previously active units with a paused snapshot.
+For deliberate code rollback require a verified 0.8.1 installation on 14, a known compatible 0.7.1.1 or 0.8.0 previous snapshot, and a verified backup. First set EMAIL_ALERTS_URGENT_MAX_PER_DAY=0 and use step 27 to disable new features, disable paid processing and let the jobs and delivery workers clear pending notices. Restore any original interval and preserve authentication. Record a fresh pre-rollback fingerprint with `before_settings=$(settings_fingerprint)` after reviewing intentional edits. Repeat step 10. If the old state file is expired, establish a **new** private record following steps 3 and 6 while healthy, before pausing. Never replace the record of previously active units with a paused snapshot.
 
 ~~~bash
 prior=$(sudo cat /opt/aurora-releases/previous)
@@ -447,7 +469,7 @@ optional_services pause &&
 make rollback
 ~~~
 
-Type **ROLLBACK** only at the confirmation prompt. Require Verified with the earlier deployed code. Schema **stays at 14**. The source version remains 0.8.0. Verify again before selectively resuming.
+Type **ROLLBACK** only at the confirmation prompt. Require Verified with the earlier deployed code. Schema **stays at 14**. The source version remains 0.8.1. Verify again before selectively resuming.
 
 ~~~bash
 make version && make health
@@ -468,6 +490,7 @@ Repeat steps 14–17 and 25 using the old feature set. Compare Ledger credential
 EMAIL_ALERTS_ENABLED=false
 EMAIL_ALERTS_MODE=important
 EMAIL_ALERTS_MAX_PER_DAY=3
+EMAIL_ALERTS_URGENT_MAX_PER_DAY=0
 EMAIL_ALERTS_GROUP_MINUTES=15
 EMAIL_ALERTS_DURING_HOLIDAY=true
 EMAIL_ALERTS_SENSITIVE_MODE=generic
@@ -484,12 +507,21 @@ MAILOPOLY_INCLUDE_BULK=false
 EMAIL_ALERTS_ENABLED=true
 EMAIL_ALERTS_MODE=important
 EMAIL_ALERTS_MAX_PER_DAY=2
+# Optional extra interruption. Keep zero to preserve the existing ceiling.
+EMAIL_ALERTS_URGENT_MAX_PER_DAY=1
 EMAIL_ALERTS_GROUP_MINUTES=15
 EMAIL_ALERTS_DURING_HOLIDAY=true
 EMAIL_ALERTS_SENSITIVE_MODE=generic
 OPPORTUNITY_AI_ENABLED=false
 EMAIL_AI_ENABLED=false
+BUILDER_SCHEDULED_ENABLED=false
+BUILDER_ALLOW_API_FALLBACK=false
+# Retain existing QUIET_START and QUIET_END values.
+# Retain DAILY_NOTIFICATION_LIMIT unless explicitly reserving capacity below.
+# Preserve DAILY_BUDGET, MONTHLY_BUDGET and CONVERSATION_DAILY_CAP.
 ~~~
+
+**Urgent capacity is an explicit choice.** EMAIL_ALERTS_URGENT_MAX_PER_DAY allows 0–5 extra urgent digests per local day after normal capacity runs out. It defaults to zero. Zero here leaves ordinary urgent delivery possible. Positive values can exceed both the ordinary mail cap and the shared daily limit. To preserve a hard total of four while reserving one urgent slot, deliberately set DAILY_NOTIFICATION_LIMIT=3 and EMAIL_ALERTS_URGENT_MAX_PER_DAY=1. This reduces room for ordinary jobs. For an unchanged hard limit leave overflow at zero. Either DAILY_NOTIFICATION_LIMIT=0 or EMAIL_ALERTS_MAX_PER_DAY=0 blocks **all** mail digests even with overflow configured. Keep both builder switches false and leave supervised authentication unchanged.
 
 The defaults for existing scheduled retrieval are off and a 60-minute interval. Existing installations must already have MAILOPOLY_ENABLED, MAILOPOLY_SEARCH_VERIFIED and MAILOPOLY_SCHEDULED true for automatic retrieval, with a valid key and explicit MAILOPOLY_ALLOWED_ACCOUNTS. Do not widen MAILOPOLY_EMAIL_ONLY_ACCOUNT. Snippet mode can inspect up to 400 returned characters locally if explicitly chosen. Default row budget is 50 shared between accounts. Partial pages resume after five minutes. The scheduled interval is measured from a completed attempt. Connection and search failures back off from five minutes up to six hours. Keep the existing jobs timer.
 
@@ -497,7 +529,7 @@ The defaults for existing scheduled retrieval are off and a 60-minute interval. 
 
 A new inbound request, changed arrangement or time-sensitive obligation can qualify. Promotional urgency alone does not. Age must be under 18 hours. Initial windows and content at or before each activation cutoff stay silent. A later delayed result can qualify only with a recent enough receipt. A repeated event within 48 hours in the same account is suppressed by a thread or subject, sender, evidence and date signature. Rewritten messages can slip through, and similar events can be combined.
 
-The next minute tick after a completed check can queue an urgent digest. Other important items wait for grouping. Up to three items share a digest with a minimum 15-minute spacing between queues. The shared DAILY_NOTIFICATION_LIMIT reserves one slot. With a limit of four and two jobs already recorded, there is room for one extra digest. Queues count even if they expire. Quiet hours, /mode quiet, protected blocks, timed calendar occupancy, holiday choices, capacity and incomplete windows can delay or suppress delivery. /proactive off blocks extra digests. A queued digest expires in 30 minutes. A change to one member can invalidate the group. Retries after an ambiguous network acknowledgement can duplicate a send. Provider delay and partial coverage can miss a deadline entirely.
+The next minute tick after a completed check can queue an urgent digest. Other important items wait for grouping. Up to three items share a digest. Urgent mail skips routine cooldown but waits at least 15 minutes after another urgent queue on the same local date. The shared DAILY_NOTIFICATION_LIMIT reserves one slot. With a limit of four and two jobs already recorded, there is room for one extra digest. Queues count even if they expire. Quiet hours, /mode quiet, protected blocks, timed calendar occupancy, holiday choices, capacity and incomplete windows can delay or suppress delivery. /proactive off blocks extra digests. A queued digest expires in 30 minutes. A stale member is removed and the remaining buttons and ordinals are rebuilt in the same slot. A global permission change or no remaining members stops the whole digest. Retries after an ambiguous network acknowledgement can duplicate a send. Provider delay and partial coverage can miss a deadline entirely.
 
 **Example from the simulated private Telegram delivery**
 
@@ -606,17 +638,17 @@ The reviewed main tree includes the 0.7.1.1 release. The owner's report of a suc
 |---|---|
 | Verified base | main `c9d2591bbed56b2bb490bebd72007f1210ab69f5`, PR #25, tree identical to `ea17134c1a12568512a347a28905e256630d87d2` containing `c5fa79cf08408674545f4eaa0d41b63953115a76` |
 | Branch and review | feature/aurora-day-eight · [PR #27](https://github.com/leasks/daily-habits/pull/27) against main. Open for independent review |
-| Final executable candidate | `681ce2dbca3dde3db6efb465294574edbc789979`. Subsequent documentation commits are outside the executable manifest |
-| Version and schema | 0.8.0 · 13 → 14 via sql/migrations/014_inbox.sql registered in sql/migrate.sql. Forced owner RLS on email_runs and email_seen. Added activation cutoff to email_progress and importance and withheld fields to follow_ups. Version-column read granted for status |
+| Final executable candidate | `16abd07a4bee274470d23ae3d1f5b1799753d3e3`. Subsequent documentation commits are outside the executable manifest |
+| Version and schema | 0.8.1 · 14 unchanged for 0.8.0, 13 → 14 via sql/migrations/014_inbox.sql registered in sql/migrate.sql. Forced owner RLS on email_runs and email_seen. Added activation cutoff to email_progress and importance and withheld fields to follow_ups. Version-column read granted for status |
 | Dependencies | No requirements or unit changes. Existing optional mcp 1.30.0 installed in the private development venv. No new provider |
-| Baseline | First pass 776 passed, 19 skipped without the optional SDK. After installing it, 795 passed with zero skips |
-| Final pinned planner | make upgrade-plan fetched the candidate, checked the manifest and dependencies, and ran the full disposable suite from the archive. **848 passed, 0 skipped**, one Starlette TestClient httpx deprecation warning. Dry run complete. Pip disabled its unwritable download cache |
-| Static checks | make lint passed Ruff, format, Bash syntax and ShellCheck. scripts/verify_units.sh passed the adapted user-mode unit set. Separate isolated system-mode systemd-analyze verification passed the three original Ledger units. No real system manager activation |
-| Demos | chief-of-staff-demo, intelligence-demo, time-demo, demo, conversation-demo, passive-capture-demo, usability-demo, proactive-demo and telegram-menu-preview passed. Synthetic Ledger browser fixture and 26 Ledger tests passed. No builder launch, paid evaluation or live menu change |
-| Operator examples | Separately ran all 40 examples through the local handler on a disposable copy of the demo dataset and inspected the responses. Checked 36 Bash blocks with bash -n. These are offline checks only |
-| Browser | Headless Chromium and Playwright exercised six views at four sizes, one active navigation link per view and no horizontal overflow. Switched all three Inbox periods. Synthetic evidence below |
-| Upgrade rehearsal | A separate fresh PostgreSQL run used the real ea17134 archive, schema 13, synthetic activity, email, checkpoint and outbox evidence. Exercised file staging, fixture backup, actual migration, schema 14 collection and preserved counts. Host privilege, service and health operations were simulated |
-| Rollback rehearsal | Restored the previous archive files, retained 14, compared evidence and read the inbox with old code. The isolated rehearsal passed separately from the 848 tests. Running the archive harness after an already migrated test database correctly failed its schema-13 prerequisite. It was rerun alone on a new cluster |
+| Baseline | 0.8.0 had 848 passing tests. Patch starts at bd9b13c on PR #27. An unnecessary baseline run was stopped after 64 tests. Targeted checks preceded one complete pinned run |
+| Final pinned planner | make upgrade-plan fetched the candidate, checked the manifest and dependencies, and ran the full disposable suite from the archive. **898 passed, 0 skipped**, one Starlette TestClient httpx deprecation warning. Dry run complete. Pip disabled its unwritable download cache |
+| Static checks | make lint passed Ruff, format, Bash syntax and ShellCheck. scripts/verify_units.sh passed the adapted user-mode unit set. Earlier 0.8.0 isolated system-mode systemd-analyze verification passed the three original Ledger units. No real system manager activation |
+| Demos | 0.8.1 chief-of-staff-demo passed. Earlier 0.8.0 intelligence-demo, time-demo, demo, conversation-demo, passive-capture-demo, usability-demo, proactive-demo and telegram-menu-preview passed. Synthetic Ledger browser fixture and 26 Ledger tests passed. No builder launch, paid evaluation or live menu change |
+| Operator examples | On 0.8.0 ran all 40 examples through the local handler on a disposable copy of the demo dataset and inspected the responses. For 0.8.1 checked 36 Bash blocks with bash -n and validated both settings examples against the application configuration. These are offline checks only |
+| Browser | 0.8.0 evidence retained for unchanged views. Headless Chromium and Playwright exercised six views at four sizes, one active navigation link per view and no horizontal overflow. Switched all three Inbox periods. Synthetic evidence below |
+| Upgrade rehearsal | Two separate disposable PostgreSQL clusters used real ea17134 (0.7.1.1) and 681ce2d (0.8.0) archives. Both passed fixture backup, staging, migration and preserved activity, follow-up, source, checkpoint and outbox checks. The 14 → 14 rehearsal also checked the existing alert baseline and seen count. Host privileges, service activation and health calls were simulated |
+| Rollback rehearsal | Both previous file sets were restored on schema 14 and read the retained inbox. These two isolated runs are separate from the pinned suite |
 | Recovery coverage | Suite exercised release failures, incompatible schema guard, optional units present and absent, supervised socket states, forced RLS, migration and isolated backup/restore paths. Transfer export suppresses pending alerts, clears baselines and invalidates pending assignments in staging. No production restore |
 
 ### Synthetic results
@@ -649,7 +681,7 @@ Seven days contained 17 indexed attempts, four partial and one invalid. Three de
 
 - Search offsets can shift, timestamps and channel assumptions need continued operator validation, and a connection error alone cannot reliably distinguish rejected credentials from throttling. Short-lived retained counters start on upgrade. No historical reconstruction.
 - The local rules are English-language heuristics. Quoted text, ambiguous dates, deceptive senders and complex threads can defeat them. Calendar comparison uses a single supported date and at least two shared words within a week either side. It cannot confirm attendance. Privacy matching can over-filter or miss sensitive language. Details of ordinary subjects can reach Telegram.
-- Category quieting and global generic/off choices provide coarse privacy controls. There is no separate taxonomy of medical or financial exceptions, full-body processing, per-message AI, background AI inbox sweep or autonomous reassessment of old records. Event grouping and capped delivery favour fewer interruptions. An individually valid item can be lost when another digest member goes stale.
+- Category quieting and global generic/off choices provide coarse privacy controls. There is no separate taxonomy of medical or financial exceptions, full-body processing, per-message AI, background AI inbox sweep or autonomous reassessment of old records. Event grouping and capped delivery favour fewer interruptions. A permission change that cannot be verified from retained evidence suppresses affected items conservatively. Delivery cannot retract a message already in flight.
 - Ledger deliberately receives aggregates and local evidence. It cannot replay the generated Telegram narrative, inspect real socket or sign-in state, confirm a backup, contact providers or launch a task. System health draws from retained evidence and may show unknown. No production metrics are simulated on the server.
 - The personal experiment selector evaluates the leading eligible routine. It cannot establish causal benefit. Workday opportunities remain high-level and local. Five 45-minute reporting sessions yield 225 minutes and a 56-minute scenario. Three comparable Workday summaries yield 135 and 34 minutes. Neither is verified Time Dividend.
 - Pending operator evidence includes host systemd behaviour, sudo and managed-file permissions, trusted backup recovery, actual SSH and Ledger authentication, Telegram callbacks and unread preservation, selected personal index latency and accuracy, leave and quiet outcomes, the next calendar and backup runs, and voluntary assessment of model quality and billing. No live account, employer, subscription, assignment or production test was used.
