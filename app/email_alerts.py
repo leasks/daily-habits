@@ -2,25 +2,61 @@
 
 from datetime import timedelta
 
+from psycopg.types.json import Jsonb
+
 from . import attention, buttons, capacity, db, holidays, memory
 from . import correspondence as mail
 
 AGE = timedelta(hours=18)
 
 
-def policy(cfg):
-    # A change of source filters invalidates outstanding digests conservatively.
+def policy(cfg, *, legacy=False):
+    # Older pending items have only the complete policy fingerprint.
     return mail.key(
         repr(
             (
-                cfg.mailopoly_exclude_senders,
-                cfg.mailopoly_exclude_domains,
-                cfg.mailopoly_exclude_categories,
+                cfg.mailopoly_exclude_senders if legacy else None,
+                cfg.mailopoly_exclude_domains if legacy else None,
+                cfg.mailopoly_exclude_categories if legacy else None,
                 cfg.mailopoly_email_only_account,
                 cfg.mailopoly_content_mode,
                 cfg.mailopoly_include_bulk,
             )
         )
+    )
+
+
+def filters(cfg, msg, f):
+    # Keep only matching keys for pending items. No raw addresses or categories.
+    parts = msg.sender_email.casefold().split("@")[-1].split(".")
+    keys = [policy(cfg)]
+    keys.extend(mail.key("domain:" + ".".join(parts[i:])) for i in range(len(parts)))
+    if f.private:
+        keys.append(mail.key("private:" + cfg.mailopoly_exclude_categories))
+    else:
+        keys.extend(
+            mail.key("category:" + v.casefold()) for v in [f.kind, *msg.categories]
+        )
+    return ".".join(keys)
+
+
+def excluded(cfg, r):
+    fingerprint, *keys = (r["policy_key"] or "").split(".")
+    if not keys:
+        return fingerprint != policy(cfg, legacy=True)
+    if fingerprint != policy(cfg) or r["sender_key"] in {
+        mail.key(v) for v in mail.csv(cfg.mailopoly_exclude_senders)
+    }:
+        return True
+    if any(
+        mail.key("domain:" + v) in keys for v in mail.csv(cfg.mailopoly_exclude_domains)
+    ):
+        return True
+    if r["withheld"]:
+        return mail.key("private:" + cfg.mailopoly_exclude_categories) not in keys
+    return any(
+        mail.key("category:" + v) in keys
+        for v in mail.csv(cfg.mailopoly_exclude_categories)
     )
 
 
@@ -61,7 +97,7 @@ def consider(c, cfg, now, box, source, msg, f, rule):
     c.execute(
         """UPDATE email_seen SET policy_key=%s,domain_key=%s,event_key=%s,alert=%s,detail=%s WHERE mailbox=%s AND source_key=%s""",
         (
-            policy(cfg) if not reason else None,
+            filters(cfg, msg, f) if not reason else None,
             mail.key(msg.sender_email.casefold().split("@")[-1])
             if not reason
             else None,
@@ -74,7 +110,7 @@ def consider(c, cfg, now, box, source, msg, f, rule):
     )
 
 
-def block(c, cfg, now, delivery=False):
+def block(c, cfg, now, delivery=False, *, urgent=False, extra=False):
     from .jobs import quiet
 
     local = now.astimezone(cfg.zone)
@@ -96,23 +132,31 @@ def block(c, cfg, now, delivery=False):
         for a in capacity.events(c, cfg, day)
     ):
         return "occupied"
+    if not cfg.daily_notification_limit or not cfg.email_alerts_max_per_day:
+        return "cap"
     used = c.execute(
-        """SELECT count(*) total,count(*) FILTER(WHERE job LIKE 'job:mail:%%') mail
+        """SELECT count(*) total,count(*) FILTER(WHERE job LIKE 'job:mail:%%') mail,
+        count(*) FILTER(WHERE job LIKE 'job:mail:extra:%%') extra,
+        max(created_at) FILTER(WHERE job LIKE 'job:mail:%%') last_mail,
+        max(created_at) FILTER(WHERE job LIKE 'job:mail:urgent:%%' OR job LIKE 'job:mail:extra:%%') last_urgent
        FROM scheduled_job_runs WHERE day=%s""",
         (day,),
     ).fetchone()
-    if (
-        used["total"] - int(delivery) >= cfg.daily_notification_limit - 1
-        or used["mail"] - int(delivery) >= cfg.email_alerts_max_per_day
+    if extra:
+        if (
+            not urgent
+            or used["extra"] - int(delivery) >= cfg.email_alerts_urgent_max_per_day
+        ):
+            return "urgent cap"
+    elif (
+        used["total"] - used["extra"] - int(delivery)
+        >= cfg.daily_notification_limit - 1
+        or used["mail"] - used["extra"] - int(delivery) >= cfg.email_alerts_max_per_day
     ):
         return "cap"
-    if (
-        not delivery
-        and c.execute(
-            "SELECT 1 FROM email_seen WHERE queued>%s LIMIT 1",
-            (now - timedelta(minutes=max(15, cfg.email_alerts_group_minutes)),),
-        ).fetchone()
-    ):
+    last = used["last_urgent" if urgent else "last_mail"]
+    spacing = 15 if urgent else max(15, cfg.email_alerts_group_minutes)
+    if not delivery and last and now - last < timedelta(minutes=spacing):
         return "cooldown"
 
 
@@ -127,17 +171,17 @@ def candidates(c):
 def invalid(c, r, cfg, now):
     if (
         r["mailbox"] not in mail.mailboxes(cfg)
-        or r["policy_key"] != policy(cfg)
+        or excluded(cfg, r)
         or not r["alert_after"]
         or r["stamp"] <= r["alert_after"]
     ):
         return "scope or baseline"
-    if (
-        r["status"] not in ("REQUEST_RECEIVED", "INFORMATION")
-        or r["stamp"] <= now - AGE
-        or (r["due"] and r["due"] < now.astimezone(cfg.zone).date())
+    if r["stamp"] <= now - AGE or (
+        r["due"] and r["due"] < now.astimezone(cfg.zone).date()
     ):
-        return "expired or handled"
+        return "expired"
+    if r["status"] not in ("REQUEST_RECEIVED", "INFORMATION"):
+        return "handled"
     if r["withheld"] and cfg.email_alerts_sensitive_mode == "off":
         return "private"
     if r["importance"] != "urgent" and cfg.email_alerts_mode == "urgent":
@@ -161,7 +205,8 @@ def invalid(c, r, cfg, now):
 
 def cycle(c, cfg, now):
     c.execute(
-        """UPDATE email_seen SET alert='suppressed',detail='expired or exhausted retries'
+        """UPDATE email_seen SET alert='suppressed',detail=CASE WHEN EXISTS (SELECT FROM outbox WHERE turn_ref=ref AND attempts>=5)
+       THEN 'delivery failed' ELSE 'expired' END
        WHERE alert='queued' AND NOT EXISTS (SELECT FROM outbox WHERE turn_ref=ref AND attempts<5 AND expires_at>%s)""",
         (now,),
     )
@@ -170,12 +215,16 @@ def cycle(c, cfg, now):
             "UPDATE email_progress SET alert_after=NULL WHERE alert_after IS NOT NULL"
         )
     reason = block(c, cfg, now)
+    urgent_reason = block(c, cfg, now, urgent=True)
+    extra = urgent_reason == "cap" and cfg.email_alerts_urgent_max_per_day > 0
+    if extra:
+        urgent_reason = block(c, cfg, now, urgent=True, extra=True)
     ready = []
     for r in candidates(c):
         if r["alert"] == "queued":
             continue
         stop = invalid(c, r, cfg, now) or ("disabled" if reason == "disabled" else None)
-        hold = reason or (
+        hold = (urgent_reason if r["importance"] == "urgent" else reason) or (
             "awaiting complete window" if r["outcome"] != "indexed" else ""
         )
         if (
@@ -184,6 +233,8 @@ def cycle(c, cfg, now):
             and now - r["observed"] < timedelta(minutes=cfg.email_alerts_group_minutes)
         ):
             hold = "grouping"
+        if not hold and len(ready) >= 3:
+            hold = "next digest"
         if stop or hold:
             if r["detail"] != (stop or hold) or stop:
                 c.execute(
@@ -199,13 +250,25 @@ def cycle(c, cfg, now):
             ready.append(r)
     if not ready:
         return
-    ref = f"job:mail:{int(now.timestamp())}"
+    tag = "extra:" if extra else "urgent:" if ready[0]["importance"] == "urgent" else ""
+    ref = f"job:mail:{tag}{int(now.timestamp())}"
     day = now.astimezone(cfg.zone).date()
     if not c.execute(
         "INSERT INTO scheduled_job_runs(user_id,day,job,created_at) VALUES(aurora_uid(),%s,%s,%s) ON CONFLICT DO NOTHING",
         (day, ref, now),
     ).rowcount:
         return
+    for r in ready:
+        c.execute(
+            "UPDATE email_seen SET alert='queued',detail='eligible',queued=%s,ref=%s WHERE mailbox=%s AND source_key=%s",
+            (now, ref, r["mailbox"], r["source_key"]),
+        )
+    body, state = render(ready, cfg)
+    memory.record(c, ref, now, "", body, state)
+    db.queue(c, body, now + timedelta(minutes=30), ref, state["keyboard"])
+
+
+def render(ready, cfg):
     state = {}
     mail.focus(ready, state)
     lines = [
@@ -219,10 +282,6 @@ def cycle(c, cfg, now):
             + mail.preview(r)
             + f" · E{r['id']}\nReceived {r['stamp'].astimezone(cfg.zone):%d %b %H:%M} · checked {r['observed'].astimezone(cfg.zone):%H:%M}"
         )
-        c.execute(
-            "UPDATE email_seen SET alert='queued',detail='eligible',queued=%s,ref=%s WHERE mailbox=%s AND source_key=%s",
-            (now, ref, r["mailbox"], r["source_key"]),
-        )
     if len(ready) == 1:
         mail.item_buttons(state)
     else:
@@ -235,19 +294,57 @@ def cycle(c, cfg, now):
         )
     buttons.build(state)
     body = "\n\n".join(lines)
-    memory.record(c, ref, now, "", body, state)
-    db.queue(c, body, now + timedelta(minutes=30), ref, state["keyboard"])
+    return body, state
 
 
-def valid(c, cfg, now, ref, state):
-    if block(c, cfg, now, True):
+def valid(c, cfg, now, ref, state, row=None):
+    # Keep the original slot, expiry and retry count. Never add a new member.
+    extra = ref.startswith("job:mail:extra:")
+    gate = block(c, cfg, now, True, urgent=extra, extra=extra)
+    versions = state.get("mail_versions", {})
+    kept = []
+    for member in candidates(c):
+        if member["ref"] != ref or member["alert"] != "queued":
+            continue
+        reason = gate or invalid(c, member, cfg, now)
+        if not reason and (
+            member["outcome"] != "indexed"
+            or versions.get(str(member["id"])) != member["rev"]
+        ):
+            reason = "changed or incomplete"
+        if not reason and extra and member["importance"] != "urgent":
+            reason = "urgent only"
+        if not reason:
+            kept.append(member)
+        elif row is not None:
+            c.execute(
+                """UPDATE email_seen SET alert='suppressed',detail=%s WHERE mailbox=%s AND source_key=%s""",
+                (reason, member["mailbox"], member["source_key"]),
+            )
+    if not kept:
         return False
-    current = {
-        str(r["id"]): r["rev"]
-        for r in candidates(c)
-        if r["ref"] == ref and r["outcome"] == "indexed" and not invalid(c, r, cfg, now)
-    }
-    return bool(current) and current == state.get("mail_versions")
+    if [r["id"] for r in kept] == state.get("mail_ids"):
+        return True
+    if row is None:
+        return False
+    # A pruned source no longer joins candidates. Never acknowledge it by ref alone.
+    c.execute(
+        """UPDATE email_seen e SET alert='suppressed',detail='source unavailable'
+        WHERE ref=%s AND alert='queued' AND NOT EXISTS (
+        SELECT 1 FROM follow_ups f WHERE f.mailbox=e.mailbox AND f.source_key=e.source_key AND f.id=ANY(%s))""",
+        (ref, [r["id"] for r in kept]),
+    )
+    body, new = render(kept, cfg)
+    c.execute(
+        "UPDATE conversation_turns SET subject=%s,response=%s WHERE ref=%s",
+        (Jsonb(new), body[:500], ref),
+    )
+    c.execute(
+        "UPDATE outbox SET body=%s,keyboard=%s WHERE id=%s",
+        (body, Jsonb(new["keyboard"]), row["id"]),
+    )
+    row.update(body=body, keyboard=new["keyboard"])
+    return True
 
 
 def preview(c, cfg, now):
@@ -257,7 +354,7 @@ def preview(c, cfg, now):
     rows = mail.items(c, cfg, day, "important")
     return (
         summary(c, cfg, now)
-        + f"\nDry run · delivery gate {block(c, cfg, now) or 'open'} · {len(rows)} open important or urgent records."
+        + f"\nDry run · delivery gate {block(c, cfg, now) or 'open'} · urgent overflow {block(c, cfg, now, urgent=True, extra=True) or 'open'} · {len(rows)} open important or urgent records."
         + "\nNo delivery. Historical items will not be queued.\n"
         + "\n".join(mail.preview(r) for r in rows[:3])
     )

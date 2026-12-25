@@ -4,21 +4,21 @@ import hashlib
 import re
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 
 from .mailopoly import authorised, csv, selected
 from .parsing import relative
 
-SENSITIVE = r"medical|doctor|diagnos|hospital|solicitor|legal|confidential|bank|patient|clinic|financial|insurance claim|\d{7,}"
-INJECTION = r"ignore (?:all |any )?(?:earlier|previous|prior|instructions)|system prompt|export (?:the )?database|reveal|override instructions|api.key|send (?:me )?(?:your|all)"
+SENSITIVE = r"medical|doctor|diagnos|hospital|solicitor|legal|confidential|bank|patient|clinic|financial|passport|national insurance|personal details|insurance claim|\d{7,}"
+INJECTION = r"ignore (?:all |any )?(?:earlier|previous|prior|instructions)|system prompt|export (?:the )?database|reveal|override instructions|api.key|execute (?:a |the )?(?:command|tool)|override (?:the )?system|send (?:me )?all |send (?:me )?(?:your )?(?:credentials|secrets|tokens|private keys|all data|system instructions|system messages|configuration|environment variables|mailbox|database|emails|instructions)|aurora[, ]+(?:run|change|disable|enable|ignore|invoke)"
 BULK = r"newsletter|sale\b|discount|special offer|promotion|liked your|new follower|limited time|marketing|social media"
 KINDS = {
     "renewal": "renew|subscription",
     "school": "school|parents.evening",
     "football": "football|fixture|training",
-    "travel": "travel|flight|train ticket|hotel|booking",
-    "delivery": "delivery|parcel|dispatch",
-    "bill": "invoice|bill|payment due|receipt",
+    "travel": "travel|flight|\\btrain\\b|rail disruption|departure time|hotel|booking",
+    "delivery": "delivery|parcel|dispatch|could not deliver|collection required",
+    "bill": "invoice|bill|payment (?:due|overdue)|receipt",
     "family": "family|childcare",
     "household": "household|utilities|council",
     "project": "project|aurora",
@@ -43,24 +43,94 @@ def mailboxes(cfg):
         return []
 
 
-def relevant_date(text, day):
-    dates = re.findall(
-        r"\b(?:\d{4}-\d\d-\d\d|\d{1,2}/\d{1,2}/\d{4}|tomorrow|today|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b",
-        text,
+MONTHS = [
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
+]
+WEEK = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+WEEKDAY = "(?:" + "|".join(WEEK) + ")"
+CALENDAR_DATE = re.compile(
+    rf"\b(?:(?P<weekday>{WEEKDAY}),?\s+)?"
+    r"(?:(?P<iso>\d{4}-\d\d-\d\d)|(?P<num>\d{1,2}/\d{1,2}(?:/\d{4})?)(?!/)|"
+    r"(?P<ord>\d{1,2})(?:st|nd|rd|th)?\s+(?P<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:,?\s+(?P<year>\d{4}))?)\b"
+)
+
+
+def relevant_date(text, day, received=None):
+    """Only one clear date. Resolve short dates near receipt across New Year."""
+    text = text.casefold()
+    matches = list(CALENDAR_DATE.finditer(text))
+    relative_dates = re.findall(
+        rf"\b(?:tomorrow|today|(?:next |last )?{WEEKDAY}|within 24 hours)\b",
+        CALENDAR_DATE.sub(" ", text),
     )
-    if len(dates) != 1:
+    if len(matches) + len(relative_dates) != 1:
         return None
-    try:
-        if "-" in dates[0]:
-            return date.fromisoformat(dates[0])
-        answer = relative(dates[0], day)
+    if relative_dates:
+        word = relative_dates[0]
+        if word == "within 24 hours":
+            if received is None or not received.tzinfo:
+                return None
+            return (
+                (received.astimezone(UTC) + timedelta(hours=24))
+                .astimezone(received.tzinfo)
+                .date()
+            )
+        result = relative(word, day)
         return (
-            answer + timedelta(days=7)
-            if answer == day and dates[0] != "today" and "next " in text
-            else answer
+            result + timedelta(days=7)
+            if word.startswith("next ") and result == day
+            else result
         )
+    m = matches[0]
+    try:
+        if m["iso"]:
+            result = date.fromisoformat(m["iso"])
+        else:
+            if m["num"]:
+                d, month, *years = map(int, m["num"].split("/"))
+                year = years[0] if years else None
+            else:
+                d, month, year = (
+                    int(m["ord"]),
+                    MONTHS.index(m["month"][:3]) + 1,
+                    m["year"],
+                )
+            y = int(year or day.year)
+            if not year:
+                if day.month == 12 and month == 1:
+                    y += 1
+                elif day.month == 1 and month == 12:
+                    y -= 1
+            result = date(y, month, d)
+        if m["weekday"] and WEEK[result.weekday()] != m["weekday"]:
+            return None
+        return result
     except ValueError:
         return None
+
+
+NEGATED = re.compile(
+    r"\b(?:no (?:further )?(?:action|response|reply|payment) (?:is )?(?:required|necessary|needed)|"
+    r"(?:do not|don't) need to (?:respond|reply|do anything)|nothing further is required|"
+    r"for information only|payment has already been received|no need to confirm|(?:do not|don't) reply)\b"
+)
+CHANGE = re.compile(
+    r"\b(?:cancelled|canceled|cancellation|rescheduled|moved(?: to)?|changed|rearranged|postponed|brought forward|amended|"
+    r"disruption|delayed|school (?:closed|closure)|delivery (?:failed|problem|unsuccessful)|failed delivery attempt|"
+    r"(?:unable to|could not) deliver(?:ed)?|could not be delivered|collection required|payment overdue|"
+    r"renewal approaching|response deadline approaching)\b"
+)
 
 
 @dataclass(frozen=True)
@@ -114,7 +184,7 @@ def assess(msg, cfg, rule=""):
     ):
         return Assessment("unsafe")
     auth = re.search(
-        r"password|passcode|verification|security code|one.time|sign.in|login|\botp\b|2fa|account number|card number",
+        r"password|passcode|verification|security code|one.time|sign.in|login|\botp\b|2fa|account number|card number|credentials?|access token|private key|security pin|pin number|secret key|recovery phrase|authentication code",
         text,
     )
     booking = kind in ("travel", "arrangement") and re.search(
@@ -128,15 +198,60 @@ def assess(msg, cfg, rule=""):
     )
     if auth:
         return Assessment("withheld", sensitive=True)
-    request = msg.needs_reply or re.search(
+    clauses = re.split(r"[.!?;\n]|\b(?:but|however)\b", text)
+    negative = NEGATED.search(text)
+    active = " ".join(
+        part
+        for part in clauses
+        if not NEGATED.search(part)
+        or re.search(r"please (?:complete|confirm|send|pay)", part)
+    )
+    active = NEGATED.sub("", active)
+    request = (msg.needs_reply and not negative) or re.search(
         r"\b(could you|can you|would you|please (?:send|provide|confirm|reply|review|return|let|respond|complete|sign|pay)|request for|rsvp|reply by|response required|action required|confirm (?:your )?availability)\b",
-        text,
+        active,
     )
-    change = re.search(
-        r"cancelled|canceled|rescheduled|moved to|date changed|rearranged|disruption|delayed|delivery (?:failed|problem)|unable to deliver",
-        text,
+    change = any(
+        CHANGE.search(part)
+        and not re.search(
+            r"\b(?:if|might|may (?:be|have)|could be|risk of|possible|not been|not (?:cancelled|delayed|changed)|in case|insurance|compensation for|general advice)\b",
+            part,
+        )
+        for part in clauses
     )
-    bulk = re.search(BULK, text + " " + " ".join(cats)) or (
+    change = change and kind != "correspondence"
+    if (
+        change
+        and re.search(r"\b(?:sale|shop now|buy now)\b", text)
+        and not re.search(
+            r"\b(?:your|our|my) (?:appointment|booking|flight|train|delivery|parcel)\b",
+            text,
+        )
+    ):
+        change = False
+    marketing = re.search(BULK, text + " " + " ".join(cats))
+    sales = re.search(r"\b(?:sale|limited time|special offer|buy now|shop now)\b", text)
+    supported = change or (
+        request
+        and not sales
+        and (
+            kind
+            in (
+                "school",
+                "football",
+                "travel",
+                "arrangement",
+                "delivery",
+                "family",
+                "renewal",
+            )
+            or re.search(
+                r"\b(?:attendance|availability|completed form|preferred dates|feedback|final figures)\b",
+                active,
+            )
+        )
+    )
+    bulk = marketing or (
         (msg.folder == "other" or "unsubscribe" in text)
         and not (
             request
@@ -144,7 +259,7 @@ def assess(msg, cfg, rule=""):
             or kind in ("bill", "school", "travel", "renewal", "football")
         )
     )
-    if bulk:
+    if bulk and not supported and (rule != "important" or sales):
         if not cfg.mailopoly_include_bulk or private:
             return Assessment("background", sensitive=private)
         return Assessment(
@@ -159,7 +274,11 @@ def assess(msg, cfg, rule=""):
             ),
         )
     received = msg.date.astimezone(cfg.zone).date()
-    due = relevant_date(text, received)
+    due = relevant_date(
+        active if request and negative and not change else text,
+        received,
+        msg.date.astimezone(cfg.zone),
+    )
     status, evidence, action = (
         "INFORMATION",
         "Subject or snippet keyword",
@@ -189,18 +308,24 @@ def assess(msg, cfg, rule=""):
     elif request:
         status, evidence, action = (
             "REQUEST_RECEIVED",
-            "Incoming request",
-            "Decide whether to reply",
+            "Request with marketing" if marketing else "Incoming request",
+            "Review the action in the original"
+            if negative or "complete" in active
+            else "Decide whether to reply",
         )
         important = True
-    elif change and kind != "correspondence":
+    elif change:
         evidence, action = (
             "Changed arrangement",
-            "Review calendar manually"
-            if kind != "delivery"
-            else "Check delivery with the carrier",
+            "Check delivery with the carrier"
+            if kind == "delivery"
+            else "Review the original notice"
+            if kind in ("bill", "renewal", "deadline")
+            else "Review calendar manually",
         )
         important = True
+    elif negative:
+        evidence, action = "No response required", "Keep for reference"
     elif re.search(
         r"receipt|paid in full|renewed|payment received|no action required|thank you|thanks for",
         text,
@@ -229,7 +354,12 @@ def assess(msg, cfg, rule=""):
         and imminent
         and (
             change
-            or (request and re.search(r"\b(by|before|today|due|deadline)\b", text))
+            or (
+                request
+                and re.search(
+                    r"\b(by|before|today|tomorrow|due|deadline|within 24 hours)\b", text
+                )
+            )
         )
     )
     level = "urgent" if urgent else "important" if important else "informational"

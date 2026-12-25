@@ -128,9 +128,14 @@ def totals(c, cfg, now, period):
             """SELECT count(distinct ref) FILTER(WHERE queued BETWEEN %s AND %s) queued,
        count(distinct ref) FILTER(WHERE delivered BETWEEN %s AND %s) delivered,
        count(*) FILTER(WHERE observed BETWEEN %s AND %s AND alert='suppressed') suppressed,
-       count(*) FILTER(WHERE observed BETWEEN %s AND %s AND alert='deferred') deferred
+       count(*) FILTER(WHERE observed BETWEEN %s AND %s AND alert='deferred') deferred,
+       count(*) FILTER(WHERE observed BETWEEN %s AND %s AND detail='expired') expired_alerts,
+       count(*) FILTER(WHERE observed BETWEEN %s AND %s AND detail='delivery failed') failed_alerts,
+       count(*) FILTER(WHERE observed BETWEEN %s AND %s AND detail IN ('cap','urgent cap')) capacity_blocks,
+       count(*) FILTER(WHERE observed BETWEEN %s AND %s AND detail='quiet') quiet_blocks,
+       count(*) FILTER(WHERE observed BETWEEN %s AND %s AND detail IN ('occupied','protected')) busy_blocks
        FROM email_seen WHERE mailbox=ANY(%s) AND (observed>=%s OR queued>=%s OR delivered>=%s)""",
-            (first, now) * 4 + (boxes, first, first, first),
+            (first, now) * 9 + (boxes, first, first, first),
         ).fetchone()
     )
     return n
@@ -168,6 +173,7 @@ def report(c, cfg, now, period=None):
             " · ".join(f"{n[k]} {k}" for k in LABELS[4:]),
             f"{n['REQUEST_RECEIVED']} requests · {n['POTENTIAL_COMMITMENT']} possible promises · {n['WAITING_ON_SOMEONE']} waiting",
             f"{n['retained']} retained · {n['updated']} updated · {n['duplicate']} collapsed",
+            f"Alert reasons · {n['capacity_blocks']} capacity · {n['quiet_blocks']} quiet · {n['busy_blocks']} busy · {n['expired_alerts']} expired · {n['failed_alerts']} delivery failed",
             f"Digests {n['queued']} queued · {n['delivered']} delivered · items {n['suppressed']} suppressed · {n['deferred']} deferred",
         ]
     return "\n".join(lines)

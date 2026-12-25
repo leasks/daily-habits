@@ -306,11 +306,11 @@ async def synthesise(conn, cfg, row):
 def current_job(conn, cfg, row):
     with db.transaction(conn, cfg) as c:
         c.execute("SELECT pg_advisory_xact_lock(817361)")
-        if proactive.valid(c, cfg, row, datetime.now(UTC)):
+        if proactive.valid(c, cfg, row, datetime.now(UTC), rebuild=True):
             return True
         if row["turn_ref"].startswith("job:mail:"):
             c.execute(
-                "UPDATE email_seen SET alert='suppressed',detail='delivery policy or stale' WHERE ref=%s",
+                "UPDATE email_seen SET alert='suppressed',detail='delivery policy or stale' WHERE ref=%s AND alert='queued'",
                 (row["turn_ref"],),
             )
         c.execute("DELETE FROM outbox WHERE id=%s", (row["id"],))

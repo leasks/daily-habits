@@ -145,16 +145,17 @@ def test_release_health_for_compatible_snapshot(
 
 
 @pytest.mark.parametrize("installed", [True, False])
-@pytest.mark.parametrize("base", ["0.7.0", "0.7.1", "0.7.1.1"])
+@pytest.mark.parametrize("base", ["0.7.0", "0.7.1", "0.7.1.1", "0.8.0"])
 def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
     """Run the driver's staging and rotation with synthetic host boundaries."""
     root = Path.cwd()
     live = tmp_path / "live"
     release.copy_release(root, live)
-    (live / "app/version.py").write_text(f'VERSION = "{base}"\nSCHEMA = 13\n')
+    schema = 14 if base == "0.8.0" else 13
+    (live / "app/version.py").write_text(f'VERSION = "{base}"\nSCHEMA = {schema}\n')
     if base == "0.7.0":
         (live / "app/time_audit.py").unlink()
-    for module in ("durations", "signals"):
+    for module in () if schema == 14 else ("durations", "signals"):
         (live / f"app/{module}.py").unlink()
     (live / "DEPLOYED").write_text("fixture " + base)
     units = tmp_path / "units"
@@ -172,7 +173,7 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
         "STORE": tmp_path / "store",
         "UNITS": units,
         "run": Mock(),
-        "checks": lambda _: 13,
+        "checks": lambda _: schema,
         "health": Mock(),
     }.items():
         monkeypatch.setattr(release, name, value)
@@ -196,7 +197,7 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
                 assert release.files(live) == prior
         release.apply(args)
         assert release.files(live) == release.files(root)
-        assert release.version().split()[1] == "0.8.0"
+        assert release.version().split()[1] == "0.8.1"
         monkeypatch.setattr(release, "checks", lambda _: 14)
         release.apply([])
         assert prior == release.files(live)
