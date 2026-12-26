@@ -39,6 +39,8 @@ def explain(c):
     if not r:
         return "No eligible reply recorded yet."
     reason = {
+        "specialist": "Scoped local adviser review. No external processing.",
+        "board": "Weekly decision review. No external processing.",
         "budget": "The spending limit blocked the request.",
         "local_mode": "Local processing is selected.",
         "work_private": "Workday text stays local. External analysis was not used.",
@@ -161,6 +163,7 @@ def report(c, cfg, now, period="today"):
         [
             settings(c, cfg, day),
             initiative(c, span),
+            f"Local specialist reviews {reasons.get('specialist', 0)} · board {reasons.get('board', 0)} · USD 0",
             "Latest completed · "
             + (
                 last["role"]

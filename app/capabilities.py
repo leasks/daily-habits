@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from . import correspondence
+from .specialists import REGISTRY as ADVISERS
 
 HOME = {
     "today": "☀️ Today",
@@ -383,6 +384,11 @@ add("holiday", "Holiday Mode", "settings work", "show my upcoming holidays")
 add("builder", "Engineering", "auto delegate settings", "open builder")
 add("assignments", "Assignments", "auto delegate", "show assignments")
 add("commission", "New assignment", "auto delegate", "prepare a brief")
+add("agents", "Specialist advisers", "insight")
+add("board", "Weekly board meeting", "insight")
+
+for identifier, spec in ADVISERS.items():
+    add(identifier, spec.name)
 ALIASES = {
     alias: cap.handler
     for cap in REGISTRY.values()

@@ -56,6 +56,10 @@ def tick(c, cfg, now):
     from . import holidays
 
     cfg = holidays.effective(c, cfg, day)
+    if cfg.board_enabled:
+        cfg = cfg.model_copy(
+            update={"weekly": cfg.board_time, "weekly_day": cfg.board_day}
+        )
     email_sync.prune(c, cfg, now)
     # Owner-requested reminders use the same notification cap and private outbox.
     if cfg.daily_notification_limit and not quiet(cfg, now):
@@ -110,6 +114,22 @@ def tick(c, cfg, now):
             )
             expires = (target + timedelta(hours=2)).astimezone(UTC)
             ref = f"job:{name}:{day}"
+            if name == "weekly" and cfg.board_enabled:
+                from . import board
+
+                if memory.mode(c, cfg, day) == "quiet":
+                    continue
+                state = {}
+                meeting = board.create(c, cfg, day)
+                if meeting["day"] != str(day):
+                    continue
+                response = board.render(c, cfg, day, meeting, state)
+                buttons.build(state)
+                state["digest"] = briefings.fingerprint(response)
+                ref = f"job:board:{day}"
+                memory.record(c, ref, now, "", response, state)
+                queue(c, response, expires, ref, state.get("keyboard"))
+                continue
             if name == "workday_prompt":
                 state = {}
                 prompt = workday.buttons(c, day, "prompt", state, cfg)

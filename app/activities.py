@@ -418,6 +418,7 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
     control = (
         capabilities.route(text.strip()).startswith("/")
         and not role
+        and reason not in ("specialist", "board")
         and reason not in ("work_private", "mail_private")
     )
     intelligence.mark(
@@ -459,6 +460,16 @@ def respond(c, text, now, cfg, ref, source, state, reply):
 
     if answer := holidays.respond(c, day, phrase, old, state):
         state["_reason"] = "private"
+        return answer
+    from . import board
+
+    if (
+        text.startswith("/")
+        or not any(
+            old.get(k)
+            for k in ("compose", "work_input", "interview", "placing", "batch")
+        )
+    ) and (answer := board.respond(c, cfg, day, text, state)):
         return answer
     if old.get("placing") and phrase == "change time":
         return reconcile.respond(c, phrase, now, cfg, old, state)

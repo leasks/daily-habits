@@ -242,6 +242,10 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "board":
+        from . import board
+
+        return board.callback(c, cfg, day, old, state, value)
     if key == "mail":
         from . import correspondence
 
