@@ -62,6 +62,10 @@ class Activity(BaseModel):
     work_subset: str | None = None
     useful_minutes: int | None = None
     modified: AwareDatetime | None = None
+    mapping_source: str = "local"
+    taxonomy: str | None = None
+    participation: str | None = None
+    domains: list[str] = Field(default_factory=list)
 
     @field_validator("start_at", "end_at", "estimate_start", "estimate_end")
     @classmethod

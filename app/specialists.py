@@ -175,7 +175,26 @@ def samples(c, source, day, *, external=False, zone=None):
                 )
             ):
                 continue
-            kind = classify(a.title, a.category, a.topic, owner=raw["corrected"])
+            if a.participation is not None:
+                # Never reinterpret a persisted negative, even after changing modes.
+                if raw["corrected"] and a.category not in (
+                    "Health and energy",
+                    "Learning and creativity",
+                    "Software development",
+                    "Family and relationships",
+                    "Football and coaching",
+                ):
+                    continue
+                if source == "learning":
+                    kind = "learning" if "learning" in a.domains else None
+                else:
+                    kind = (
+                        None
+                        if a.participation in ("none", "unknown")
+                        else a.participation
+                    )
+            else:
+                kind = classify(a.title, a.category, a.topic, owner=raw["corrected"])
             if not kind or (kind == "learning") != (source == "learning"):
                 continue
         result.append(
@@ -473,6 +492,18 @@ def consult(c, cfg, day, keys, *, explicit=False):
                         reason="target needs evidence",
                         priority=3,
                     )
+                if key == "family":
+                    n = c.execute(
+                        """SELECT count(*) n FROM activities WHERE day BETWEEN %s AND %s AND 'family'=ANY(domains)
+                     AND NOT cancelled AND status='CONFIRMED' AND (relation IS NULL OR relation='after')""",
+                        (day - 6 * DAY, day),
+                    ).fetchone()["n"]
+                    if n:
+                        report = replace(
+                            report,
+                            observation=report.observation
+                            + f" Family activities recorded in seven days · {n}.",
+                        )
                 reports.append(report)
         except (ValueError, ArithmeticError):
             reports.append(

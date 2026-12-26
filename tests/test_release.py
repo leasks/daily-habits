@@ -118,7 +118,7 @@ def test_incompatible_schema_stops_recovery(monkeypatch):
     monkeypatch.setattr(release, "run", Mock())
     monkeypatch.setattr(release, "install", install)
     monkeypatch.setattr(release, "health", Mock(side_effect=RuntimeError))
-    monkeypatch.setattr(release, "psql", lambda _: "15")
+    monkeypatch.setattr(release, "psql", lambda _: "16")
     with pytest.raises(RuntimeError, match="Unexpected database schema"):
         release.rotate("new", "old", ["aurora.service"], True)
     install.assert_called_once_with("new")
@@ -126,7 +126,7 @@ def test_incompatible_schema_stops_recovery(monkeypatch):
 
 @pytest.mark.parametrize(
     "schema,required",
-    [(8, None), (9, None), (10, 10), (11, 11), (12, 12), (13, 13), (14, 14)],
+    [(8, None), (9, None), (10, 10), (11, 11), (12, 12), (13, 13), (14, 14), (15, 15)],
 )
 def test_release_health_for_compatible_snapshot(
     tmp_path, monkeypatch, schema, required
@@ -146,14 +146,14 @@ def test_release_health_for_compatible_snapshot(
 
 @pytest.mark.parametrize("installed", [True, False])
 @pytest.mark.parametrize(
-    "base", ["0.7.0", "0.7.1", "0.7.1.1", "0.8.0", "0.8.1", "0.9.0", "0.9.1"]
+    "base", ["0.7.0", "0.7.1", "0.7.1.1", "0.8.0", "0.8.1", "0.9.0", "0.9.1", "0.10.0"]
 )
 def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
     """Run the driver's staging and rotation with synthetic host boundaries."""
     root = Path.cwd()
     live = tmp_path / "live"
     release.copy_release(root, live)
-    schema = 14 if base in ("0.8.0", "0.8.1", "0.9.0", "0.9.1") else 13
+    schema = 14 if base in ("0.8.0", "0.8.1", "0.9.0", "0.9.1", "0.10.0") else 13
     (live / "app/version.py").write_text(f'VERSION = "{base}"\nSCHEMA = {schema}\n')
     if base == "0.7.0":
         (live / "app/time_audit.py").unlink()
@@ -199,8 +199,8 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
                 assert release.files(live) == prior
         release.apply(args)
         assert release.files(live) == release.files(root)
-        assert release.version().split()[1] == "0.10.0"
-        monkeypatch.setattr(release, "checks", lambda _: 14)
+        assert release.version().split()[1] == "0.10.1"
+        monkeypatch.setattr(release, "checks", lambda _: 15)
         release.apply([])
         assert prior == release.files(live)
         assert release.version().split()[1] == base
