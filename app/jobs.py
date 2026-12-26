@@ -91,6 +91,28 @@ def tick(c, cfg, now):
                 now + timedelta(hours=2),
                 f"job:remind:{aid}:{day}",
             )
+        if (
+            now.astimezone(cfg.zone).hour >= 9
+            and c.execute(
+                "SELECT count(*) n FROM scheduled_job_runs WHERE day=%s", (day,)
+            ).fetchone()["n"]
+            < cfg.daily_notification_limit
+        ):
+            from . import board
+
+            for token in board.review_due(c, cfg, day):
+                name = "review:" + token
+                if c.execute(
+                    """INSERT INTO scheduled_job_runs(user_id,job,day) SELECT aurora_uid(),%s,%s WHERE NOT EXISTS(SELECT FROM scheduled_job_runs WHERE job=%s) ON CONFLICT DO NOTHING""",
+                    (name, day, name),
+                ).rowcount:
+                    queue(
+                        c,
+                        "A board review is due. Check /board review.",
+                        now + timedelta(hours=2),
+                        "job:" + name,
+                    )
+                    break
     for name in due(cfg, now):
         if (
             c.execute(

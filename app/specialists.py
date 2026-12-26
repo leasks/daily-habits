@@ -2,11 +2,11 @@
 
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import NamedTuple
 
-from . import fitness, holidays, review
+from . import fitness, holidays, review, memory
 from .parsing import Activity
 from .participation import classify
 
@@ -217,10 +217,12 @@ def project(c, key, source, day):
         from .ledger_export import trials
         from .ledger_metrics import dividend
 
-        counts = c.execute("""SELECT (SELECT count(*) FROM automation_opportunities WHERE status IN ('IDENTIFIED','INVESTIGATING')
+        counts = c.execute("""SELECT (SELECT array_agg(md5(topic) ORDER BY topic) FROM automation_opportunities WHERE status IN ('IDENTIFIED','INVESTIGATING')
         AND details->>'action' IS DISTINCT FROM 'PROTECT'
         AND NOT EXISTS(SELECT FROM user_preferences WHERE key=':pattern.'||topic AND value='dismiss')) AS cases,
         (SELECT count(*) FROM engineering_jobs WHERE status IN ('scheduled','running','review')) AS jobs""").fetchone()
+        counts["ids"] = counts["cases"] or []
+        counts["cases"] = len(counts["ids"])
         return counts, dividend(trials(c, day))["net"]
     return [
         r["id"]
@@ -282,7 +284,11 @@ def assess(key, day, packet):
             else "Resolve overlapping plans."
             if clashes
             else "Confirm the next arrangement.",
-            [r["id"] for r in rows],
+            [
+                r["id"]
+                for r in rows
+                if not soon or (r["deadline"] and r["day"] <= day + 2 * DAY)
+            ],
             "due within two days"
             if soon
             else "overlapping plans"
@@ -316,6 +322,7 @@ def assess(key, day, packet):
                 else "No current verified trial result."
             ),
             "Test a simpler process before building." if counts["cases"] else "",
+            ids=counts.get("ids", []),
             reason="open improvement case",
             priority=2,
             cases=counts["cases"],
@@ -432,7 +439,21 @@ def consult(c, cfg, day, keys, *, explicit=False):
         try:
             with c.transaction():
                 packet = {s: project(c, key, s, day) for s in REGISTRY[key].sources}
-                reports.append(assess(key, day, packet))
+                report = assess(key, day, packet)
+                if (
+                    key == "fitness"
+                    and not packet["exercise"]
+                    and (packet["fitness goals"] or memory.pref(c, "adviser:fitness"))
+                ):
+                    check = "Insufficient recorded sessions to assess your target. Have you recorded workouts elsewhere?"
+                    report = replace(
+                        report,
+                        suggestion=check,
+                        observation=report.observation + "\n" + check,
+                        reason="target needs evidence",
+                        priority=3,
+                    )
+                reports.append(report)
         except (ValueError, ArithmeticError):
             reports.append(
                 Assessment(

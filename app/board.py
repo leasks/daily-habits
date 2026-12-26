@@ -73,12 +73,22 @@ def rank(reports, previous, goals):
         if not r.suggestion:
             continue
         key = r.specialist
-        last = next(
-            (p for m in previous for p in m["choices"] if p["key"] == key), None
-        )
         # A shifted comparison window is not new evidence.
         stamp = reasoning.digest(
-            [r.references, r.metrics if not r.references else None, goals.get(key)]
+            [r.references, r.metrics if not r.references else None, goals.get(key, "")]
+        )
+        # Match the proposed intervention, even across intervening meetings.
+        action = reasoning.digest([key, r.suggestion, goals.get(key, "")])
+        last = next(
+            (
+                p
+                for m in previous
+                for p in m["choices"]
+                if p["key"] == key
+                and p.get("basis") == stamp
+                and p.get("action", action) == action
+            ),
+            None,
         )
         score = r.priority
         reasons = [r.reason]
@@ -94,7 +104,7 @@ def rank(reports, previous, goals):
         if last and last["status"] == "deferred":
             reasons.append("deferred previously")
             score = max(0, score - 1)
-        if goals.get(key):
+        if goals.get(key, ""):
             reasons.append("your stated objective")
             score = max(score, 3)
         choices.append(
@@ -106,6 +116,7 @@ def rank(reports, previous, goals):
                 "reason": " · ".join(reasons),
                 "band": score,
                 "basis": stamp,
+                "action": action,
             }
         )
     return sorted(choices, key=lambda p: (-p["band"], p["key"]))
@@ -185,6 +196,11 @@ def decisions(m, allowed):
         + (" · " + p["reason"] if p.get("reason") else "")
         + (f" · linked #{p['link']}" if p.get("link") else "")
         + (" · review " + p["review"] if p.get("review") else "")
+        + (
+            " (owner reported, outcome unverified)"
+            if p["status"] == "completed"
+            else ""
+        )
         + (" (no progress evidence yet)" if p["status"] == "accepted" else "")
         for i, p in enumerate(m["choices"], 1)
         if p["key"] in allowed
@@ -259,6 +275,8 @@ def render(c, cfg, day, m, state=None, *, review=False):
                 "in progress": ["complete", "withdraw"],
                 "deferred": ["accept", "reject"],
             }.get(p["status"], [])
+            if p.get("review") and p["status"] in ("accepted", "in progress"):
+                options.append("cancel" if p.get("notify") else "remind")
             if review:
                 options = [x for x in options if x != "modify"]
             buttons.add(
@@ -311,7 +329,7 @@ def callback(c, cfg, day, old, state, value):
     action, i = value.split()
     p = m["choices"][int(i) - 1]
     if review and (
-        action not in ("start", "complete", "withdraw")
+        action not in ("start", "complete", "withdraw", "remind", "cancel")
         or p["status"] not in ("accepted", "in progress")
     ):
         return "Only progress can be recorded for earlier meetings."
@@ -320,6 +338,7 @@ def callback(c, cfg, day, old, state, value):
     if action in ("revise", "modify"):
         p.pop("link", None)
         p.pop("review", None)
+        p.pop("notify", None)
     if action == "link":
         aid = old["link_id"]
         if (
@@ -330,6 +349,10 @@ def callback(c, cfg, day, old, state, value):
         ):
             return "Link unavailable or already recorded."
         p["link"] = aid
+    elif action in ("remind", "cancel"):
+        if not p.get("review") or p["status"] not in ("accepted", "in progress"):
+            return "Choose an outstanding dated review."
+        p["notify"] = action == "remind"
     elif action == "revise":
         p["text"], p["review"] = old["revision_draft"]
         p["status"] = "proposed"
@@ -478,24 +501,26 @@ def respond(c, cfg, day, text, state, old=None):
         )
     if s.split(" ", 1)[0] == "/board":
         state["_reason"] = "board"
-        if s == "/board review":
+        if match := re.fullmatch(r"/board review(?: ([1-9]\d?))?", s):
             allowed = visible(c, cfg, day)
-            outstanding = next(
-                (
-                    m
-                    for m in history(c, 52)
-                    if any(
-                        p["key"] in allowed
-                        and p["status"] in ("accepted", "in progress")
-                        for p in m["choices"]
-                    )
-                ),
-                None,
-            )
+            pending = [
+                m
+                for m in history(c, 52)
+                if any(
+                    p["key"] in allowed and p["status"] in ("accepted", "in progress")
+                    for p in m["choices"]
+                )
+            ]
+            page = int(match[1] or 1)
+            if not pending:
+                return "No outstanding accepted priorities."
+            if page > len(pending):
+                return "Page unavailable. Try /board review."
+            body = render(c, cfg, day, pending[page - 1], state, review=True)
             return (
-                render(c, cfg, day, outstanding, state, review=True)
-                if outstanding
-                else "No outstanding accepted priorities."
+                body
+                + f"\nOutstanding meetings · {page}/{len(pending)}"
+                + (f" · /board review {page + 1}" if page < len(pending) else "")
             )
         if s in ("/board previous", "/board history"):
             meetings = history(c, 8)
@@ -665,3 +690,18 @@ def respond(c, cfg, day, text, state, old=None):
                 *([] if factual else ["Aurora · " + synthesis(reports)]),
             ]
         )
+
+
+def review_due(c, cfg, day):
+    if memory.mode(c, cfg, day) == "quiet" or holidays.active(c, day)["away"]:
+        return
+    allowed = visible(c, cfg, day)
+    for m in history(c, 52):
+        for i, p in enumerate(m["choices"], 1):
+            if (
+                p.get("notify")
+                and p["key"] in allowed
+                and p["status"] in ("accepted", "in progress")
+                and p["review"] <= str(day)
+            ):
+                yield f"{m['week']}:{i}:{p['review']}"
