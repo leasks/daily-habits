@@ -38,3 +38,5 @@ See [Day 9 routing](AI_ROUTING.md) for strategic SMART questions and the revised
 ## 0.9.1 opt-in
 
 ADVISER_AI_ENABLED=false and BOARD_AI_ENABLED=false are independent. Keep both off for the first preview. After checking models and rates, enable the first for opinions and the second only for first-time saved board analysis. Use /ai smart for balanced routing. Advisers use REASONING_MODEL, then CONVERSATIONAL_MODEL, then LLM_MODEL. Board tries REVIEW_MODEL first in this configuration chain. There is no second call to another model. Both require positive INPUT_USD_PER_MILLION and OUTPUT_USD_PER_MILLION, existing key and budget. Work aggregates additionally require WORKDAY_AI_ENABLED. Keep limits unchanged. [Operator sequence](../DAY_NINE_ONE_HANDOVER.md).
+
+In 0.10.0 ADVISER_CONTEXT_MODE and BOARD_CONTEXT_MODE accept aggregates (default) or approved_personal independently. The latter additionally requires /profile allow ID DOMAIN for each revision. See [Day 10 operator table](../DAY_TEN_HANDOVER.md). /ai and /profile show context settings.

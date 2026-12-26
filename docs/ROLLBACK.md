@@ -40,3 +40,5 @@ For 0.7.0 follow [Day 7 recovery](../DAY_SEVEN_HANDOVER.md). Disable Ledger and 
 For 0.9.0 → 0.8.1 follow [Day 9 recovery](../DAY_NINE_HANDOVER.md). Disable private Serve and board scheduling first. Drain or let scheduled board deliveries expire and wait for old inline actions to expire. Schema remains 14. Previous code ignores board records and does not support the remote origin.
 
 For 0.9.1 use [the pinned operator guide](../DAY_NINE_ONE_HANDOVER.md) and the 0.9.1 source driver. Disable both new AI switches, scheduling and any new private mapping before reverting. Pick the recorded previous installation, including 0.8.1 directly. Leave the database at schema 14. Older applications cannot enforce or display all newer preferences. Review retained settings and queues before resuming any external processing.
+
+For 0.10.0 use the [Day 10 source driver and recovery procedure](../DAY_TEN_HANDOVER.md). Keep schema 14. Earlier releases ignore ranking feedback, adviser grants and review reminders. Drain outstanding deliveries before switching. Keep external processing off until previous permissions are reviewed. Preserve offline workout files separately.

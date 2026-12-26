@@ -102,3 +102,7 @@ sudo ss -ltnp 'sport = :8787'
 ~~~
 
 Recheck denial from the phone and authenticated SSH tunnel access. Existing tabs may still display old content until closed.
+
+### Day 10 workout transfer
+
+Ledger remains read-only. A future receiver would need its own loopback process behind private HTTPS, a device allowlist, independent expiring and revocable submit credentials, replay protection and rate and size limits. Revoke the old credential on rotation or device loss. No command interface, database access, payload logs, Funnel or shared Ledger cookies. There is no ingestion service in this release. Use [private offline files](WORKOUT_IMPORT.md).

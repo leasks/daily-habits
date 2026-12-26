@@ -24,3 +24,7 @@ Use /fitness goal to inspect one local objective. Send /fitness goal run three t
 app/participation.py checks participation and learning in context. Reading correspondence, running a process, coaching and future plans do not establish exercise or study. Confirmed untimed activities can count without supplying minutes. A family walk remains one elapsed record. Check /timeline. For example, /correct 42 Administration excludes that record from exercise. Use the actual record number and an available category. /undo reverses the last eligible change. A saved meeting is historical. Use /board preview to recalculate.
 
 WORKDAY_EXCLUDE overrides WORKDAY_INCLUDE and WORKDAY_DAYS for prompts. It leaves historical records available. Recorded leave suppresses routine work consultation through the day before return. An explicit /work still permits local retrospective review when Workday is enabled. Quiet mode affects prompts and scheduled delivery independently.
+
+### Day 10
+
+See [profile scope, coaching and feedback](DAY_TEN.md). A fitness objective with no eligible workouts prompts an evidence check. Football counts towards exercise only when participation is recorded. Known time-of-day buckets need at least three starts in 28 days. Ask about the previous month after /fitness. The [workout comparison](WORKOUT_IMPORT.md) is independent.

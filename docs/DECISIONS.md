@@ -26,3 +26,7 @@
 21. Keep project execution separate from the networked official client. Pass bounded reviewed source through stdin, accept only scoped replacements and run checks offline without credentials. Never fall back to paid API usage. See [authentication review](BUILDER_AUTH_REVIEW.md).
 
 22. Avoid nested Bubblewrap for ChatGPT on Ubuntu 26.04. Use a systemd private client root with no project or result mounts, a native permission probe and a separate validation jail. Keep host AppArmor policy unchanged.
+
+### Day 10 · schema 14 and separate consent
+
+Retain versioned knowledge and small owner preferences for adviser grants and local feedback. No grants inferred from chat permission. Rebuild the eligible packet on each trust boundary. Constrain generated text to referenced advice and keep figures and button authority local. Store only bounded meeting history. A separate, locked private workout file avoids adding health records to the general activity, backup or AI paths. Reassess a dedicated RLS migration before any automated ingestion or durable linking. [Trade-offs and examples](DAY_TEN.md).

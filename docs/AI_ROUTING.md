@@ -1,4 +1,4 @@
-# Routing in 0.9.1
+# Routing in 0.10.0
 
 Controls, active capture workflows, explicit corrections and exact queries take precedence. Ordinary logs stay local where possible. Ambiguous personal observations can use existing structured interpretation in SMART or AI_FIRST. Model labels never authorise times, actions or ownership changes. General /ask retains its separate personal reasoning context. Voice has independent permissions.
 
@@ -17,6 +17,8 @@ ADVISER_AI_ENABLED and BOARD_AI_ENABLED start false. Each also requires SMART or
 | Strategy | Count of confirmed active shareable priorities or goals, capped at 30 |
 | Engineering | Local only |
 
-The external packet is rebuilt separately. It contains a permitted intent, period, allowed approaches and eligible aggregates. No raw question, dialogue history, objective wording, mail, calendar, precise times, titles, location or connected provider records. Owner-private and excluded input filters apply before aggregation. The model orders only the supplied keys, selects a compatible leading approach and may phrase a short question using a restricted vocabulary. Local code supplies all figures and practical action text. Rejection, timeout, budget or pricing problems retain the local assessment. A changed scope invalidates pending generated material and can require a fresh request.
+The aggregate default supplies a fixed intent, time period, allowed approaches and domain evidence. Follow-ups may supply the previous controlled approach. No raw question, dialogue, calendar titles, linked IDs, imported workouts or email. In approved_personal mode only, [owner grants](DAY_TEN.md) permit up to two short facts per eligible domain from the latest 30 active facts. An approved strategy preference can itself support a strategy conversation. The one coordinator sees the combined authorised subset. Adviser scope is a retrieval filter, not separate provider sessions.
+
+Strict structured output contains an exact permutation of domain keys, compatible approach, optional question (empty when absent) and up to five qualitative perspectives. Each references supplied domains and carries an assessment, hypothesis, alternative, action, trade-off, challenge or uncertainty label. Local code renders figures and source labels. Sentence openings, character and length checks and prohibited language limit factual assertions and external actions. This cannot prove semantic accuracy. Over-rejection and missed implications are possible. No output can execute tools. Validation, timeout, budget and pricing failures retain the local review. Evidence and permission changes can invalidate a pending response.
 
 Use /why immediately after a direct question for its route, evidence categories, cache or fallback reason. /aiusage week separates adviser, board and other charged roles. Local buttons are controls. This is a shared request, so there is no separate invoice per adviser. See [configuration](AI_CONFIGURATION.md), [costs](AI_COSTS.md) and [privacy](PRIVACY.md).
