@@ -19,7 +19,7 @@ def mode(c, cfg, day):
     return pref(c, "mode", cfg.response_mode)
 
 
-def recent(c, now, reply=None):
+def recent(c, now, reply=None, *, consume=True):
     row = c.execute(
         """SELECT ref,subject FROM conversation_turns WHERE occurred BETWEEN %s AND %s
     AND (NOT subject ? 'mail_ids' OR cardinality(sent_ids)>0 OR
@@ -30,7 +30,7 @@ def recent(c, now, reply=None):
     ).fetchone()
     if not row:
         return {}
-    if any(
+    if consume and any(
         k in row["subject"]
         for k in (
             "duration_for",
@@ -61,7 +61,9 @@ def record(c, ref, now, text, response, state, incoming=None, latency=None):
         (
             str(ref),
             now,
-            text[:4096] if state.get("coach") else text[:500],
+            text[:4096]
+            if state.get("coach") or state.get("unresolved")
+            else text[:500],
             response[:500],
             Jsonb(state),
             incoming,
@@ -272,14 +274,17 @@ def context(c, cfg, now, question):
     """Small, labelled evidence packet for explicit coaching only."""
     import json
 
+    from . import authorisation
+
     day = now.astimezone(cfg.zone).date()
     from .reasoning import PRIVATE
 
     terms = set(re.findall(r"\w{4,}", question.lower()))
     facts_allowed = [
         f["content"][:120]
-        for f in facts(c, day)
+        for f in facts(c, max(day, authorisation.today(cfg)))
         if f["shareable"]
+        and f["confidence"] == "confirmed"
         and f["kind"] not in ("person", "relationship", "privacy")
         and not PRIVATE.search(f["content"])
         and (

@@ -856,7 +856,7 @@ def respond(c, cfg, day, text, state, old=None):
                 )
             )
             or "opportunities to exercise" in s
-            or (intent and selected)
+            or (intent and selected and not cfg.adviser_ai_enabled)
         )
         if not factual and "recover" in s:
             windows.append(
@@ -887,7 +887,9 @@ def respond(c, cfg, day, text, state, old=None):
             )
             if intent and old.get("approach"):
                 state["previous_approach"] = old["approach"]
-            adviser_ai.stage(c, cfg, day, state, "adviser", request)
+            adviser_ai.stage(
+                c, cfg, day, state, "adviser", request, question=text, old=old
+            )
         if (
             "fitness" in keys
             and enabled(cfg, "fitness")

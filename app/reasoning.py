@@ -11,11 +11,21 @@ import httpx
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict
 
-from . import ai, db, intelligence, memory, prompts, review, workday
+from . import (
+    ai,
+    authorisation,
+    db,
+    holidays,
+    intelligence,
+    memory,
+    prompts,
+    review,
+    workday,
+)
 from .parsing import Activity, categories
 
 PRIVATE = re.compile(
-    r"@|https?://|password|confidential|secret key|(?:api|access) key|bearer |(?:work ?day|work debrief|at work today|today at work)\b|workplace|employer|colleague|client name|mailopoly|inbox|\be-?mails?\b|\bE\d+\b|mailbox|from my mail|medical|sensitive|heart rate|healthkit|strava|bank account|verification code|^/|do(?:n't| not) share",
+    r"\bsk-[\w-]+|\b(?:token|credential|private key|gps|coordinates|medical|patient|raw health|work email|access code|passport|private|do not send|don.t send)\b|-----BEGIN|\b\d{6,}:|@|https?://|password|confidential|secret key|(?:api|access) key|bearer |(?:work ?day|work debrief|at work today|today at work)\b|workplace|employer|colleague|client name|mailopoly|inbox|\be-?mails?\b|\bE\d+\b|mailbox|from my mail|medical|sensitive|heart rate|healthkit|strava|bank account|verification code|^/|do(?:n't| not) share",
     re.IGNORECASE,
 )
 SIMPLE = re.compile(
@@ -116,9 +126,12 @@ def digest(data):
 
 
 def shared_scope(c, cfg, day):
+    day = authorisation.today(cfg)
     # Invalidate derivative chat history when a shared fact expires or changes.
     return digest(
         [
+            str(day),
+            holidays.active(c, day)["away"],
             intelligence.mode(c, cfg),
             cfg.workday_ai_enabled,
             cfg.workday_enabled,
@@ -172,6 +185,8 @@ def packet(c, cfg, now, text, role, ref, reply=None):
                 add(f"promise{row['id']}", row["title"][:120])
         return data
     if role == "work":
+        if holidays.active(c, authorisation.today(cfg))["away"]:
+            return data
         add("aggregates", aggregate(c, cfg, day))
         return data
     terms = set(re.findall(r"\b\w{4,}\b", text.casefold()))
@@ -181,7 +196,7 @@ def packet(c, cfg, now, text, role, ref, reply=None):
 
     facts = [
         f
-        for f in memory.facts(c, day)
+        for f in memory.facts(c, max(day, authorisation.today(cfg)))
         if f["shareable"]
         and f["kind"] not in ("person", "privacy", "relationship")
         and f["confidence"] == "confirmed"
@@ -219,6 +234,7 @@ def packet(c, cfg, now, text, role, ref, reply=None):
             )
     if (
         cfg.workday_ai_enabled
+        and not holidays.active(c, authorisation.today(cfg))["away"]
         and cfg.workday_enabled
         and (
             role == "review"
@@ -460,6 +476,16 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
             ),
             contract=Answer,
             validate=lambda out: guard(out, data, cfg),
+            authorise=lambda c: (
+                intelligence.mode(c, cfg) in ("smart", "ai_first")
+                and shared_scope(c, cfg, authorisation.today(cfg)) == scope
+                and digest(
+                    packet(c, cfg, now, text.removeprefix("/ask "), role, ref, reply)
+                )
+                == context
+                and (role != "work" or (cfg.workday_enabled and cfg.workday_ai_enabled))
+                and (role not in ("proactive", "review") or cfg.briefing_ai_enabled)
+            ),
         )
         guard(output, data, cfg)
         with db.transaction(conn, cfg) as c:
@@ -469,7 +495,9 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
                 return local, "private", {}, None
     except ai.Deferred as exc:
         reason = (
-            str(exc) if str(exc) in ("budget", "duplicate", "disabled") else "disabled"
+            str(exc)
+            if str(exc) in ("budget", "duplicate", "disabled", "private")
+            else "disabled"
         )
     except (TimeoutError, httpx.TimeoutException):
         reason = "timeout"
@@ -541,8 +569,7 @@ def persist(c, ref, body, reason, counts, role, elapsed, output):
         # An inferred label cannot confirm a duration, create a promise or execute a tool.
         c.execute(
             """UPDATE activities SET kind=%s,status='INFERRED',confidence='model',
-        category=CASE WHEN NOT EXISTS (SELECT FROM user_preferences WHERE key=activities.topic)
-        THEN coalesce(nullif(%s,''),category) ELSE category END
+        mapping_source='ai',category=coalesce(nullif(%s,''),category)
         WHERE source_type IN ('text','voice') AND source_ref=%s AND kind='note' AND NOT cancelled
         AND NOT EXISTS(SELECT FROM activity_events WHERE activity_id=activities.id AND action<>'create')""",
             (output["interpretation"], output["category"], f"{ref}:0"),

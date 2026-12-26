@@ -269,6 +269,7 @@ async def complete(conn, cfg, ref, now, local, role):
             ),
             contract=contract,
             validate=validate,
+            authorise=lambda c: bool(current(c)),
         )
         validate(out)
     except ai.Deferred as exc:

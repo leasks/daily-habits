@@ -36,7 +36,12 @@ def grant(c, row):
 
 def approved(c, day, keys):
     result = {}
-    for row in memory.facts(c, day):
+    for row in c.execute(
+        """SELECT k.* FROM knowledge k JOIN user_preferences p ON p.key=':context.'||k.id AND p.value=k.revision||':'||split_part(p.value,':',2)
+      WHERE k.active AND k.confidence='confirmed' AND (k.expires IS NULL OR k.expires>=%s) AND split_part(p.value,':',2)=ANY(%s)
+      ORDER BY (k.kind IN ('goal','priority')) DESC,k.id DESC LIMIT 100""",
+        (day, list(keys)),
+    ):
         key = grant(c, row)
         if key in keys and len(result.get(key, [])) < 2:
             result.setdefault(key, []).append([row["kind"], row["content"]])
