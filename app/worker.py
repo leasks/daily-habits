@@ -397,7 +397,13 @@ async def deliver(conn, bot, stats=None):
                 if (
                     (
                         subject.get("adviser_checked")
-                        and not adviser_ai.valid(c, bot.cfg, subject["analysis_scope"])
+                        and (
+                            subject["analysis_scope"]["day"]
+                            != str(datetime.now(UTC).astimezone(bot.cfg.zone).date())
+                            or not adviser_ai.valid(
+                                c, bot.cfg, subject["analysis_scope"]
+                            )
+                        )
                     )
                     or (
                         "accounts" in subject

@@ -125,9 +125,10 @@ class Sample(NamedTuple):
     enjoyed: bool
     meeting: bool
     estimated: bool
+    start_hour: int | None = None
 
 
-def samples(c, source, day, *, external=False):
+def samples(c, source, day, *, external=False, zone=None):
     from .reasoning import PRIVATE
 
     work = source == "workday"
@@ -186,6 +187,9 @@ def samples(c, source, day, *, external=False):
                 a.enjoyment is True,
                 a.work_format == "Meeting",
                 review.uncertain(a),
+                a.start_at.astimezone(zone).hour
+                if zone and a.start_at and not review.uncertain(a)
+                else None,
             )
         )
     if source == "exercise":
@@ -200,11 +204,11 @@ def samples(c, source, day, *, external=False):
     return result
 
 
-def project(c, key, source, day):
+def project(c, key, source, day, zone=None):
     if source not in REGISTRY[key].sources:
         raise PermissionError(source)
     if source in ("exercise", "learning", "workday"):
-        return samples(c, source, day)
+        return samples(c, source, day, zone=zone)
     if source == "plans":
         return c.execute(
             """SELECT a.id,coalesce(k.due,a.day) AS day,a.start_at,a.end_at,k.due IS NOT NULL AS deadline FROM activities a
@@ -305,7 +309,7 @@ def assess(key, day, packet):
                 "No explicit objectives found. Which outcome would you like to protect?"
             )
         return report(
-            f"{len(rows)} current goals or priorities. Progress needs your judgement.",
+            f"{len(rows)} current {'goal or priority' if len(rows) == 1 else 'goals or priorities'}. Progress needs your judgement.",
             "Choose one goal to protect.",
             rows,
             "confirmed objective",
@@ -379,6 +383,20 @@ def assess(key, day, packet):
                 + ", ".join(f"{k} {v}" for k, v in weekdays.most_common())
                 + "."
             )
+        hours = Counter(
+            "morning"
+            if r.start_hour < 12
+            else "afternoon"
+            if r.start_hour < 18
+            else "evening"
+            for r in current
+            if r.start_hour is not None
+        )
+        if hours.total() >= 3:
+            lines.append(
+                "Known starts · "
+                + ", ".join(f"{k} {n}" for k, n in hours.most_common())
+            )
         lines.append("Recorded only. Gaps do not imply inactivity.")
         decline = len(prior) > len(recent)
         return report(
@@ -438,7 +456,9 @@ def consult(c, cfg, day, keys, *, explicit=False):
             continue
         try:
             with c.transaction():
-                packet = {s: project(c, key, s, day) for s in REGISTRY[key].sources}
+                packet = {
+                    s: project(c, key, s, day, cfg.zone) for s in REGISTRY[key].sources
+                }
                 report = assess(key, day, packet)
                 if (
                     key == "fitness"

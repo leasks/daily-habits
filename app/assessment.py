@@ -189,6 +189,7 @@ def route(c, cfg, now, s, state):
     local, packet, stamp, identity = result
     if role == "opportunity":
         state["assessment_ids"] = identity[2][:50]
+        state["assessment_basis"] = stamp
     enabled = cfg.email_ai_enabled if role == "email" else cfg.opportunity_ai_enabled
     if (
         enabled

@@ -16,6 +16,7 @@ def settings(c, cfg, day):
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
         f"Adviser AI {'permitted' if cfg.adviser_ai_enabled else 'off'} · board AI {'permitted' if cfg.board_ai_enabled else 'off'}\n"
+        f"Context · adviser {cfg.adviser_context_mode} · board {cfg.board_context_mode} · /profile review\n"
         f"Key and daily budget {'set' if enabled else 'missing'} · external voice {'enabled' if cfg.voice_enabled and enabled else 'off'}\n"
         f"Work aggregates {'permitted' if cfg.workday_ai_enabled else 'off'} · briefing AI {'permitted' if cfg.briefing_ai_enabled else 'off'} · opportunity {cfg.opportunity_ai_enabled} · explicit mail counts {cfg.email_ai_enabled} · mail content excluded"
         + (

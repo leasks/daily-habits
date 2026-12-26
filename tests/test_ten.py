@@ -172,3 +172,105 @@ def test_numbered(conn):
         assert "Which priority" in say(4, "Why?")
         assert "Priority 2" in say(5, "What about the second one?")
         assert "Priority 2" in say(6, "Challenge that.")
+
+
+def test_synthetic_month(conn):
+    import json
+
+    from app import ledger_demo, ledger_export, ledger_view
+    from app.parsing import Activity
+
+    cfg = ledger_demo.CONFIG
+    now = ledger_demo.NOW
+    day = now.date()
+    ledger_demo.seed(conn)
+    with db.transaction(conn, cfg) as c:
+
+        def say(n, text):
+            reply = activities.handle(c, text, now, cfg, 9000 + n)
+            print(text, reply, sep="\n")
+            return reply
+
+        def plan(n, d, deadline=False):
+            a = Activity(
+                day=d,
+                title="Synthetic arrangement",
+                source_ref=str(n),
+                source_type="text" if deadline else "calendar",
+                kind="commitment" if deadline else "activity",
+                status="PLANNED",
+                start_at=now + timedelta(days=1),
+                end_at=now + timedelta(days=1, hours=1),
+            )
+            activities.insert(c, a, cfg)
+            if deadline:
+                c.execute(
+                    "UPDATE commitments SET due=%s WHERE activity_id=%s", (d, a.id)
+                )
+
+        prior = day - timedelta(days=7)
+        plan(5000, prior + timedelta(days=4), True)
+        earlier = board.create(c, cfg, prior)
+        number = next(
+            i for i, p in enumerate(earlier["choices"], 1) if p["key"] == "family"
+        )
+        board.callback(
+            c, cfg, prior, {"meeting": [earlier["week"], 0]}, {}, f"accept {number}"
+        )
+        plan(5001, day + timedelta(days=1), True)
+        plan(5002, day + timedelta(days=1))
+        plan(5003, day + timedelta(days=1))
+        say(1, "Spent about 35 minutes developing Aurora and enjoyed it")
+        say(2, "Read a book about leadership")
+        say(3, "Played football")
+        say(4, "Spent 30 minutes watching football")
+        say(5, "I want to study astronomy")
+        say(6, "/profile goals")
+        say(7, "/fitness")
+        body = say(8, "/board")
+        assert "due within two days" in body and "Previous decisions" in body
+        assert "Priority 1" in say(9, "Challenge the first one")
+        say(10, "/board review")
+        say(11, "/aiusage week")
+        assert board.history(c)[0]["choices"][0]["key"] == "family"
+    report = json.loads(ledger_export.encode(ledger_export.collect(conn, cfg, now)))
+    assert "astronomy" not in str(report)
+    assert "Accepted" in ledger_view.page(report, "board", {}, True)
+
+
+def test_feedback(conn):
+    with db.transaction(conn, CFG) as c:
+        activities.handle(c, "Spent 35 minutes running", NOW, CFG, 1)
+        activities.handle(c, "/board", NOW, CFG, 2)
+        assert "updated locally" in activities.handle(
+            c, "/board feedback 1 dismiss", NOW, CFG, 3
+        )
+        assert "dismiss" in activities.handle(c, "/board feedback", NOW, CFG, 4)
+        assert not board.create(c, CFG, DAY, True)["choices"]
+        activities.handle(c, "/board feedback reset", NOW, CFG, 5)
+        assert board.create(c, CFG, DAY, True)["choices"]
+        assert board.history(c)[0]["choices"][0]["status"] == "proposed"
+
+
+def test_workouts(conn):
+    with db.transaction(conn, CFG) as c:
+
+        def say(n, text):
+            return activities.handle(c, text, NOW, CFG, n)
+
+        say(1, "Spent 35 minutes running")
+        assert "not a running target" in say(
+            2, "Does football count towards my exercise target?"
+        )
+        assert "previous month" in say(
+            3, "How does this month compare with last month?"
+        )
+        for i in range(3):
+            activities.handle(
+                c,
+                "Spent the last 30 minutes running",
+                NOW - timedelta(days=i + 1),
+                CFG,
+                10 + i,
+            )
+        print(say(20, "/fitness"))

@@ -62,6 +62,7 @@ def test_reconcile(conn):
         activities.handle(c, "Spent 30 minutes running", day, cfg, 1)
         manual = w.manual(c, cfg, day.date())
         assert w.reconcile([], [row], manual)[1] == ["review manual"]
+        assert "1 imports withheld" in w.summary([row], day.date(), cfg.zone, manual)
         assert not c.execute("select * from ai_usage").fetchall()
 
 

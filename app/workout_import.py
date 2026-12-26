@@ -93,7 +93,7 @@ def manual(c, cfg, day):
     ).fetchall()
 
 
-def reconcile(prior, incoming, manual_rows=(), replace=None):
+def reconcile(prior, incoming, manual_rows=(), replace=None, zone=None):
     # No silent merge. Even cross-sport overlaps need review.
     accepted = {r.key: r for r in prior}
     if replace and (
@@ -117,7 +117,11 @@ def reconcile(prior, incoming, manual_rows=(), replace=None):
         elif any(
             (a < r["end_at"] and b > r["start_at"])
             if r["start_at"] and r["end_at"]
-            else r["day"] == datetime.fromisoformat(row.start).date()
+            else (
+                a.astimezone(zone).date() <= r["day"] <= b.astimezone(zone).date()
+                if zone
+                else r["day"] == datetime.fromisoformat(row.start).date()
+            )
             for r in manual_rows
         ):
             status = "review manual"
@@ -145,10 +149,25 @@ def save(path, rows):
             Path(stream.name).unlink(missing_ok=True)
 
 
+def summary(rows, day, zone, manual_rows=()):
+    first = day - timedelta(days=27)
+    period = [r for r in rows if first <= r.interval[0].astimezone(zone).date() <= day]
+    included, _ = reconcile([], period, manual_rows, zone=zone)
+    manual_count = sum(first <= r["day"] <= day for r in manual_rows)
+    elapsed = (
+        sum((r.interval[1] - r.interval[0]).total_seconds() for r in included) / 60
+    )
+    return (
+        f"{first} – {day} · {len(included)} imported sessions ({sum(r.sport == 'run' for r in included)} runs), {elapsed:g} imported elapsed minutes. "
+        f"{manual_count} manual sessions in comparison · {len(period) - len(included)} imports withheld for review. "
+        "No changes to Aurora totals."
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "action", choices=["validate", "preview", "import", "list", "remove"]
+        "action", choices=["validate", "preview", "import", "list", "remove", "summary"]
     )
     parser.add_argument("file", nargs="?", type=Path)
     parser.add_argument("--store", type=Path)
@@ -184,13 +203,20 @@ def main():
         fcntl.flock(directory, fcntl.LOCK_EX)
         prior = read(store) if store.exists() else []
         manual_rows = []
+        zone = UTC
         if args.check_manual:
             from . import db
             from .config import Settings
 
             cfg = Settings.load()
             with db.connect() as conn, db.transaction(conn, cfg, readonly=True) as c:
-                manual_rows = manual(c, cfg, datetime.now(cfg.zone).date())
+                zone = cfg.zone
+                manual_rows = manual(c, cfg, datetime.now(zone).date())
+        if args.action == "summary":
+            if not args.check_manual:
+                print("Imports only · UTC · manual records unchecked")
+            print(summary(prior, datetime.now(zone).date(), zone, manual_rows))
+            return
         if args.action == "list":
             for row in prior:
                 print(row.describe(args.units))
@@ -206,7 +232,7 @@ def main():
             print(
                 "Manual records unchecked. Keep these observations separate from Aurora totals."
             )
-        kept, statuses = reconcile(prior, incoming, manual_rows, args.key)
+        kept, statuses = reconcile(prior, incoming, manual_rows, args.key, zone)
         for row, status in zip(incoming, statuses, strict=True):
             print(status, row.describe(args.units))
         if any(s.startswith("review") for s in statuses):

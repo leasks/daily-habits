@@ -136,8 +136,8 @@ mobile-access-check:
 profile-demo:
 	@scripts/disposable.sh -s tests/test_ten.py::test_profile tests/test_adviser_ai.py::test_perspective
 insights-demo:
-	@scripts/disposable.sh -s tests/test_ten.py::test_insights tests/test_ten.py::test_numbered
+	@scripts/disposable.sh -s tests/test_ten.py::test_insights tests/test_ten.py::test_numbered tests/test_ten.py::test_synthetic_month
 fitness-demo:
-	@scripts/disposable.sh -s tests/test_ten.py::test_motion tests/test_board.py::test_personal_week
+	@scripts/disposable.sh -s tests/test_ten.py::test_motion tests/test_ten.py::test_workouts
 fitness-import-demo:
 	@$(PY) -m pytest -qs tests/test_workout_import.py::test_transfer
