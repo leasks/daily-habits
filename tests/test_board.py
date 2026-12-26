@@ -191,3 +191,20 @@ def test_included_call(conn):
         ]
         activities.undo(c)
         assert c.execute("SELECT minutes FROM activities").fetchone()["minutes"] == 60
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("How's my running going?", "Fitness Coach"),
+        ("Which of my objectives am I neglecting?", "Strategy Adviser"),
+        ("What should I prioritise next week?", "Fitness Coach"),
+        ("Get the board's view on this.", "Engineering Manager"),
+        ("Ask the engineering manager what is worth building.", "Engineering Manager"),
+        ("What could I delegate at work?", "Work Strategist"),
+        ("What do I need to sort out before the weekend?", "Family and Home PA"),
+    ],
+)
+def test_dispatch(conn, text, expected):
+    with db.transaction(conn, CFG) as c:
+        assert expected in activities.handle(c, text, NOW, CFG, 1)

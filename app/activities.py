@@ -461,16 +461,6 @@ def respond(c, text, now, cfg, ref, source, state, reply):
     if answer := holidays.respond(c, day, phrase, old, state):
         state["_reason"] = "private"
         return answer
-    from . import board
-
-    if (
-        text.startswith("/")
-        or not any(
-            old.get(k)
-            for k in ("compose", "work_input", "interview", "placing", "batch")
-        )
-    ) and (answer := board.respond(c, cfg, day, text, state)):
-        return answer
     if old.get("placing") and phrase == "change time":
         return reconcile.respond(c, phrase, now, cfg, old, state)
     if old.get("batch") and phrase == "review activities":
@@ -496,6 +486,16 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             if state.get("mail_ids"):
                 state["_reason"] = "mail_private"
             return msg
+    from . import board
+
+    if (
+        text.startswith("/")
+        or not any(
+            old.get(k)
+            for k in ("compose", "work_input", "interview", "placing", "batch")
+        )
+    ) and (answer := board.respond(c, cfg, day, text, state)):
+        return answer
     if msg := menus.respond(c, cmd, arg, day, cfg, state):
         return msg
     if not any(old.get(k) for k in ("placing", "batch", "work_input", "interview")):

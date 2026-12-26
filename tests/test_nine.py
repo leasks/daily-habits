@@ -70,3 +70,26 @@ def test_context_veto():
             {"evidence": {"activity1": [{"automation": False}]}},
             CFG,
         )
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "Automate the process",
+        "Measure 10 hours saved",
+        "Compare scripts",
+        "Compare https://example.invalid",
+        "Compare delegation costs",
+    ],
+)
+def test_reject_unbounded_experiments(claim):
+    from app.assessment import Experiment
+
+    with pytest.raises(ValueError):
+        Experiment(
+            trial="simplify",
+            confidence="low",
+            reference="summary",
+            hypothesis="Repeated effort may hide duplication.",
+            comparison=claim,
+        ).detail()

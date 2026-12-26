@@ -73,9 +73,7 @@ def route(text):
         s,
     ):
         return ()
-    if re.search(
-        r"board.s view|across all areas|prioritise next week|am i neglecting", s
-    ):
+    if re.search(r"board.s view|across all areas|prioritise next week", s):
         return tuple(REGISTRY)
     if re.search(r"exercise|running|fitness|exercised|my runs", s):
         return ("fitness", "family", "work") if "make time" in s else ("fitness",)
@@ -316,7 +314,7 @@ def assess(key, day, packet):
         return report(
             summary
             + f" · {total(admin)} min reporting/admin · {total([r for r in rows if r[5]])} min meetings (may overlap).",
-            "Measure one repeated admin step before delegating."
+            "Measure one repeated admin step and check if it is necessary."
             if len(admin) > 1
             else "",
             ids,
