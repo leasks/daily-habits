@@ -1,10 +1,11 @@
-"""One immutable set of proposals per local board week. No execution authority."""
+"""One auditable set of proposals per local board week. No execution authority."""
 
 import json
+import re
 from dataclasses import asdict
 from datetime import date
 
-from . import buttons, holidays
+from . import buttons, holidays, memory, reasoning
 from .specialists import DAY, REGISTRY, consult, enabled, route
 
 TOPICS = {
@@ -52,39 +53,96 @@ def save(c, m):
     (SELECT key FROM user_preferences WHERE key LIKE ':board:%' ORDER BY key DESC OFFSET 52)""")
 
 
+def start(cfg, day):
+    return str(day - ((day.weekday() - cfg.board_day) % 7) * DAY)
+
+
+def current(c, cfg, day):
+    last = history(c, 1)
+    return last[0] if last and last[0]["week"] >= start(cfg, day) else None
+
+
+def objective(c, key):
+    return memory.pref(c, "adviser:" + key)
+
+
+def rank(reports, previous, goals):
+    """Sort by evidence bands, then stable identifiers. Prior actions survive omission."""
+    choices = []
+    for r in reports:
+        if not r.suggestion:
+            continue
+        key = r.specialist
+        last = next(
+            (p for m in previous for p in m["choices"] if p["key"] == key), None
+        )
+        stamp = reasoning.digest([r.references, r.metrics, goals.get(key)])
+        score = r.priority
+        reasons = [r.reason]
+        if (
+            last
+            and last["status"] in ("rejected", "withdrawn", "completed")
+            and last.get("basis") == stamp
+        ):
+            continue
+        if last and last["status"] in ("accepted", "in progress"):
+            # Progress is reviewed separately. Do not ask for a second acceptance.
+            continue
+        if last and last["status"] == "deferred":
+            reasons.append("deferred previously")
+            score = max(0, score - 1)
+        if goals.get(key):
+            reasons.append("your stated objective")
+            score = max(score, 3)
+        choices.append(
+            {
+                "key": key,
+                "text": r.suggestion,
+                "status": "proposed",
+                "events": [],
+                "reason": " · ".join(reasons),
+                "band": score,
+                "basis": stamp,
+            }
+        )
+    return sorted(choices, key=lambda p: (-p["band"], p["key"]))
+
+
 def synthesis(reports):
     active = {r.specialist for r in reports if r.suggestion}
     if {"fitness", "work"} <= active:
-        return "Try simplifying repeated administration to protect exercise without displacing family time. The records cannot establish cause."
+        return "Check whether a repeated work step could be simplified to protect exercise without displacing family time. The records cannot establish cause."
     if {"learning", "engineering"} <= active:
-        return "Separate the value of learning from any time saved. Test a simpler alternative before committing more development time."
+        return "Enjoyable learning has value in itself. Compare development effort with verified results before commissioning more work."
+    if {"fitness", "family"} <= active:
+        return "Check commitments before choosing an exercise window. Missing diary entries do not guarantee availability."
     if active:
-        return next(r.suggestion for r in reports if r.suggestion)
-    return "Too little evidence to recommend a change."
+        return min(
+            (r for r in reports if r.suggestion),
+            key=lambda r: (-r.priority, r.specialist),
+        ).suggestion
+    return "Too little evidence to recommend a change. Which outcome matters most this week?"
 
 
 def create(c, cfg, day, preview=False):
-    week = str(day - ((day.weekday() - cfg.board_day) % 7) * DAY)
-    previous = history(c)
-    if previous and previous[0]["week"] == week and not preview:
-        return previous[0]
-    reports = consult(c, cfg, day, REGISTRY)
-    choices = [
-        {"key": r.specialist, "text": r.suggestion, "status": "proposed", "events": []}
-        for r in reports
-        if r.suggestion
-    ][: cfg.board_max_priorities]
+    if not preview:
+        c.execute("SELECT pg_advisory_xact_lock(817361)")
+        if existing := current(c, cfg, day):
+            return existing
+    previous = [m for m in history(c, 52) if m["week"] < start(cfg, day)]
+    reports = consult(c, cfg, day, sorted(REGISTRY))
+    goals = {r.specialist: objective(c, r.specialist) for r in reports}
+    ranked = rank(reports, previous, goals)
     m = {
         "day": str(day),
-        "week": week,
+        "week": start(cfg, day),
         "reports": [asdict(r) for r in reports],
-        "choices": choices,
+        "choices": ranked[: cfg.board_max_priorities],
+        "alternatives": ranked[cfg.board_max_priorities :],
         "summary": synthesis(reports),
         "revision": 0,
     }
     if not preview:
-        if previous and week < previous[0]["week"]:
-            return previous[0]
         save(c, m)
     return m
 
@@ -97,28 +155,69 @@ def visible(c, cfg, day):
 def decisions(m, allowed):
     return [
         f"{i}. {p['text']} · {p['status']}"
+        + (" · " + p["reason"] if p.get("reason") else "")
+        + (" · review " + p["review"] if p.get("review") else "")
         + (" (no progress evidence yet)" if p["status"] == "accepted" else "")
         for i, p in enumerate(m["choices"], 1)
         if p["key"] in allowed
     ]
 
 
+def details(m, allowed):
+    lines = ["Evidence and competing priorities · " + m["day"]]
+    for r in m["reports"]:
+        if r["specialist"] in allowed:
+            lines.append(
+                REGISTRY[r["specialist"]].name
+                + " · "
+                + r["period"]
+                + "\n"
+                + r["observation"]
+            )
+    lines.extend(
+        "Also considered · " + p["text"] + " " + p["reason"]
+        for p in m.get("alternatives", [])
+        if p["key"] in allowed
+    )
+    return "\n".join(lines)
+
+
 def render(c, cfg, day, m, state=None):
     allowed = visible(c, cfg, day)
+    reports = [r for r in m["reports"] if r["specialist"] in allowed]
     lines = ["Weekly board meeting · " + m["day"] + " · local"]
-    if all(r["specialist"] in allowed for r in m["reports"]):
-        lines.append(m["summary"])
-    lines.extend(
-        REGISTRY[r["specialist"]].name + " · " + r["observation"]
-        for r in m["reports"]
-        if r["specialist"] in allowed
-    )
-    lines += ["Priorities · acceptance records intent only", *decisions(m, allowed)]
+    if len(reports) == len(m["reports"]):
+        lines.append("Chair · " + m["summary"])
+    for r in reports:
+        if (
+            r["references"]
+            or r["suggestion"]
+            or (r.get("metrics") or {}).get("verified") is not None
+        ):
+            lines.append(
+                REGISTRY[r["specialist"]].name
+                + " · "
+                + (r.get("summary") or r["observation"])
+            )
+        elif r["completeness"] == "unavailable":
+            lines.append(REGISTRY[r["specialist"]].name + " · evidence unavailable")
+    items = decisions(m, allowed)
+    if items:
+        lines += ["Priorities · acceptance records intent only", *items]
+        if any(r["specialist"] == "learning" and r["suggestion"] for r in reports):
+            lines.append(
+                "Challenge · How much learning time would you keep even if it recovered no time elsewhere?"
+            )
+        else:
+            lines.append("Challenge · What could you leave out to make room?")
+    else:
+        lines.append("No new priorities justified.")
     previous = next((x for x in history(c) if x["week"] < m["week"]), None)
     if previous and (prior := decisions(previous, allowed)):
-        lines += ["Previous decisions", *prior]
+        lines += ["Previous decisions · owner reports", *prior]
     if state is not None:
         state["meeting"] = [m["week"], m["revision"]]
+        state["advisers"] = [p["key"] for p in m["choices"] if p["key"] in allowed]
         for i, p in enumerate(m["choices"], 1):
             if p["key"] not in allowed:
                 continue
@@ -133,6 +232,7 @@ def render(c, cfg, day, m, state=None):
             )
         buttons.add(
             state,
+            ("Evidence and alternatives", "board details"),
             ("Previous meeting", "board previous"),
             ("Fresh preview", "board preview"),
         )
@@ -140,7 +240,15 @@ def render(c, cfg, day, m, state=None):
 
 
 def callback(c, cfg, day, old, state, value):
-    if value in ("previous", "preview"):
+    if value == "goal":
+        from .activities import remember
+
+        key, prior, value = old["goal_draft"]
+        if not enabled(cfg, key) or objective(c, key) != prior:
+            return "Preference changed. Please review it again."
+        remember(c, ":adviser:" + key, value)
+        return "Saved locally." if value else "Objective removed."
+    if value in ("previous", "preview", "details"):
         return respond(c, cfg, day, "/board " + value, state)
     meetings = history(c)
     if not meetings:
@@ -155,7 +263,11 @@ def callback(c, cfg, day, old, state, value):
     p = m["choices"][int(i) - 1]
     if p["key"] not in visible(c, cfg, day):
         return "Review unavailable."
-    if action == "modify":
+    if action == "revise":
+        p["text"], p["review"] = old["revision_draft"]
+        p["status"] = "proposed"
+        p.setdefault("changes", []).append([str(day), p["text"], p["review"]])
+    elif action == "modify":
         original = next(
             r["suggestion"] for r in m["reports"] if r["specialist"] == p["key"]
         )
@@ -169,8 +281,58 @@ def callback(c, cfg, day, old, state, value):
     return render(c, cfg, day, m, state)
 
 
-def respond(c, cfg, day, text, state):
+def proposal(c, key, value, state):
+    if len(value) > 160:
+        return "Please shorten the objective to 160 characters."
+    state["goal_draft"] = [
+        key,
+        objective(c, key),
+        "" if value.lower() == "remove" else value,
+    ]
+    state["_reason"] = "private"
+    buttons.add(state, ("Confirm", "board goal"), ("Cancel", "page home"))
+    return (
+        f"{REGISTRY[key].name} · replace the local objective with {value}?"
+        if value.lower() != "remove"
+        else "Remove this local objective?"
+    )
+
+
+def respond(c, cfg, day, text, state, old=None):
     s = text.lower().strip()
+    old = old or {}
+    if s in ("is the builder running", "is the builder running?"):
+        n = c.execute(
+            "SELECT count(*) n FROM engineering_jobs WHERE status='running'"
+        ).fetchone()["n"]
+        state["_reason"] = "private"
+        return (
+            f"{n} running engineering jobs in Aurora. Host process state is unverified."
+        )
+    if s == "/board details":
+        last = history(c, 1)
+        state["_reason"] = "board"
+        return details(last[0], visible(c, cfg, day)) if last else "No saved meeting."
+    if match := re.fullmatch(r"/(\w+) goal(?: (.+))?", text.strip(), re.IGNORECASE):
+        key = match[1].lower()
+        if key in REGISTRY:
+            if not enabled(cfg, key):
+                return "Adviser disabled."
+            if not match[2]:
+                return (
+                    objective(c, key)
+                    or "No local objective. Add one after the command."
+                )
+            return proposal(c, key, match[2], state)
+    if re.fullmatch(
+        r"i (?:would like|want) to run (?:one|two|three|four|five|six|seven|[1-7]) times? (?:a|per) week[.]?",
+        s,
+    ):
+        return (
+            proposal(c, "fitness", text, state)
+            if enabled(cfg, "fitness")
+            else "Fitness is disabled."
+        )
     if s == "/agents":
         last = history(c, 1)
         lines = [
@@ -187,8 +349,7 @@ def respond(c, cfg, day, text, state):
                 buttons.add(state, (spec.name, "run " + key))
         buttons.add(state, ("Weekly board", "run board"), ("Aurora", "page home"))
         return "\n".join(
-            lines
-            + ["One review per question. Configure SPECIALISTS_DISABLED on the server."]
+            lines + ["Try /fitness goal or /board details. Use /menu to return."]
         )
     if s.split(" ", 1)[0] == "/board":
         state["_reason"] = "board"

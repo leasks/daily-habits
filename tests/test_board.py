@@ -139,6 +139,7 @@ def test_personal_week(conn):
 )
 def test_decisions(conn, verb, status):
     with db.transaction(conn, CFG) as c:
+        activities.handle(c, "Spent 45 minutes running", NOW, CFG, 1)
         m = board.create(c, CFG, DAY)
         board.callback(c, CFG, DAY, {"meeting": [m["week"], 0]}, {}, verb + " 1")
         choice = board.history(c)[0]["choices"][0]

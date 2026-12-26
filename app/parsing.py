@@ -363,6 +363,27 @@ def parse(text, now, cfg):
         ):
             a.kind = "note"
             a.status = "OBSERVED"
+        from . import participation
+
+        evidence = participation.classify(title, a.category, a.topic)
+        if (
+            evidence == "learning"
+            and a.kind in ("note", "preference")
+            and re.match(r"^(?:read a |really enjoyed learning|i read a )", s)
+        ):
+            a.kind, a.status = "activity", "CONFIRMED"
+        if (
+            evidence
+            and evidence != "learning"
+            and a.category in ("Other", "Learning and creativity")
+        ):
+            a.category = participation.HEALTH
+        if (
+            not evidence
+            and a.category in (participation.HEALTH, participation.LEARNING)
+            and re.search(r"\b(?:running|reading|walking)\b", s)
+        ):
+            a.category = "Administration" if a.topic == "email" else "Other"
         if re.search(r"daughter|son\b|family", s):
             a.category = "Family and relationships"
         if "idea" in s or s.startswith(("could we ", "what if ")):

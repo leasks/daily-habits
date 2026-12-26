@@ -105,6 +105,11 @@ def tick(c, cfg, now):
             or memory.mode(c, cfg, day) == "quiet"
         ):
             continue
+        if name == "weekly" and cfg.board_enabled:
+            from . import board
+
+            if memory.mode(c, cfg, day) == "quiet" or board.current(c, cfg, day):
+                continue
         if c.execute(
             "INSERT INTO scheduled_job_runs(user_id,job,day) VALUES(aurora_uid(),%s,%s) ON CONFLICT DO NOTHING",
             (name, day),
@@ -115,19 +120,9 @@ def tick(c, cfg, now):
             expires = (target + timedelta(hours=2)).astimezone(UTC)
             ref = f"job:{name}:{day}"
             if name == "weekly" and cfg.board_enabled:
-                from . import board
-
-                previous = board.history(c, 1)
-                if (
-                    memory.mode(c, cfg, day) == "quiet"
-                    or previous
-                    and previous[0]["day"] == str(day)
-                ):
-                    continue
                 state = {}
                 meeting = board.create(c, cfg, day)
-                if meeting["day"] != str(day):
-                    continue
+
                 response = board.render(c, cfg, day, meeting, state)
                 buttons.build(state)
                 state["digest"] = briefings.fingerprint(response)
@@ -161,6 +156,10 @@ def tick(c, cfg, now):
                     prior
                     and prior["response"].splitlines()[1:] == response.splitlines()[1:]
                 ):
+                    c.execute(
+                        "DELETE FROM scheduled_job_runs WHERE job=%s AND day=%s",
+                        (name, day),
+                    )
                     continue
             if name == "evening":
                 plans = [

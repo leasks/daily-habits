@@ -434,6 +434,11 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
             not in ("work_private", "mail_private", "private", "deterministic")
         ),
     )
+    if state.get("advisers"):
+        c.execute(
+            "UPDATE reply_metrics SET evidence=%s WHERE ref=%s",
+            (Jsonb(dict.fromkeys(state["advisers"], 1)), str(ref)),
+        )
     memory.record(
         c,
         ref,
@@ -494,7 +499,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             old.get(k)
             for k in ("compose", "work_input", "interview", "placing", "batch")
         )
-    ) and (answer := board.respond(c, cfg, day, text, state)):
+    ) and (answer := board.respond(c, cfg, day, text, state, old)):
         return answer
     if msg := menus.respond(c, cmd, arg, day, cfg, state):
         return msg

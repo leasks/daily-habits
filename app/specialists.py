@@ -3,10 +3,12 @@
 import re
 from collections import Counter
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
+from typing import NamedTuple
 
 from . import fitness, holidays, review
 from .parsing import Activity
+from .participation import classify
 
 DAY = timedelta(days=1)
 
@@ -54,6 +56,10 @@ class Assessment:
     privacy: str = "local"
     ai_used: bool = False
     cost: int = 0
+    reason: str = ""
+    priority: int = 0
+    summary: str = ""
+    metrics: dict | None = None
 
 
 def enabled(cfg, key):
@@ -65,124 +71,138 @@ def enabled(cfg, key):
 
 
 def route(text):
-    s = text.lower().strip().rstrip("?.")
+    s = text.casefold().strip().rstrip("?.")
     if s.startswith("/"):
         return (s[1:],) if s[1:] in REGISTRY else ()
+    if s.startswith("did ") and not s.startswith("did i "):
+        return ()
     if not re.match(
-        r"^(ask|get|give|help|how|why|which|what|is|review|where|am|when|should|could|can)\b",
+        r"^(ask|get|give|help|how|why|which|what|is|review|where|am|when|should|could|can|do|did|have|would)\b",
         s,
     ):
         return ()
-    if re.search(r"board.s view|across all areas|prioritise next week", s):
-        return tuple(REGISTRY)
-    if re.search(r"exercise|running|fitness|exercised|my runs", s):
-        return ("fitness", "family", "work") if "make time" in s else ("fitness",)
+    if re.search(
+        r"\b(?:builder|software running|tests? running|running (?:tests?|reports?|late|a meeting)|server|process|service|timer|commands?)\b",
+        s,
+    ):
+        return ()
+    if re.search(
+        r"board.s view|board recommend|across all areas|prioritise next week|spending too much time|recover .*hours?",
+        s,
+    ):
+        return tuple(sorted(REGISTRY))
+    if re.search(
+        r"\b(?:exercis(?:e|ed|ing)|runs?|ran|running|jogging|fitness|workouts?|runna)\b",
+        s,
+    ):
+        return (
+            ("fitness", "family", "work")
+            if re.search("make time|stop me|fit in|prevent", s)
+            else ("fitness",)
+        )
     if "aurora" in s and re.search("worth|investment", s):
         return ("learning", "engineering", "strategy")
     for key, pattern in [
-        ("family", "family pa|before the weekend|family arrangements"),
-        ("work", "work strategist|delegate at work|workload"),
+        (
+            "family",
+            "family pa|before the weekend|family arrangements|impact on my family",
+        ),
+        ("work", "work strategist|delegate at work|workload|work.*delegat"),
         ("learning", "development coach|learning progress"),
         ("engineering", "engineering manager|worth building"),
-        ("strategy", "objectives.*neglect|strategy adviser"),
+        ("strategy", "objectives.*neglect|strategy adviser|progress.*goals"),
     ]:
         if re.search(pattern, s):
             return (key,)
     return ()
 
 
-SPORTS = {
-    "run": r"run|running|jog|jogging",
-    "walk": "walk|walking",
-    "ride": "cycle|cycling|bike|ride",
-    "swim": "swim|swimming",
-    "gym": "gym|workout|exercise|strength",
-}
-LEARN = "learning|reading|coding|programming|aurora|software development"
+class Sample(NamedTuple):
+    id: int
+    day: date
+    minutes: int | None
+    kind: str
+    enjoyed: bool
+    meeting: bool
+    estimated: bool
+
+
+def samples(c, source, day, *, external=False):
+    work = source == "workday"
+    rows = c.execute(
+        """SELECT a.*,EXISTS(SELECT FROM activity_events e WHERE e.activity_id=a.id
+        AND e.action='category' AND NOT e.undone) AS corrected
+        FROM activities a WHERE NOT cancelled AND day BETWEEN %s AND %s
+        AND source_type=ANY(%s) AND (NOT %s OR NOT ai_excluded) ORDER BY day DESC,id DESC""",
+        (
+            day - DAY * (55 if source == "exercise" else 6),
+            day,
+            ["workday"] if work else ["text", "voice"],
+            external,
+        ),
+    )
+    result = []
+    for raw in rows:
+        a = Activity.model_validate(raw)
+        if work:
+            if not review.eligible(a) or not a.minutes:
+                continue
+            kind = (
+                "admin"
+                if a.topic == "reporting"
+                or a.category in ("Administration", "Reporting")
+                else "other"
+            )
+        else:
+            if (
+                a.status != "CONFIRMED"
+                or a.all_day
+                or a.work_band
+                or a.work_subset
+                or a.relation in ("inside", "overlap")
+                or a.kind not in ("activity", "achievement", "reflection", "friction")
+            ):
+                continue
+            if external and re.search(
+                r"@|https?://|confidential|private|medical|heart rate|strava|healthkit|password|\bgps\b|\bemail",
+                a.title,
+                re.IGNORECASE,
+            ):
+                continue
+            kind = classify(a.title, a.category, a.topic, owner=raw["corrected"])
+            if not kind or (kind == "learning") != (source == "learning"):
+                continue
+        result.append(
+            Sample(
+                a.id,
+                a.day,
+                a.minutes,
+                kind,
+                a.enjoyment is True,
+                a.work_format == "Meeting",
+                review.uncertain(a),
+            )
+        )
+    if source == "exercise":
+        timed = [
+            fitness.Workout(str(w.id), w.day, w.minutes, w.kind, w.enjoyed, w.estimated)
+            for w in result
+            if w.minutes
+        ]
+        unique = fitness.reconcile(timed, day - 55 * DAY, day)
+        valid = {int(w.identity) for w in unique}
+        result = [w for w in result if w.minutes is None or w.id in valid]
+    return result
 
 
 def project(c, key, source, day):
     if source not in REGISTRY[key].sources:
         raise PermissionError(source)
     if source in ("exercise", "learning", "workday"):
-        work = source == "workday"
-        pattern = (
-            ".*"
-            if work
-            else r"\m("
-            + ("|".join(SPORTS.values()) if source == "exercise" else LEARN)
-            + r")\M"
-        )
-        rows = c.execute(
-            """SELECT * FROM activities WHERE NOT cancelled AND day BETWEEN %s AND %s
-        AND source_type=ANY(%s) AND title ~* %s ORDER BY day DESC,id DESC""",
-            (
-                day - DAY * (55 if source == "exercise" else 6),
-                day,
-                ["workday"] if work else ["text", "voice"],
-                pattern,
-            ),
-        )
-        result = []
-        for a in review.evidence(Activity.model_validate(r) for r in rows):
-            if source == "exercise" and re.search(
-                r"\b(?:run (?:the |a )?(?:report|test|script|meeting|errands)|running (?:a |the )?(?:meeting|report|test|script|late|errands)|walk through|exercise plan|planning a run)\b",
-                a.title,
-                re.IGNORECASE,
-            ):
-                continue
-            if not a.minutes:
-                continue
-            kind = (
-                next(
-                    (
-                        k
-                        for k, v in SPORTS.items()
-                        if re.search(r"\b(" + v + r")\b", a.title, re.IGNORECASE)
-                    ),
-                    "other",
-                )
-                if source == "exercise"
-                else source
-            )
-            if work:
-                kind = (
-                    "admin"
-                    if a.topic in ("admin", "reporting")
-                    or a.category in ("Administration", "Reporting")
-                    else "other"
-                )
-            result.append(
-                (
-                    a.id,
-                    a.day,
-                    a.minutes,
-                    kind,
-                    a.enjoyment is True,
-                    a.work_format == "Meeting",
-                    review.uncertain(a),
-                )
-            )
-        if source == "exercise":
-            workouts = [
-                fitness.Workout(str(i), d, m, k, e, u) for i, d, m, k, e, _, u in result
-            ]
-            return [
-                (
-                    int(w.identity),
-                    w.day,
-                    w.minutes,
-                    w.sport,
-                    w.enjoyed,
-                    False,
-                    w.estimated,
-                )
-                for w in fitness.reconcile(workouts, day - 55 * DAY, day)
-            ]
-        return result
+        return samples(c, source, day)
     if source == "plans":
         return c.execute(
-            """SELECT a.id,coalesce(k.due,a.day) AS day,a.start_at,a.end_at FROM activities a
+            """SELECT a.id,coalesce(k.due,a.day) AS day,a.start_at,a.end_at,k.due IS NOT NULL AS deadline FROM activities a
         LEFT JOIN commitments k ON k.activity_id=a.id WHERE NOT a.cancelled AND
         ((a.source_type='calendar' AND a.status='PLANNED') OR (NOT k.done AND NOT k.muted AND k.due IS NOT NULL))
         AND coalesce(k.due,a.day) BETWEEN %s AND %s ORDER BY day,a.id""",
@@ -215,8 +235,18 @@ def assess(key, day, packet):
     rows = packet[REGISTRY[key].sources[0]]
     period = f"{day - 6 * DAY} – {day}"
 
-    def report(msg, action="", ids=()):
-        return Assessment(key, period, tuple(ids)[:20], msg, action)
+    def report(msg, action="", ids=(), reason="", priority=0, summary="", **metrics):
+        return Assessment(
+            key,
+            period,
+            tuple(ids)[:24],
+            msg,
+            action,
+            reason=reason,
+            priority=priority,
+            summary=summary or msg,
+            metrics=metrics,
+        )
 
     if key == "family":
         period = f"{day + DAY} – {day + 7 * DAY}"
@@ -237,20 +267,37 @@ def assess(key, day, packet):
                 for t in rows[:i]
             )
         )
+        soon = any(r["deadline"] and r["day"] <= day + 2 * DAY for r in rows)
         return report(
             f"{len(rows)} upcoming plan{'s' if len(rows) != 1 else ''} · first {rows[0]['day']:%a %d %b} · {clashes} possible clashes.",
-            "Check overlapping plans." if clashes else "Confirm the next arrangement.",
+            "Review the approaching deadline."
+            if soon
+            else "Resolve overlapping plans."
+            if clashes
+            else "Confirm the next arrangement.",
             [r["id"] for r in rows],
+            "due within two days"
+            if soon
+            else "overlapping plans"
+            if clashes
+            else "upcoming plans",
+            5 if soon else 4 if clashes else 2,
+            plans=len(rows),
+            clashes=clashes,
+            deadline=soon,
         )
     if key == "strategy":
+        if not rows:
+            return report(
+                "No explicit objectives found. Which outcome would you like to protect?"
+            )
         return report(
-            f"{len(rows)} current goals or priorities. Progress needs your judgement."
-            if rows
-            else "No explicit objectives found.",
-            "Choose one goal to protect."
-            if rows
-            else "Name one objective for the week.",
+            f"{len(rows)} current goals or priorities. Progress needs your judgement.",
+            "Choose one goal to protect.",
             rows,
+            "confirmed objective",
+            3,
+            goals=len(rows),
         )
     if key == "engineering":
         counts, net = rows
@@ -262,75 +309,118 @@ def assess(key, day, packet):
                 else "No current verified trial result."
             ),
             "Test a simpler process before building." if counts["cases"] else "",
+            reason="open improvement case",
+            priority=2,
+            cases=counts["cases"],
+            jobs=counts["jobs"],
+            verified=net,
         )
-    ids = [r[0] for r in rows]
-
-    def total(rs):
-        return sum(r[2] for r in rs)
 
     def days(rs):
-        return len({r[1] for r in rs})
+        return len({r.day for r in rs})
+
+    def total(rs):
+        return sum(r.minutes or 0 for r in rs)
+
+    def duration(rs):
+        missing = sum(r.minutes is None for r in rs)
+        return (
+            (
+                f"{total(rs)} min"
+                if missing < len(rs) or not missing
+                else "duration unknown"
+            )
+            + (" including estimates" if any(r.estimated for r in rs) else "")
+            + (f" · {missing} untimed" if missing else "")
+        )
 
     if key == "fitness":
         period = f"{day - 55 * DAY} – {day}"
         goals = len(packet["fitness goals"])
         lines = [f"{goals} recorded fitness goals · Strava offline."]
-        for n in (7, 28):
-            current = [r for r in rows if (day - r[1]).days < n]
-            previous = [r for r in rows if n <= (day - r[1]).days < 2 * n]
+        week = [r for r in rows if (day - r.day).days <= day.weekday()]
+        month = [r for r in rows if r.day >= day.replace(day=1)]
+        for label, rs in (("Calendar week", week), ("Month to date", month)):
             lines.append(
-                f"{n} days · {len(current)} sessions on {days(current)} days, {total(current)} min. Previous {n} · {len(previous)} sessions, {total(previous)} min."
+                f"{label} · {len(rs)} sessions ({sum(r.kind == 'run' for r in rs)} runs), {duration(rs)}."
+            )
+        recent = [r for r in rows if (day - r.day).days < 7]
+        prior = [r for r in rows if 7 <= (day - r.day).days < 14]
+        for n in (7, 28):
+            current = [r for r in rows if (day - r.day).days < n]
+            previous = [r for r in rows if n <= (day - r.day).days < 2 * n]
+            lines.append(
+                f"Rolling {n} days · {len(current)} sessions on {days(current)} days, {duration(current)}. Previous {n} · {len(previous)} sessions, {duration(previous)}."
             )
         if current:
-            types = Counter(r[3] for r in current)
+            types = Counter(r.kind for r in current)
+            weekdays = Counter(r.day.strftime("%a") for r in current)
             lines.append(
                 "Last 28 days · "
                 + ", ".join(f"{k} {v}" for k, v in types.items())
-                + f" · {sum(r[4] for r in current)} marked enjoyable. Latest {current[0][1]:%a %d %b}."
+                + f" · {sum(r.enjoyed for r in current)} marked enjoyable. Latest {current[0].day:%a %d %b}."
             )
-            weekdays = Counter(r[1].strftime("%a") for r in current)
             lines.append(
                 "Days · "
                 + ", ".join(f"{k} {v}" for k, v in weekdays.most_common())
                 + "."
             )
-        if any(r[6] for r in rows):
-            lines.append("Includes estimates.")
-        month = [r for r in rows if r[1] >= day.replace(day=1)]
-        lines.append(f"Month to date · {len(month)} sessions, {total(month)} min.")
         lines.append("Recorded only. Gaps do not imply inactivity.")
+        decline = len(prior) > len(recent)
         return report(
-            " ".join(lines),
-            "Protect a realistic exercise period." if current or goals else "",
-            ids,
+            "\n".join(lines),
+            "Protect a realistic exercise period." if recent or prior or goals else "",
+            [r.id for r in rows],
+            "confirmed fitness goal"
+            if goals
+            else "fewer recent records"
+            if decline
+            else "maintain recent activity",
+            3 if goals else 2 if decline else 1,
+            lines[3],
+            sessions=len(recent),
+            previous=len(prior),
+            goals=goals,
+            runs=sum(r.kind == "run" for r in week),
         )
     if not rows:
-        return report("No eligible timed records this week.")
-    summary = f"{total(rows)} min across {days(rows)} days"
-    if any(r[6] for r in rows):
-        summary += " including estimates"
+        return report("No eligible records this week.")
+    ids = [r.id for r in rows]
+    summary = f"{duration(rows)} across {days(rows)} days"
     if key == "work":
-        admin = [r for r in rows if r[3] == "admin"]
+        admin = [r for r in rows if r.kind == "admin"]
+        repeated = days(admin) > 1
         return report(
             summary
-            + f" · {total(admin)} min reporting/admin · {total([r for r in rows if r[5]])} min meetings (may overlap).",
-            "Measure one repeated admin step and check if it is necessary."
-            if len(admin) > 1
+            + f" · {total(admin)} min reporting/admin on {days(admin)} days · {total([r for r in rows if r.meeting])} min meetings within the total.",
+            "Check which repeated reporting steps are still needed before handing over preparation."
+            if repeated
             else "",
             ids,
+            "administration across multiple days",
+            3 if days(admin) >= 3 else 2,
+            admin_days=days(admin),
+            minutes=total(rows),
         )
+    enjoyed = sum(r.enjoyed for r in rows)
     return report(
-        summary + f" · {sum(r[4] for r in rows)} marked enjoyable.",
-        "Keep a learning block and review its time limit.",
+        summary + f" · {enjoyed} marked enjoyable.",
+        "Keep a learning block and review its time limit."
+        if enjoyed or days(rows) > 1
+        else "",
         ids,
+        "reported enjoyment" if enjoyed else "repeated practice",
+        2 if enjoyed else 1,
+        minutes=total(rows),
+        enjoyed=enjoyed,
     )
 
 
-def consult(c, cfg, day, keys):
+def consult(c, cfg, day, keys, *, explicit=False):
     reports = []
     away = holidays.active(c, day)["away"]
     for key in dict.fromkeys(keys):
-        if not enabled(cfg, key) or (away and key == "work"):
+        if not enabled(cfg, key) or (away and not explicit and key == "work"):
             continue
         try:
             with c.transaction():

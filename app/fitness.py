@@ -28,7 +28,7 @@ def reconcile(workouts, first, last):
             or not w.identity
             or type(w.minutes) is not int
             or not 0 < w.minutes <= 1440
-            or w.sport not in {"run", "walk", "ride", "swim", "gym"}
+            or w.sport not in {"run", "walk", "ride", "swim", "gym", "football"}
         ):
             raise ValueError("Invalid exercise evidence")
         if first <= w.day <= last and unique.setdefault(w.identity, w) != w:
