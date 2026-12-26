@@ -181,12 +181,16 @@ def operational(c, cfg, day, now):
             "proactive",
             "legacy",
             "email",
+            "adviser",
+            "board",
             "opportunity",
         }:
             u["role"] = "other"
     diagnostics.update(
         c.execute(
             """SELECT count(*) FILTER(WHERE generated) assisted,
+       count(*) FILTER(WHERE reason='specialist') specialists,
+       count(*) FILTER(WHERE reason='board') boards,
        count(*) FILTER(WHERE NOT generated) local FROM reply_metrics WHERE delivered IS NOT NULL AND stamp>=%s AND stamp<%s""",
             (month, end),
         ).fetchone()
@@ -254,6 +258,43 @@ def proposals(c, rows, day, cfg):
         if v["status"] != "IDENTIFIED"
     ]
     return ranked, history
+
+
+def board_projection(c, cfg, day):
+    from . import board
+
+    allowed = board.visible(c, cfg, day)
+    names = {k: v.name for k, v in board.REGISTRY.items() if k in allowed}
+    return [
+        {
+            "day": datetime.strptime(m["day"], "%Y-%m-%d").date(),
+            "assisted": m.get("assisted") is True,
+            "review_dates": {
+                names[p["key"]]: datetime.strptime(p["review"], "%Y-%m-%d").date()
+                for p in m["choices"]
+                if p["key"] in names and p.get("review")
+            },
+            "priorities": [
+                (names[p["key"]], p["status"], board.TOPICS[p["key"]])
+                for p in m["choices"]
+                if p["key"] in names
+                and p["status"] in ("proposed", *board.ACTIONS.values())
+            ],
+            "reviews": [
+                (
+                    names[r["specialist"]],
+                    "Unavailable"
+                    if r["completeness"] == "unavailable"
+                    else "Partial records"
+                    if r["references"] or r["suggestion"]
+                    else "Limited evidence",
+                )
+                for r in m["reports"]
+                if r["specialist"] in names
+            ],
+        }
+        for m in board.history(c)
+    ]
 
 
 def collect(conn, cfg, now):
@@ -351,6 +392,7 @@ def collect(conn, cfg, now):
             )
         return {
             "stamp": now,
+            "board": board_projection(c, cfg, day),
             "zone": cfg.timezone,
             "name": label(cfg.preferred_name),
             "away": away,

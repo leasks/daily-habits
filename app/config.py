@@ -65,6 +65,13 @@ class Settings(BaseModel):
     timezone: str = "Europe/London"
     morning: str = "06:45"
     evening: str = "20:30"
+    adviser_ai_enabled: bool = False
+    board_ai_enabled: bool = False
+    board_enabled: bool = False
+    board_day: int = Field(default=6, ge=0, le=6)
+    board_time: str = "18:00"
+    board_max_priorities: int = Field(default=3, ge=1, le=3)
+    specialists_disabled: str = ""
     weekly: str = "18:00"
     weekly_day: int = Field(default=6, ge=0, le=6)
     energy_check: bool = False
@@ -142,7 +149,13 @@ class Settings(BaseModel):
     mailopoly_include_bulk: bool = False
 
     @field_validator(
-        "morning", "evening", "weekly", "workday_prompt", "quiet_start", "quiet_end"
+        "board_time",
+        "morning",
+        "evening",
+        "weekly",
+        "workday_prompt",
+        "quiet_start",
+        "quiet_end",
     )
     @classmethod
     def schedule(cls, v):

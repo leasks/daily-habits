@@ -7,6 +7,7 @@ from time import monotonic, time
 import httpx
 
 from . import (
+    adviser_ai,
     ai,
     buttons,
     correspondence,
@@ -199,7 +200,16 @@ async def process(conn, bot):
                 "SELECT * FROM reply_metrics WHERE ref=%s", (str(ref),)
             ).fetchone()
             role = metric["route"] if metric else "local"
-            if role not in ("chat", "ask", "work", "advice", "email", "opportunity"):
+            if role not in (
+                "adviser",
+                "board",
+                "chat",
+                "ask",
+                "work",
+                "advice",
+                "email",
+                "opportunity",
+            ):
                 if not metric:
                     intelligence.mark(c, ref, row["received"], "local", "deterministic")
                 c.execute(
@@ -208,7 +218,11 @@ async def process(conn, bot):
                 )
                 finish_message(c, ref, reply, cfg)
                 return True
-        if role in ("email", "opportunity"):
+        if role in ("adviser", "board"):
+            reply, reason, counts, output = await adviser_ai.complete(
+                conn, cfg, ref, reply
+            )
+        elif role in ("email", "opportunity"):
             from . import assessment
 
             reply, reason, counts, output = await assessment.complete(
@@ -262,6 +276,36 @@ async def process(conn, bot):
 async def synthesise(conn, cfg, row):
     ref = row["turn_ref"]
     name = ref.split(":")[1]
+    if name == "board":
+        with db.transaction(conn, cfg) as c:
+            turn = c.execute(
+                "SELECT occurred,subject FROM conversation_turns WHERE ref=%s", (ref,)
+            ).fetchone()
+            if (
+                not turn
+                or not turn["subject"].get("analysis_scope")
+                or c.execute(
+                    "SELECT 1 FROM reply_metrics WHERE ref=%s", (ref,)
+                ).fetchone()
+            ):
+                return
+            intelligence.mark(c, ref, turn["occurred"], "board", "pending", True)
+        start = monotonic()
+        body, reason, counts, _ = await adviser_ai.complete(conn, cfg, ref, row["body"])
+        with db.transaction(conn, cfg) as c:
+            reasoning.persist(
+                c,
+                ref,
+                body,
+                reason,
+                counts,
+                "board",
+                round(1000 * (monotonic() - start)),
+                None,
+            )
+            c.execute("UPDATE outbox SET body=%s WHERE id=%s", (body, row["id"]))
+        row["body"] = body
+        return
     role = "proactive" if name == "attention" else "review"
     if role == "proactive" and not cfg.proactive_daily_cap:
         return
@@ -308,6 +352,13 @@ def current_job(conn, cfg, row):
         c.execute("SELECT pg_advisory_xact_lock(817361)")
         if proactive.valid(c, cfg, row, datetime.now(UTC), rebuild=True):
             return True
+        if row["turn_ref"].startswith("job:board:") and not row["attempts"]:
+            # First validation failed before any Telegram send. Keep the meeting
+            # for manual review, but give back its daily allowance.
+            c.execute(
+                "DELETE FROM scheduled_job_runs WHERE job='weekly' AND day=%s",
+                (row["turn_ref"].split(":")[2],),
+            )
         if row["turn_ref"].startswith("job:mail:"):
             c.execute(
                 "UPDATE email_seen SET alert='suppressed',detail='delivery policy or stale' WHERE ref=%s AND alert='queued'",
@@ -344,15 +395,24 @@ async def deliver(conn, bot, stats=None):
                 original = turn["original"]
                 subject = turn["subject"]
                 if (
-                    "accounts" in subject
-                    and subject["accounts"]
-                    != reasoning.digest(correspondence.mailboxes(bot.cfg))
-                ) or (
-                    turn["generated"]
-                    and "scope" in subject
-                    and subject["scope"]
-                    != reasoning.shared_scope(
-                        c, bot.cfg, datetime.now(UTC).astimezone(bot.cfg.zone).date()
+                    (
+                        subject.get("adviser_checked")
+                        and not adviser_ai.valid(c, bot.cfg, subject["analysis_scope"])
+                    )
+                    or (
+                        "accounts" in subject
+                        and subject["accounts"]
+                        != reasoning.digest(correspondence.mailboxes(bot.cfg))
+                    )
+                    or (
+                        turn["generated"]
+                        and "scope" in subject
+                        and subject["scope"]
+                        != reasoning.shared_scope(
+                            c,
+                            bot.cfg,
+                            datetime.now(UTC).astimezone(bot.cfg.zone).date(),
+                        )
                     )
                 ):
                     c.execute("DELETE FROM outbox WHERE id=%s", (row["id"],))

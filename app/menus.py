@@ -242,6 +242,29 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "included":
+        aid, total, call = map(int, value.split())
+        if str(aid) not in old.get("versions", {}) or not 0 < call < total <= 1440:
+            return reconcile.STALE
+        a = activities.Activity.model_validate(
+            c.execute(
+                "SELECT * FROM activities WHERE id=%s AND NOT cancelled", (aid,)
+            ).fetchone()
+        )
+        activities.change(
+            c,
+            a,
+            "duration",
+            minutes=total,
+            confidence="estimated",
+            description=f"Includes a call in the final {call} minutes.",
+        )
+        state["ids"] = [aid]
+        return f"Updated #{aid} to approximately {total} minutes including the call. /undo to reverse."
+    if key == "board":
+        from . import board
+
+        return board.callback(c, cfg, day, old, state, value)
     if key == "mail":
         from . import correspondence
 

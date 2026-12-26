@@ -15,6 +15,7 @@ def settings(c, cfg, day):
     return (
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
+        f"Adviser AI {'permitted' if cfg.adviser_ai_enabled else 'off'} · board AI {'permitted' if cfg.board_ai_enabled else 'off'}\n"
         f"Key and daily budget {'set' if enabled else 'missing'} · external voice {'enabled' if cfg.voice_enabled and enabled else 'off'}\n"
         f"Work aggregates {'permitted' if cfg.workday_ai_enabled else 'off'} · briefing AI {'permitted' if cfg.briefing_ai_enabled else 'off'} · opportunity {cfg.opportunity_ai_enabled} · explicit mail counts {cfg.email_ai_enabled} · mail content excluded"
         + (
@@ -39,6 +40,13 @@ def explain(c):
     if not r:
         return "No eligible reply recorded yet."
     reason = {
+        "unpriced": "Set verified input and output prices before adviser inference.",
+        "insufficient": "No eligible evidence for an external recommendation.",
+        "saved": "Existing meeting reopened without another charge.",
+        "cache": "Validated result reused. No new call.",
+        "permission": "Separate adviser or board permission is off.",
+        "specialist": "Scoped local adviser review. No external processing.",
+        "board": "Weekly decision review. No external processing.",
         "budget": "The spending limit blocked the request.",
         "local_mode": "Local processing is selected.",
         "work_private": "Workday text stays local. External analysis was not used.",
@@ -161,6 +169,7 @@ def report(c, cfg, now, period="today"):
         [
             settings(c, cfg, day),
             initiative(c, span),
+            f"Local specialist reviews {reasons.get('specialist', 0)} · board {reasons.get('board', 0)} · USD 0",
             "Latest completed · "
             + (
                 last["role"]
@@ -196,6 +205,8 @@ def report(c, cfg, now, period="today"):
                     "work",
                     "voice",
                     "advice",
+                    "adviser",
+                    "board",
                     "opportunity",
                     "email",
                 )

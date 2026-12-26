@@ -207,6 +207,13 @@ def parse(text, now, cfg):
             elif pair[2] == "followed by":
                 b.relation = "after"
             return [a, b]
+    # Split only when a new verb and duration identify a separate observation.
+    text = re.sub(
+        r",\s+(?=went shopping for (?:about |roughly )?\d+ minutes?\b)",
+        "; ",
+        text,
+        flags=re.IGNORECASE,
+    )
     for fragment in re.split(
         r"[;\n]+|\s+(?:and then|then|and (?=spent|worked|did|started|finished))\s*|(?<=\.)\s+(?=(?:I |Spent |Started |Finished |Worked ))",
         text,
@@ -252,9 +259,9 @@ def parse(text, now, cfg):
             ),
             None,
         )
-        if re.search("frustrat|wasted|annoy|complain|hate", s) and not re.search(
-            "not frustrat|not annoy", s
-        ):
+        if re.search(
+            "frustrat|becoming ridiculous|wasted|annoy|complain|hate", s
+        ) and not re.search("not frustrat|not annoy", s):
             a.frustration = True
         if re.search("loved|enjoyed|best part", s) and not re.search(
             "never enjoyed|not enjoyed", s
@@ -356,6 +363,27 @@ def parse(text, now, cfg):
         ):
             a.kind = "note"
             a.status = "OBSERVED"
+        from . import participation
+
+        evidence = participation.classify(title, a.category, a.topic)
+        if (
+            evidence == "learning"
+            and a.kind in ("note", "preference")
+            and re.match(r"^(?:read a |really enjoyed learning|i read a )", s)
+        ):
+            a.kind, a.status = "activity", "CONFIRMED"
+        if (
+            evidence
+            and evidence != "learning"
+            and a.category in ("Other", "Learning and creativity")
+        ):
+            a.category = participation.HEALTH
+        if (
+            not evidence
+            and a.category in (participation.HEALTH, participation.LEARNING)
+            and re.search(r"\b(?:running|reading|walking)\b", s)
+        ):
+            a.category = "Administration" if a.topic == "email" else "Other"
         if re.search(r"daughter|son\b|family", s):
             a.category = "Family and relationships"
         if "idea" in s or s.startswith(("could we ", "what if ")):

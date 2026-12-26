@@ -56,6 +56,10 @@ def tick(c, cfg, now):
     from . import holidays
 
     cfg = holidays.effective(c, cfg, day)
+    if cfg.board_enabled:
+        cfg = cfg.model_copy(
+            update={"weekly": cfg.board_time, "weekly_day": cfg.board_day}
+        )
     email_sync.prune(c, cfg, now)
     # Owner-requested reminders use the same notification cap and private outbox.
     if cfg.daily_notification_limit and not quiet(cfg, now):
@@ -101,6 +105,11 @@ def tick(c, cfg, now):
             or memory.mode(c, cfg, day) == "quiet"
         ):
             continue
+        if name == "weekly" and cfg.board_enabled:
+            from . import board
+
+            if memory.mode(c, cfg, day) == "quiet" or board.current(c, cfg, day):
+                continue
         if c.execute(
             "INSERT INTO scheduled_job_runs(user_id,job,day) VALUES(aurora_uid(),%s,%s) ON CONFLICT DO NOTHING",
             (name, day),
@@ -110,6 +119,21 @@ def tick(c, cfg, now):
             )
             expires = (target + timedelta(hours=2)).astimezone(UTC)
             ref = f"job:{name}:{day}"
+            if name == "weekly" and cfg.board_enabled:
+                state = {}
+                meeting = board.create(c, cfg, day)
+
+                response = board.render(c, cfg, day, meeting, state)
+                buttons.build(state)
+                from . import adviser_ai
+
+                adviser_ai.stage(c, cfg, day, state, "board", "prioritise")
+                state.pop("_role", None)
+                state["digest"] = briefings.fingerprint(response)
+                ref = f"job:board:{day}"
+                memory.record(c, ref, now, "", response, state)
+                queue(c, response, expires, ref, state.get("keyboard"))
+                continue
             if name == "workday_prompt":
                 state = {}
                 prompt = workday.buttons(c, day, "prompt", state, cfg)
@@ -136,6 +160,10 @@ def tick(c, cfg, now):
                     prior
                     and prior["response"].splitlines()[1:] == response.splitlines()[1:]
                 ):
+                    c.execute(
+                        "DELETE FROM scheduled_job_runs WHERE job=%s AND day=%s",
+                        (name, day),
+                    )
                     continue
             if name == "evening":
                 plans = [

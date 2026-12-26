@@ -32,6 +32,8 @@ def model_for(cfg, role):
         "voice": cfg.transcription_model,
         "note": cfg.classification_model or cfg.llm_model,
         "ask": cfg.reasoning_model or chat,
+        "adviser": cfg.reasoning_model or chat,
+        "board": cfg.review_model or cfg.reasoning_model or chat,
         "proactive": cfg.review_model or cfg.reasoning_model or chat,
         "review": cfg.review_model or cfg.reasoning_model or chat,
     }.get(role, chat)
@@ -81,7 +83,7 @@ def spending(c, *, as_of=None):
         """SELECT
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now()))),0) AS today,
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role IN
-        ('chat','ask','review','work','advice','coach','proactive','opportunity','email')),0) AS conversation,
+        ('chat','ask','review','work','advice','coach','proactive','opportunity','email','board','adviser')),0) AS conversation,
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role='proactive'),0) AS proactive,
         coalesce(sum(cost),0) AS month FROM (
         SELECT created_at,role,CASE WHEN completed AND estimated_usd>0 THEN estimated_usd
@@ -112,6 +114,8 @@ def reserve_call(conn, cfg, ref, role, model, reserve):
                     "review",
                     "work",
                     "proactive",
+                    "adviser",
+                    "board",
                     "opportunity",
                     "email",
                 )

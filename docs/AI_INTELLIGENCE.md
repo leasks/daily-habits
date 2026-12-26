@@ -1,3 +1,7 @@
+**0.9.1** See [adviser and board permissions](AI_ROUTING.md) for the separate coordinator roles.
+
+**0.9.0 update** Read [current routing](AI_ROUTING.md). Opportunity assessments can now include a constrained hypothesis and comparison. The original Day 8 contract below still applies to aggregate mail choices.
+
 # Where intelligence runs · 0.8.0
 
 Start with /ai, /aiusage week and /why. The last explains the route using recorded decisions. /ai local, /ai smart and /ai first set an owner override independently of /mode. Missing environment mode keeps the legacy path. The new assessment switches default off.

@@ -53,6 +53,19 @@ def render(c, cfg, now, name, state, save=False):
     body = _render(c, cfg, now, name, state, save)
     if name == "morning" and (summary := engineering.overnight(c, now)):
         body += "\nOvernight engineering\n" + summary
+    if name in ("morning", "evening"):
+        from . import board
+
+        day = now.astimezone(cfg.zone).date()
+        meetings = board.history(c, 1)
+        if meetings and meetings[0]["week"] == str(
+            day - ((day.weekday() - cfg.board_day) % 7) * board.DAY
+        ):
+            allowed = board.visible(c, cfg, day)
+            for p in meetings[0]["choices"]:
+                if p["status"] in ("accepted", "in progress") and p["key"] in allowed:
+                    body += "\nWeekly priority · " + p["text"]
+                    break
     return body
 
 

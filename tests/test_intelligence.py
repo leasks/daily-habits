@@ -499,6 +499,14 @@ def choice(trial="simplify", reference="summary"):
                             "text": json.dumps(
                                 {
                                     "trial": trial,
+                                    **(
+                                        {
+                                            "hypothesis": "Repeated effort may hide rework.",
+                                            "comparison": "Compare preparation time before and after removing duplication.",
+                                        }
+                                        if trial != "requests"
+                                        else {}
+                                    ),
                                     "reference": reference,
                                     "confidence": "medium",
                                 }
@@ -531,7 +539,7 @@ async def test_assessment_expiry(conn, post):
     for i in (1, 2):
         await turn(conn, cfg, i, "/log 45 minutes reporting")
     post.return_value = choice()
-    assert "Suggested experiment" in await turn(conn, cfg, 3, "/assess")
+    assert "Repeated effort may hide rework" in await turn(conn, cfg, 3, "/assess")
     assert "Suggested experiment" in await turn(conn, cfg, 4, "/assess")
     assert post.await_count == 1
     assert "reporting" not in post.await_args.kwargs["json"]["input"]

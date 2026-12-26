@@ -24,7 +24,7 @@ SERVICES = [
 ]
 JOBS = [name.replace(".timer", ".service") for name in SERVICES[1:]]
 ALLOWED = re.compile(
-    r"(?:app/ledger\.css|app/landscape\.svg|ledger/aurora-ledger(?:-refresh)?\.(?:timer|service)|app/\w+\.py|sql/(?:migrations/)?[\w.-]+\.sql|scripts/[\w-]+\.(?:sh|py)|systemd/aurora[\w-]*\.(?:timer|service)|Makefile|requirements\.txt)"
+    r"(?:app/aurora(?:192|512)\.png|app/ledger\.css|app/landscape\.svg|ledger/aurora-ledger(?:-refresh)?\.(?:timer|service)|app/\w+\.py|sql/(?:migrations/)?[\w.-]+\.sql|scripts/[\w-]+\.(?:sh|py)|systemd/aurora[\w-]*\.(?:timer|service)|Makefile|requirements\.txt)"
 )
 REMOTES = {
     "git@github.com:leasks/daily-habits",
@@ -151,8 +151,8 @@ def pin(target):
     sha = output("git", "rev-parse", "FETCH_HEAD^{commit}")
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
-        'VERSION = "0.8.1"' in metadata and "SCHEMA = 14" in metadata,
-        "Expected a compatible Day 8 release",
+        'VERSION = "0.9.1"' in metadata and "SCHEMA = 14" in metadata,
+        "Expected a compatible Day 9 release",
     )
     return sha
 
@@ -165,7 +165,7 @@ def plan(command, target):
     )
     sha = pin(target)
     installed = version()
-    print("Installed", installed, "\nProposed", sha, "0.8.1 · schema 14")
+    print("Installed", installed, "\nProposed", sha, "0.9.1 · schema 14")
     previous = installed.split()[0]
     if re.fullmatch("[a-f0-9]{40}", previous):
         run("git", "diff", "--stat", previous, sha)
@@ -189,6 +189,13 @@ def plan(command, target):
         require(
             {
                 "app/ledger.css",
+                "app/aurora192.png",
+                "app/aurora512.png",
+                "app/board.py",
+                "app/adviser_ai.py",
+                "app/participation.py",
+                "app/specialists.py",
+                "app/fitness.py",
                 "app/landscape.svg",
                 "app/ledger_web.py",
                 "app/ledger_view.py",
@@ -553,7 +560,7 @@ def apply(args):
             files(candidate)["requirements.txt"] == before["requirements.txt"],
             "Dependencies changed",
         )
-        label = sha + " 0.8.1"
+        label = sha + " 0.9.1"
     else:
         candidate = STORE / (STORE / "previous").read_text().strip()
         require(
@@ -597,7 +604,7 @@ if __name__ == "__main__":
         action = sys.argv[1]
         if action == "version":
             print(
-                "Aurora 0.8.1 · source",
+                "Aurora 0.9.1 · source",
                 output("git", "rev-parse", "--short", "HEAD")
                 if Path(".git").exists()
                 else "installed files",

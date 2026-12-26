@@ -418,6 +418,8 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
     control = (
         capabilities.route(text.strip()).startswith("/")
         and not role
+        and not state.get("advisers")
+        and reason not in ("specialist", "board")
         and reason not in ("work_private", "mail_private")
     )
     intelligence.mark(
@@ -433,6 +435,11 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
             not in ("work_private", "mail_private", "private", "deterministic")
         ),
     )
+    if state.get("advisers"):
+        c.execute(
+            "UPDATE reply_metrics SET evidence=%s WHERE ref=%s",
+            (Jsonb(dict.fromkeys(state["advisers"], 1)), str(ref)),
+        )
     memory.record(
         c,
         ref,
@@ -485,6 +492,16 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             if state.get("mail_ids"):
                 state["_reason"] = "mail_private"
             return msg
+    from . import board
+
+    if (
+        text.startswith("/")
+        or not any(
+            old.get(k)
+            for k in ("compose", "work_input", "interview", "placing", "batch")
+        )
+    ) and (answer := board.respond(c, cfg, day, text, state, old)):
+        return answer
     if msg := menus.respond(c, cmd, arg, day, cfg, state):
         return msg
     if not any(old.get(k) for k in ("placing", "batch", "work_input", "interview")):
