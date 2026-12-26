@@ -7,6 +7,22 @@ from datetime import date
 from . import buttons, holidays
 from .specialists import DAY, REGISTRY, consult, enabled, route
 
+TOPICS = {
+    "fitness": "Exercise time",
+    "family": "Upcoming arrangements",
+    "learning": "Learning time",
+    "engineering": "Simpler processes",
+    "strategy": "Weekly objective",
+    "work": "Administrative effort",
+}
+ALTERNATIVE = {
+    "fitness": "Check one possible training window.",
+    "family": "Review the week’s plans together.",
+    "learning": "Review what you learnt after one session.",
+    "engineering": "Measure the cost of maintaining a change.",
+    "strategy": "Identify one competing priority.",
+    "work": "Check which report steps are still needed.",
+}
 PREFIX = ":board:"
 ACTIONS = {
     "accept": "accepted",
@@ -107,8 +123,8 @@ def render(c, cfg, day, m, state=None):
             if p["key"] not in allowed:
                 continue
             options = {
-                "proposed": ["accept", "defer", "reject"],
-                "accepted": ["start", "complete", "withdraw"],
+                "proposed": ["accept", "defer", "reject", "modify"],
+                "accepted": ["start", "complete", "withdraw", "modify"],
                 "in progress": ["complete", "withdraw"],
                 "deferred": ["accept", "reject"],
             }.get(p["status"], [])
@@ -139,7 +155,14 @@ def callback(c, cfg, day, old, state, value):
     p = m["choices"][int(i) - 1]
     if p["key"] not in visible(c, cfg, day):
         return "Review unavailable."
-    p["status"] = ACTIONS[action]
+    if action == "modify":
+        original = next(
+            r["suggestion"] for r in m["reports"] if r["specialist"] == p["key"]
+        )
+        p["text"] = ALTERNATIVE[p["key"]] if p["text"] == original else original
+        p["status"] = "proposed"
+    else:
+        p["status"] = ACTIONS[action]
     p["events"].append([str(day), action])
     m["revision"] += 1
     save(c, m)
@@ -154,8 +177,9 @@ def respond(c, cfg, day, text, state):
             "Aurora · local advisers · Strava offline",
             "Last board · " + (last[0]["day"] if last else "none"),
         ]
+        available = visible(c, cfg, day)
         for key, spec in REGISTRY.items():
-            on = enabled(cfg, key)
+            on = key in available
             lines.append(
                 f"/{key} · {spec.name} · " + (", ".join(spec.sources) if on else "off")
             )
@@ -194,8 +218,27 @@ def respond(c, cfg, day, text, state):
         reports = consult(c, cfg, day, keys)
         if not reports:
             return "This review is disabled or paused during leave."
+        windows = []
+        if (
+            "fitness" in keys
+            and enabled(cfg, "fitness")
+            and ("opportunities" in s or "schedule" in s)
+        ):
+            from . import capacity
+
+            start = day + (7 - day.weekday()) * DAY
+            for offset in range(7):
+                target = start + offset * DAY
+                option = capacity.suggestion(c, cfg, target, minutes=30)
+                if option.startswith("Possible"):
+                    windows.append(f"{target:%a %d %b} · {option}")
+                if len(windows) == 3:
+                    break
+            if not windows:
+                windows.append("No clear window in the recorded schedule.")
         return "\n".join(
             [
+                *windows,
                 *(REGISTRY[r.specialist].name + " · " + r.observation for r in reports),
                 "Aurora · " + synthesis(reports),
             ]

@@ -1230,7 +1230,8 @@ def board_page(s, rows, now, zone, q):
         )
     for i, m in enumerate(meetings):
         choices = join(
-            item(name, badge(status.title())) for name, status in m["priorities"]
+            item(title, badge(status.title()), name)
+            for name, status, title in m["priorities"]
         )
         parts.append(
             card(
@@ -1244,17 +1245,23 @@ def board_page(s, rows, now, zone, q):
                 card(
                     "leaf",
                     "Specialist reviews",
-                    join(item(name, status) for name, status in m["reviews"])
-                    + note("Detailed evidence stays in Telegram. Strava is offline."),
+                    join(
+                        [
+                            join(item(name, status) for name, status in m["reviews"]),
+                            note(
+                                "Detailed evidence stays in Telegram. Strava is offline."
+                            ),
+                        ]
+                    ),
                     link("progress", "Time Dividend"),
                 )
             )
-    return join(parts)
+    return h('<div class="stack">{}</div>', join(parts))
 
 
 VIEWS = {
-    "board": board_page,
     "today": today,
+    "board": board_page,
     "inbox": inbox,
     "time": time_page,
     "opportunities": opportunities,

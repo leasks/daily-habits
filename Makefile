@@ -123,3 +123,11 @@ time-demo:
 .PHONY: email-intelligence-demo chief-of-staff-demo
 email-intelligence-demo chief-of-staff-demo:
 	@scripts/disposable.sh chief_demo
+
+.PHONY: agents-demo board-demo fitness-demo ai-routing-demo mobile-access-check
+agents-demo board-demo fitness-demo:
+	@scripts/disposable.sh -s tests/test_board.py
+ai-routing-demo:
+	@scripts/disposable.sh tests/test_intelligence.py tests/test_nine.py
+mobile-access-check:
+	@$(PY) -m pytest -q tests/test_mobile.py

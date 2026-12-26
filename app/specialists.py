@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import timedelta
 
-from . import holidays, review
+from . import fitness, holidays, review
 from .parsing import Activity
 
 DAY = timedelta(days=1)
@@ -127,6 +127,12 @@ def project(c, key, source, day):
         )
         result = []
         for a in review.evidence(Activity.model_validate(r) for r in rows):
+            if source == "exercise" and re.search(
+                r"\b(?:run (?:the |a )?(?:report|test|script|meeting|errands)|running (?:a |the )?(?:meeting|report|test|script|late|errands)|walk through|exercise plan|planning a run)\b",
+                a.title,
+                re.IGNORECASE,
+            ):
+                continue
             if not a.minutes:
                 continue
             kind = (
@@ -159,6 +165,22 @@ def project(c, key, source, day):
                     review.uncertain(a),
                 )
             )
+        if source == "exercise":
+            workouts = [
+                fitness.Workout(str(i), d, m, k, e, u) for i, d, m, k, e, _, u in result
+            ]
+            return [
+                (
+                    int(w.identity),
+                    w.day,
+                    w.minutes,
+                    w.sport,
+                    w.enjoyed,
+                    False,
+                    w.estimated,
+                )
+                for w in fitness.reconcile(workouts, day - 55 * DAY, day)
+            ]
         return result
     if source == "plans":
         return c.execute(
@@ -218,7 +240,7 @@ def assess(key, day, packet):
             )
         )
         return report(
-            f"{len(rows)} upcoming plans · first {rows[0]['day']:%a %d %b} · {clashes} possible clashes.",
+            f"{len(rows)} upcoming plan{'s' if len(rows) != 1 else ''} · first {rows[0]['day']:%a %d %b} · {clashes} possible clashes.",
             "Check overlapping plans." if clashes else "Confirm the next arrangement.",
             [r["id"] for r in rows],
         )
@@ -268,6 +290,16 @@ def assess(key, day, packet):
                 + ", ".join(f"{k} {v}" for k, v in types.items())
                 + f" · {sum(r[4] for r in current)} marked enjoyable. Latest {current[0][1]:%a %d %b}."
             )
+            weekdays = Counter(r[1].strftime("%a") for r in current)
+            lines.append(
+                "Days · "
+                + ", ".join(f"{k} {v}" for k, v in weekdays.most_common())
+                + "."
+            )
+        if any(r[6] for r in rows):
+            lines.append("Includes estimates.")
+        month = [r for r in rows if r[1] >= day.replace(day=1)]
+        lines.append(f"Month to date · {len(month)} sessions, {total(month)} min.")
         lines.append("Recorded only. Gaps do not imply inactivity.")
         return report(
             " ".join(lines),

@@ -117,7 +117,12 @@ def tick(c, cfg, now):
             if name == "weekly" and cfg.board_enabled:
                 from . import board
 
-                if memory.mode(c, cfg, day) == "quiet":
+                previous = board.history(c, 1)
+                if (
+                    memory.mode(c, cfg, day) == "quiet"
+                    or previous
+                    and previous[0]["day"] == str(day)
+                ):
                     continue
                 state = {}
                 meeting = board.create(c, cfg, day)

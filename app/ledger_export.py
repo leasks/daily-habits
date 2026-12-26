@@ -267,7 +267,7 @@ def board_projection(c, cfg, day):
         {
             "day": datetime.strptime(m["day"], "%Y-%m-%d").date(),
             "priorities": [
-                (names[p["key"]], p["status"])
+                (names[p["key"]], p["status"], board.TOPICS[p["key"]])
                 for p in m["choices"]
                 if p["key"] in names
                 and p["status"] in ("proposed", *board.ACTIONS.values())

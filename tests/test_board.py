@@ -101,3 +101,93 @@ def test_schedule(conn, now):
         row = c.execute("SELECT * FROM outbox").fetchone()
         assert proactive.valid(c, cfg, row, now)
         assert not proactive.valid(c, CFG, row, now)
+
+
+def test_synthetic_provider():
+    from app.fitness import Workout, reconcile
+
+    run = Workout("synthetic:42", DAY, 45, "run")
+    assert reconcile([run, run], DAY, DAY) == [run]
+    with pytest.raises(ValueError):
+        reconcile([run, Workout(run.identity, DAY, 50, "run")], DAY, DAY)
+    print(
+        "Synthetic Strava example · one 45 minute run after matching two identical copies. No connected account."
+    )
+
+
+def test_personal_week(conn):
+    import json
+
+    from app.ledger_demo import CONFIG, NOW, seed, synthetic_board
+    from app.ledger_export import collect, encode
+    from app.ledger_view import page
+
+    seed(conn)
+    synthetic_board(conn)
+    with db.transaction(conn, CONFIG) as c:
+        meeting = board.history(c)[0]
+        print(board.render(c, CONFIG, NOW.date(), meeting))
+    data = json.loads(encode(collect(conn, CONFIG, NOW)))
+    assert "Accepted" in page(data, "board", {}, True)
+    assert "&lt;div" not in page(data, "board", {}, True)
+    assert "references" not in str(data["board"])
+
+
+@pytest.mark.parametrize(
+    "verb,status",
+    [("defer", "deferred"), ("reject", "rejected"), ("modify", "proposed")],
+)
+def test_decisions(conn, verb, status):
+    with db.transaction(conn, CFG) as c:
+        m = board.create(c, CFG, DAY)
+        board.callback(c, CFG, DAY, {"meeting": [m["week"], 0]}, {}, verb + " 1")
+        choice = board.history(c)[0]["choices"][0]
+        assert choice["status"] == status
+        assert choice["events"] == [[str(DAY), verb]]
+        if verb == "modify":
+            assert choice["text"] != m["choices"][0]["text"]
+
+
+def test_safety(conn):
+    with db.transaction(conn, CFG) as c:
+        activities.handle(c, "Spent 30 minutes running", NOW, CFG, 1)
+        c.execute("UPDATE activities SET status='PLANNED'")
+        assert "0 sessions" in board.respond(c, CFG, DAY, "/fitness", {})
+        c.execute(
+            "INSERT INTO holidays(user_id,first_day,return_day,full_mode,release_hours,late,pause_builder) VALUES(aurora_uid(),%s,%s,true,true,true,true)",
+            (DAY, DAY + timedelta(days=2)),
+        )
+        assert "Work Strategist" not in board.respond(c, CFG, DAY, "/board preview", {})
+        assert "disabled" in board.respond(
+            c,
+            CFG.model_copy(update={"specialists_disabled": "fitness"}),
+            DAY,
+            "/fitness",
+            {},
+        )
+        assert "check availability" in board.respond(
+            c, CFG, DAY, "Help me find three opportunities to exercise next week.", {}
+        )
+
+
+def test_included_call(conn):
+    with db.transaction(conn, CFG) as c:
+        activities.handle(c, "Spent 60 minutes gardening", NOW, CFG, 1)
+        response = activities.handle(
+            c,
+            "Actually that was closer to an hour and a half and the last 20 minutes were a call.",
+            NOW,
+            CFG,
+            2,
+        )
+        assert "including" in response
+        ui = c.execute(
+            "UPDATE conversation_turns SET sent_ids=ARRAY[99]::bigint[] WHERE ref='2' RETURNING subject"
+        ).fetchone()["subject"]["ui"]
+        payload = {"message_id": 99, "callback": f"au:{ui['nonce']}:0"}
+        assert "Updated" in menus.callback(c, payload, NOW, CFG, 3, {})
+        assert [r["minutes"] for r in c.execute("SELECT minutes FROM activities")] == [
+            90
+        ]
+        activities.undo(c)
+        assert c.execute("SELECT minutes FROM activities").fetchone()["minutes"] == 60
