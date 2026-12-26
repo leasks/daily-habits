@@ -1,11 +1,13 @@
 """Page-atomic, owner-scoped ingestion. No database transaction spans a provider call."""
 
+from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import UTC, date, timedelta
 from importlib.util import find_spec
+from uuid import uuid4
 
 from . import correspondence as mail
-from . import db, mailopoly
+from . import db, email_report, mailopoly
 from .mailopoly import CoverageError, Message, Provider, address, authorised, selected
 
 # An unlabelled row with other channel metadata needs separate review.
@@ -194,6 +196,10 @@ def prune(c, cfg, now, purge=False):
         AND (%s OR stamp<%s)""",
         (purge, cutoff),
     )
+    c.execute("DELETE FROM email_seen WHERE %s OR observed<%s", (purge, cutoff))
+    c.execute(
+        "DELETE FROM email_runs WHERE %s OR stamp<%s", (purge, now - timedelta(days=30))
+    )
     if purge:
         c.execute("DELETE FROM email_progress")
 
@@ -229,9 +235,18 @@ def failure(c, account, now):
     )
 
 
-async def ingest(conn, cfg, now, provider: Provider, account, budget, preview):
+async def ingest(
+    conn, cfg, now, provider: Provider, account, budget, preview, run, counts
+):
     with db.transaction(conn, cfg) as c:
         state = progress(c, account)
+        if not preview:
+            email_report.update(c, account, run, now, "searching", counts)
+            if not cfg.email_alerts_enabled:
+                c.execute(
+                    "UPDATE email_progress SET alert_after=NULL WHERE mailbox=%s",
+                    (mail.key(account),),
+                )
     last = state.get("window_end") or now
     checkpoint = state.get("checkpoint")
     first = (
@@ -244,18 +259,23 @@ async def ingest(conn, cfg, now, provider: Provider, account, budget, preview):
     while scanned < budget:
         limit = min(budget - scanned, 50)
         data = await provider.page(account, first, last.date(), offset, limit)
+        if isinstance(data, dict) and isinstance(data.get("results"), list):
+            counts["rows"] += len(data["results"])
         rows, total = validate(data, account, first, last.date(), offset, limit, cfg)
+        page_counts = counts.copy()
+        page_counts["valid"] += len(rows)
         offset += len(rows)
         scanned += len(rows)
         complete = offset == total
         with db.transaction(conn, cfg) as c:
             for msg in rows:
                 if msg.date < now - timedelta(days=cfg.mailopoly_retention_days):
+                    page_counts["expired"] += 1
                     continue
                 saved += (
                     int(mail.classify(msg, cfg) is not None)
                     if preview
-                    else mail.store(c, msg, cfg, now)
+                    else mail.store(c, msg, cfg, now, page_counts)
                 )
             if not preview:
                 c.execute(
@@ -277,6 +297,21 @@ async def ingest(conn, cfg, now, provider: Provider, account, budget, preview):
                         "indexed" if complete else "partial",
                     ),
                 )
+                email_report.update(
+                    c,
+                    account,
+                    run,
+                    now,
+                    "indexed" if complete else "partial",
+                    page_counts,
+                )
+                if complete and cfg.email_alerts_enabled:
+                    c.execute(
+                        "UPDATE email_progress SET alert_after=coalesce(alert_after,%s) WHERE mailbox=%s",
+                        (now, mail.key(account)),
+                    )
+        counts.clear()
+        counts.update(page_counts)
         if complete:
             return scanned, saved, True
     return scanned, saved, False
@@ -311,7 +346,13 @@ async def sync(conn, cfg, now, *, scheduled=False, preview=False, fixture=None):
         if not accounts:
             return ""
         scanned = saved = errors = 0
+        run = uuid4()
         remaining = set(accounts)
+        if not preview:
+            with db.transaction(conn, cfg) as c:
+                for account in accounts:
+                    email_report.update(c, account, run, now, "connecting", {})
+        failed = False
         try:
             async with connection(cfg, fixture) as provider:
                 health = await provider.accounts()
@@ -323,25 +364,58 @@ async def sync(conn, cfg, now, *, scheduled=False, preview=False, fixture=None):
                         budget = cfg.mailopoly_max_messages_per_sync - scanned
                     if not budget:
                         break
-                    if health.get(account) not in ("active", "connected"):
-                        errors += 1
-                        if not preview:
-                            with db.transaction(conn, cfg) as c:
-                                failure(c, account, now)
-                    else:
-                        n, m, complete = await ingest(
-                            conn, cfg, now, provider, account, budget, preview
-                        )
-                        scanned += n
-                        saved += m
-                        errors += int(not complete)
+                    counts = Counter()
+                    stage = "account unavailable"
+                    if health.get(account) in ("active", "connected"):
+                        counts["account validated"] = 1
+                        stage = "search failed"
+                        try:
+                            n, m, complete = await ingest(
+                                conn,
+                                cfg,
+                                now,
+                                provider,
+                                account,
+                                budget,
+                                preview,
+                                run,
+                                counts,
+                            )
+                        except Exception as exc:
+                            failed = True
+                            stage = (
+                                "invalid coverage"
+                                if isinstance(exc, CoverageError)
+                                else "search failed"
+                            )
+                            scanned += budget
+                        else:
+                            scanned += n
+                            saved += m
+                            errors += int(not complete)
+                            remaining.remove(account)
+                            continue
+                    errors += 1
+                    if not preview:
+                        with db.transaction(conn, cfg) as c:
+                            failure(c, account, now)
+                            email_report.update(c, account, run, now, stage, counts)
                     remaining.remove(account)
         except Exception as exc:
             if not preview:
                 with db.transaction(conn, cfg) as c:
                     for account in remaining:
                         failure(c, account, now)
+                        email_report.update(
+                            c, account, run, now, "connection failed", {}
+                        )
             raise CoverageError from exc
+        if remaining and not preview:
+            with db.transaction(conn, cfg) as c:
+                for account in remaining:
+                    email_report.update(c, account, run, now, "capacity", {})
+        if failed:
+            raise CoverageError
         label = "preview candidates" if preview else "new observations"
         return f"Indexed mail only · scanned {scanned} · {label} {saved} · incomplete {errors + len(remaining)}"
     finally:

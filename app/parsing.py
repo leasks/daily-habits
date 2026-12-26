@@ -269,6 +269,13 @@ def parse(text, now, cfg):
         f = re.search(r"every \w+|daily|weekly|monthly", s)
         if f:
             a.frequency = f[0]
+        if band := timing.RANGE.search(s):
+            a.work_band = band[0]
+            a.minutes = None
+            a.confidence = "estimated"
+            a.status = "OBSERVED"
+            result.append(a)
+            continue
         if timing.not_done(s) and not (
             s.startswith("could we ")
             or ((a.automation or a.delegation) and not a.minutes)

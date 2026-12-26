@@ -83,3 +83,15 @@ footer{font-size:11px}.event,.spot p{font-size:14px}
 @media(min-width:601px) and (max-width:1090px){
 .hero>div{width:56%}.hero p{font-size:14px}
 }
+.mailtop{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 24px}
+.mailtop>div{display:flex;flex-direction:column;justify-content:space-between;background:var(--bg);border-radius:12px;padding:14px}
+.mailtop .eyebrow{font-size:10px;letter-spacing:1px;color:var(--dim)}
+.mailtop strong{font-size:32px;font-weight:550;margin-top:8px}
+.mailbar{display:grid;grid-template-columns:7em 1fr 2.6em;align-items:center;gap:12px;font-size:14px;margin:17px 0}
+.mailbar b{text-align:right}.mailbar progress{width:100%;height:10px;border:none;border-radius:8px;overflow:hidden;background:var(--line);--bar:#34765f}
+progress.urgent{--bar:#bb5544}progress.important{--bar:#d49c42}progress.bulk{--bar:#739e99}progress.other{--bar:#91999d}
+.mailbar progress::-webkit-progress-bar{background:var(--line)}.mailbar progress::-webkit-progress-value{background:var(--bar);border-radius:8px}.mailbar progress::-moz-progress-bar{background:var(--bar)}
+@media(max-width:810px){nav a{min-width:0;padding:6px 2px;flex:1 0 auto;font-size:10px}}
+@media(max-width:600px){.mailtop{gap:6px}.mailtop>div{padding:10px}.mailtop strong{font-size:25px}.mailtop .eyebrow{font-size:9px;letter-spacing:.6px}.mailbar{font-size:12px}}
+.filters a[aria-current=page]{background:var(--teal);color:var(--paper);border-radius:10px}
+.line strong:has(.badge){flex-shrink:0}.line .badge{overflow-wrap:normal}

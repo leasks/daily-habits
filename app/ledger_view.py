@@ -25,6 +25,7 @@ def join(parts):
 
 
 ICONS = {
+    "inbox": "M2 5h20v14H2ZM2 6l10 8L22 6",
     "today": "M3 10 12 3l9 7v10H15v-7H9v7H3Z",
     "time": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
     "opportunities": "M9 18v-2a7 7 0 1 1 6 0v2H9Zm1 3h4",
@@ -868,6 +869,7 @@ def assignments(s):
 
 def system(s, rows, now, zone, q):
     a = s["system"]
+    m = s["inbox"]
 
     def stamp(t):
         return (
@@ -893,12 +895,18 @@ def system(s, rows, now, zone, q):
             service(
                 "Calendar",
                 a["calendar_mode"],
-                "Last row change · " + stamp(a["calendar"]),
+                "Last successful feed · "
+                + stamp(a["calendar_sync"])
+                + " · last row change · "
+                + stamp(a["calendar"]),
             ),
             service(
                 "Mailopoly",
-                a["email"],
-                "Latest completed checkpoint · " + stamp(a["mail"]),
+                m["health"],
+                "Latest completed checkpoint · " + m["checkpoint"],
+            ),
+            service(
+                "Scheduler", a["scheduler"], "Last local tick · " + stamp(a["tick"])
             ),
             item("Last scheduled entry", stamp(a["scheduled"]), "Delivery unconfirmed"),
             service(
@@ -913,7 +921,7 @@ def system(s, rows, now, zone, q):
         [
             item("Aurora", a["version"]),
             item("Ledger", VERSION),
-            item("Expected schema", a["schema"]),
+            item("Schema · observed / expected", f"{a['observed']} / {a['schema']}"),
             service("Workday", a["work"]),
             service("Holiday", "Active" if s["away"] else "Inactive"),
             service("Builder", a["builder"]),
@@ -936,6 +944,12 @@ def system(s, rows, now, zone, q):
     spend = sum(float(u["spend"] or 0) for u in usage)
     metrics = join(
         [
+            item(
+                "Conversation mode",
+                a["ai_mode"],
+                f"Briefings {a['briefing']} · opportunities {a['opportunity']} · email counts {a['email_ai']}",
+            ),
+            item("Failures this month", total("failed")),
             item("Completed calls today", total("today")),
             item(
                 "Completed this month", total("calls"), f"{total('attempts')} attempts"
@@ -970,13 +984,60 @@ def system(s, rows, now, zone, q):
             ),
         ]
     )
+    engineering = a["engineering"]
+    builder = join(
+        [
+            item("Builder enabled", a["builder_allowed"]),
+            item("Execution permitted", a["execution"]),
+            item("Scheduling permitted", a["scheduling"]),
+            item("Configured authentication", a["auth"]),
+            item(
+                "Scheduled or running",
+                engineering["active"],
+                f"{engineering['drafts']} drafts",
+            ),
+            item("Last finish", stamp(engineering["finished"])),
+            note(
+                "Sockets, commission timer and actual sign-in state are unknown. Ledger never starts Codex or checks credentials."
+            ),
+        ]
+    )
+    mail = join(
+        [
+            item(
+                "Mailopoly enabled", m["enabled"], f"Search attested · {m['verified']}"
+            ),
+            item(
+                "Scheduled",
+                m["scheduled"],
+                f"Interval {m['interval']} min · {m['boxes']} selected",
+            ),
+            item("Last attempt", m["attempt"], " · ".join(m["outcomes"][:4])),
+            item(
+                "Next check",
+                m["next"],
+                f"{m['failures']} current failures · {m['partial']} partial",
+            ),
+            item(
+                "Newly assessed · 24h",
+                m["24h"]["assessed"],
+                f"{m['24h']['retained']} retained",
+            ),
+            item("Alerts enabled", m["alerts"]),
+            note(
+                "Worker status follows polling evidence. A scheduled entry alone cannot verify completion."
+            ),
+        ]
+    )
     return join(
         [
             heading("System", f"Local snapshot · {now:%d %B %Y, %H:%M %Z}"),
             h(
-                '<div class="grid">{}{}{}{}</div>',
+                '<div class="grid">{}{}{}{}{}{}</div>',
                 card("system", "Operations", health),
                 card("lock", "Installation", settings),
+                card("inbox", "Email checks", mail, link("inbox", "Inbox")),
+                card("progress", "Builder", builder),
                 card("chart", "AI usage · " + now.strftime("%B"), metrics),
                 card("progress", "By capability", breakdown),
             ),
@@ -984,8 +1045,175 @@ def system(s, rows, now, zone, q):
     )
 
 
+def inbox(s, rows, now, zone, q):
+    m = s["inbox"]
+    period = q.get("period", "24h")
+    labels = {"24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days"}
+    if period not in labels:
+        period = "24h"
+    n = m[period]
+    choices = join(
+        h(
+            '<a href="/inbox?period={}" aria-current="{}">{}</a>',
+            p,
+            "page" if p == period else "false",
+            label,
+        )
+        for p, label in labels.items()
+    )
+    other = n["assessed"] - sum(
+        n[k] for k in ("urgent", "important", "informational", "background")
+    )
+    bars = join(
+        h(
+            '<div class="mailbar"><span>{}</span><progress class="{}" value="{}" max="{}"></progress><b>{}</b></div>',
+            label,
+            style,
+            num,
+            max(1, n["assessed"]),
+            num,
+        )
+        for label, style, num in [
+            ("Urgent", "urgent", n["urgent"]),
+            ("Important", "important", n["important"]),
+            ("Informational", "info", n["informational"]),
+            ("Bulk", "bulk", n["background"]),
+            ("Other", "other", other),
+        ]
+    )
+    headline = h(
+        '<div class="mailtop"><div><span class="eyebrow">Newly assessed</span><strong>{}</strong></div><div><span class="eyebrow">Repeat scans</span><strong>{}</strong></div><div><span class="eyebrow">Private items</span><strong>{}</strong></div></div>',
+        n["assessed"],
+        n["repeat"],
+        n["sensitive"],
+    )
+    needs = join(
+        [
+            item("Requests to review", m["requests"]),
+            item("Waiting for a reply", m["waiting"]),
+            item("Possible commitments", m["possible"]),
+            item("Confirmed due within a week", m["due_soon"]),
+            item(
+                "Next mentioned date",
+                m["next_date"] or "Unknown",
+                "Check the date in the original",
+            ),
+            note(
+                "Use /inbox in your private Telegram chat for details. A request is not a confirmed commitment."
+            ),
+        ]
+    )
+    checks = join(
+        [
+            item("Selected accounts", m["boxes"], " · ".join(m["outcomes"][:4])),
+            item("Last attempt", m["attempt"]),
+            item("Last successful check", m["last_success"]),
+            item("Last checkpoint", m["checkpoint"]),
+            item("Next scheduled check", m["next"]),
+            item(
+                "Incomplete attempts",
+                f"{n['incomplete']} of {n['attempts']}",
+                f"{m['failures']} current failures · {m['partial']} mid-page",
+            ),
+            note(
+                "The index may lag behind your mailbox. Other includes uncertain, unsafe, excluded and withheld records."
+            ),
+        ]
+    )
+    filtering = join(
+        [
+            item(
+                "Provider rows",
+                n["rows"],
+                f"{n['valid']} validated · {n['repeat']} previously seen",
+            ),
+            item(
+                "Retained observations",
+                n["retained"],
+                f"{n['updated']} updated · {n['duplicate']} collapsed",
+            ),
+            item(
+                "Excluded or muted",
+                sum(
+                    n[k]
+                    for k in (
+                        "sender exclusion",
+                        "domain exclusion",
+                        "category exclusion",
+                        "muted",
+                    )
+                ),
+            ),
+            item("Unsafe input", n["unsafe"]),
+            item("Insufficient evidence", n["uncertain"]),
+            item("Withheld without follow-up", n["withheld"]),
+            note(
+                "Private items may also be important. Their content is withheld. Counts cover retained checks only."
+            ),
+        ]
+    )
+    alerts = join(
+        [
+            item(
+                "Telegram alerts",
+                "Enabled" if m["alerts"] else "Disabled",
+                f"{m['baseline']} of {m['boxes']} baselines established",
+            ),
+            item("Digests queued", n["queued"]),
+            item("Delivery confirmed", n["delivered"]),
+            item("Items deferred", n["deferred"]),
+            item("Items suppressed", n["suppressed"]),
+            note(
+                "One digest can cover several items. Deferred and suppressed counts describe current decisions for messages first seen in this period."
+            ),
+        ]
+    )
+    return join(
+        [
+            heading(
+                "Personal inbox", "Indexed correspondence · " + labels[period].lower()
+            ),
+            h('<div class="filters">{}</div>', choices),
+            h(
+                '<div class="grid"><div class="stack">{}{}{}</div><div class="stack">{}{}{}</div></div>',
+                card(
+                    "inbox",
+                    "Mail reviewed",
+                    join(
+                        [
+                            headline,
+                            bars,
+                            note(
+                                "New means first assessed in the retained index. Repeat scans never count as new mail."
+                            ),
+                        ]
+                    ),
+                ),
+                card(
+                    "system",
+                    "Search coverage",
+                    checks,
+                    badge(m["health"], "" if m["health"] == "Healthy" else "amber"),
+                ),
+                card("wait", "Delivery", alerts),
+                card("attention", "Open now", needs),
+                card("chart", "Filtering", filtering),
+                card(
+                    "lock",
+                    "Private by design",
+                    note(
+                        "Only counts and dates appear here. No subjects, addresses or message text."
+                    ),
+                    link("system", "System"),
+                ),
+            ),
+        ]
+    )
+
+
 VIEWS = {
     "today": today,
+    "inbox": inbox,
     "time": time_page,
     "opportunities": opportunities,
     "progress": progress,

@@ -364,3 +364,31 @@ def test_sentence_preference_and_elapsed_meeting():
         assert a.minutes == 45 and a.delegation is False
         (b,) = f("Finished my meeting 15 minutes ago, lasted 1 hour 30 minutes", d, CFG)
         assert b.minutes == 90
+
+
+@pytest.mark.parametrize(
+    "phrase,expected",
+    [
+        ("Between 1.5 and 2 hours", "90–120 minutes"),
+        ("Between 1.5 and 2.5 hours", "90–150 minutes"),
+        ("Between 1 and 1.5 hours", "60–90 minutes"),
+        ("1.5–2 hours", "90–120 minutes"),
+        ("1.5-2.5 hours", "90–150 minutes"),
+        ("1 to 1.5 hours", "60–90 minutes"),
+    ],
+)
+def test_decimal_band(phrase, expected):
+    for func, when in [(parse, NOW), (workday.parse_work, DAY)]:
+        (a,) = func(phrase + " reporting", when, CFG)
+        assert a.work_band == expected and a.minutes is None
+        assert not review.account([a], DAY, DAY, CFG.zone)["effort"]
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    ["This is too sensitive to automate.", "I hate the idea of automating this."],
+)
+def test_sensitive_refusal(refusal):
+    for func, when in [(parse, NOW), (workday.parse_work, DAY)]:
+        (a,) = func("45 minutes reporting. " + refusal, when, CFG)
+        assert a.minutes == 45 and a.automation is False

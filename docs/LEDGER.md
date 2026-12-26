@@ -1,6 +1,6 @@
-# Aurora Ledger · 0.7.1.1
+# Aurora Ledger · 0.8.0
 
-[Start here on the Mac mini](../DAY_SEVEN_ONE_HANDOVER.md) · [Installation](LEDGER_INSTALLATION.md) · [Privacy boundary](LEDGER_SECURITY.md) · [Calculations](LEDGER_METRICS.md)
+[Start here on the Mac mini](../DAY_EIGHT_HANDOVER.md) · [Installation](LEDGER_INSTALLATION.md) · [Privacy boundary](LEDGER_SECURITY.md) · [Calculations](LEDGER_METRICS.md)
 
 Open Today for the next commitment and the strongest improvement worth reviewing. Capture, corrections, approvals and reminders stay in private Telegram. The browser cannot send a message or start work.
 
@@ -23,7 +23,8 @@ Open **http://127.0.0.1:8787/** locally or through the [SSH tunnel](LEDGER_INSTA
 2. **[Time](ledger/time-1440.png)** lets you switch to Yesterday to find a meeting overlap, or Last 7 days to compare daily intervals. Expand dates. An uncertain meeting range stays outside the totals. Approximate intervals carry a text label. Use /timeline for optional corrections. [Phone Time](ledger/time-390.png) · [Phone Opportunities](ledger/opportunities-390.png). Use /calendar to review attendance.
 3. **[Opportunities](ledger/opportunities-1440.png)** links the top three to their supporting records. Expand Evidence and assumptions. Five reporting sessions support a scenario of 56m per week before upkeep. Delegating coordination and simplifying invoice sorting are also options. Repetition alone warrants investigation. Valued routines are protected.
 4. **[Progress](ledger/progress-1440.png)** shows an active shopping trial, a dismissed project-board idea, a successful filing change and an unsuccessful reminder experiment. The trial results add to 1h 15m net. The disabled builder contributes no savings.
-5. **System** separates a disabled integration from an unknown result. Budget figures are simulated in the demo. Refresh reloads the latest local report. It cannot request a sync, poll or AI response.
+5. **[Inbox](ledger/inbox-1440.png)** separates first assessments, repeat scans, classification, open follow-ups and alert outcomes for selected accounts. Switch periods for processing counters. Current status and open counts stay current across periods. Use private Telegram to inspect an individual item. [Phone Inbox](ledger/inbox-375.png).
+6. **[System](ledger/system-1440.png)** separates a disabled integration from an unknown result. Budget figures are simulated in the demo. Refresh reloads the latest local report. It cannot request a sync, poll or AI response.
 
 [Phone layout](ledger/today-390.png) uses bottom navigation. Light and dark colours follow device preferences. The demo spans 35 days including time off, exercise, leisure, professional and personal work. Test coverage also exercises an empty account and active leave.
 

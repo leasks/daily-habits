@@ -101,7 +101,28 @@ def collapse(match):
     return f"{minutes} minutes"
 
 
+# Match both endpoints before a decimal on the right is converted in isolation.
+BAND = re.compile(
+    rf"(?<![\w.])(?:between\s+)?(\d+(?:\.\d+)?)(?:\s+(?:and|to)\s+|\s*[-–]\s*)(\d+(?:\.\d+)?)\s*({HOUR}|{MINUTE})\b",
+    re.IGNORECASE,
+)
+
+
+def range_minutes(match):
+    if "." not in match[0]:
+        return match[0]
+    factor = 60 if match[3].lower().startswith("h") else 1
+    low, high = (
+        int((number(x) * factor).to_integral_value(rounding=ROUND_HALF_UP))
+        for x in match.groups()[:2]
+    )
+    if not 0 < low < high <= 525600:
+        raise InvalidDuration
+    return f"{low}–{high} minutes"
+
+
 def normalise(text):
+    text = BAND.sub(range_minutes, text)
     if INVALID.search(text):
         raise InvalidDuration
     return COMPLEX.sub(collapse, text)

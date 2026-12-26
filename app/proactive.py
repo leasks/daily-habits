@@ -115,6 +115,12 @@ def cycle(c, cfg, now):
 
 
 def delivered(c, ref, now):
+    if ref.startswith("job:mail:"):
+        c.execute(
+            "UPDATE email_seen SET alert='delivered',delivered=%s,detail='delivered' WHERE ref=%s AND alert='queued'",
+            (now, ref),
+        )
+        return
     turn = c.execute(
         "SELECT subject FROM conversation_turns WHERE ref=%s", (ref,)
     ).fetchone()
@@ -129,7 +135,7 @@ def delivered(c, ref, now):
     c.execute("UPDATE proactive_runs SET delivered=%s WHERE ref=%s", (now, ref))
 
 
-def valid(c, cfg, row, now):
+def valid(c, cfg, row, now, *, rebuild=False):
     from . import briefings, workday
     from .jobs import due, quiet
 
@@ -156,6 +162,10 @@ def valid(c, cfg, row, now):
     if not turn or turn["occurred"].astimezone(cfg.zone).date() != day:
         return False
     state = turn["subject"]
+    if name == "mail":
+        from . import email_alerts
+
+        return email_alerts.valid(c, cfg, now, ref, state, row if rebuild else None)
     if "packet" in state:
         from . import intelligence, reasoning
 

@@ -118,14 +118,15 @@ def test_incompatible_schema_stops_recovery(monkeypatch):
     monkeypatch.setattr(release, "run", Mock())
     monkeypatch.setattr(release, "install", install)
     monkeypatch.setattr(release, "health", Mock(side_effect=RuntimeError))
-    monkeypatch.setattr(release, "psql", lambda _: "14")
+    monkeypatch.setattr(release, "psql", lambda _: "15")
     with pytest.raises(RuntimeError, match="Unexpected database schema"):
         release.rotate("new", "old", ["aurora.service"], True)
     install.assert_called_once_with("new")
 
 
 @pytest.mark.parametrize(
-    "schema,required", [(8, None), (9, None), (10, 10), (11, 11), (12, 12), (13, 13)]
+    "schema,required",
+    [(8, None), (9, None), (10, 10), (11, 11), (12, 12), (13, 13), (14, 14)],
 )
 def test_release_health_for_compatible_snapshot(
     tmp_path, monkeypatch, schema, required
@@ -144,16 +145,17 @@ def test_release_health_for_compatible_snapshot(
 
 
 @pytest.mark.parametrize("installed", [True, False])
-@pytest.mark.parametrize("base", ["0.7.0", "0.7.1"])
+@pytest.mark.parametrize("base", ["0.7.0", "0.7.1", "0.7.1.1", "0.8.0"])
 def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
     """Run the driver's staging and rotation with synthetic host boundaries."""
     root = Path.cwd()
     live = tmp_path / "live"
     release.copy_release(root, live)
-    (live / "app/version.py").write_text(f'VERSION = "{base}"\nSCHEMA = 13\n')
+    schema = 14 if base == "0.8.0" else 13
+    (live / "app/version.py").write_text(f'VERSION = "{base}"\nSCHEMA = {schema}\n')
     if base == "0.7.0":
         (live / "app/time_audit.py").unlink()
-    for module in ("durations", "signals"):
+    for module in () if schema == 14 else ("durations", "signals"):
         (live / f"app/{module}.py").unlink()
     (live / "DEPLOYED").write_text("fixture " + base)
     units = tmp_path / "units"
@@ -171,7 +173,7 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
         "STORE": tmp_path / "store",
         "UNITS": units,
         "run": Mock(),
-        "checks": lambda _: 13,
+        "checks": lambda _: schema,
         "health": Mock(),
     }.items():
         monkeypatch.setattr(release, name, value)
@@ -195,7 +197,8 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
                 assert release.files(live) == prior
         release.apply(args)
         assert release.files(live) == release.files(root)
-        assert release.version().split()[1] == "0.7.1.1"
+        assert release.version().split()[1] == "0.8.1"
+        monkeypatch.setattr(release, "checks", lambda _: 14)
         release.apply([])
         assert prior == release.files(live)
         assert release.version().split()[1] == base
@@ -203,3 +206,57 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
         assert bool(list(units.glob("aurora-ledger*"))) == installed
     finally:
         os.umask(mask)
+
+
+@pytest.mark.parametrize(
+    "active",
+    [
+        [],
+        ["aurora-ledger.service", "aurora-ledger-refresh.timer"],
+        ["aurora-codex.socket"],
+        ["aurora-engineering.socket", "aurora-codex.socket"],
+    ],
+)
+def test_optional_preservation(tmp_path, monkeypatch, active):
+    from copy import deepcopy
+
+    from scripts import maintenance as m
+
+    units = {
+        u: {
+            "LoadState": "loaded",
+            "ActiveState": "active" if u in active or u in m.CORE else "inactive",
+            "UnitFileState": "disabled",
+        }
+        for u in m.UNITS
+    }
+    if not active:
+        units[m.WEB]["LoadState"] = "not-found"
+    monkeypatch.setattr(m, "snapshot", lambda: deepcopy(units))
+    monkeypatch.setattr(
+        m,
+        "system",
+        lambda op, *args: {"list-units": "", "show": "success", "is-active": "active"}[
+            op
+        ],
+    )
+    calls = []
+
+    def control(command, unit):
+        calls.append((command, unit))
+        if unit != m.REFRESH:
+            units[unit]["ActiveState"] = "active" if command == "start" else "inactive"
+
+    monkeypatch.setattr(m, "control", control)
+    path = tmp_path / "state"
+    m.run("record", path)
+    path.chmod(0o600)
+    m.run("pause", path)
+    assert all(units[u]["ActiveState"] == "inactive" for u in m.STOP)
+    m.run("ledger", path)
+    m.run("sockets", path)
+    assert {u for op, u in calls if op == "start" and u != m.REFRESH} == set(active)
+    assert all(u != m.AUTONOMOUS for op, u in calls)
+    units[m.AUTONOMOUS]["UnitFileState"] = "enabled"
+    with pytest.raises(SystemExit):
+        m.run("pause", path)

@@ -63,7 +63,7 @@ Unexpected schemas, missing addresses, mismatched mailboxes, ignored filters, in
 
 To stop retrieval, set MAILOPOLY_SCHEDULED=false and MAILOPOLY_ENABLED=false with sudoedit, restart the worker and revoke the key at source. An in-flight tick can finish. Remove the stored key. Recheck the attestation before replacing a key or changing the estate. For immediate revocation use the provider first.
 
-Temporary subjects expire after MAILOPOLY_RETENTION_DAYS (30 by default). To remove **all** local imported sources, cursors and tentative requests, information and potential promises, disable retrieval first. Run only when deletion is intended.
+Temporary subjects expire after MAILOPOLY_RETENTION_DAYS (30 by default). To remove **all** local imported sources, processing counters, short-lived identities, baselines, cursors and tentative requests, information and potential promises, disable retrieval first. Run only when deletion is intended.
 
 ```bash
 cd /opt/aurora
@@ -71,3 +71,7 @@ sudo -u aurora .venv/bin/python -m app.cli email-purge DELETE
 ```
 
 Confirmed and other managed follow-up records, dismissals, sender preferences, conversation excerpts, Telegram history and backups have separate lifetimes. Re-enabling starts a fresh lookback. See [email intelligence](EMAIL_INTELLIGENCE.md) for interpretation and [privacy](PRIVACY.md) for residual risks.
+
+## Day 8 checks
+
+Use the installed service account for make email-report. This reads retained counters only. The existing jobs timer checks per-account eligibility each minute. Choose MAILOPOLY_SYNC_INTERVAL_MINUTES=15 only after confirming enough capacity for overlapping results. Leave the provider limits and explicit personal scope intact. Monitor partial and invalid stages separately from the parent job. See [the release guide](../DAY_EIGHT_HANDOVER.md).

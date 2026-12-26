@@ -524,7 +524,7 @@ async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
         ("The second one.", "which"),
         ("Actually yesterday.", "which"),
         ("Can you expand on that?", "which"),
-        ("/version", "0.7.1.1"),
+        ("/version", "0.8.1"),
         ("/mode", "balanced"),
         ("/status", "configured" if cfg.daily_budget else "disabled"),
     ],
@@ -709,7 +709,7 @@ def test_week_one_upgrade(conn, tmp_path):
                 "SELECT max(version),(SELECT cursor_value FROM integration_sync_state) FROM aurora_versions",
             ]
         ).strip()
-        == b"13|98"
+        == b"14|98"
     )
 
 
@@ -848,7 +848,7 @@ def test_day_two_upgrade(conn, tmp_path):
         FROM aurora_owner,activities,commitments,knowledge,conversation_turns,integration_sync_state,outbox""",
             ]
         ).strip()
-        == b"13|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
+        == b"14|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
     )
 
 
@@ -867,6 +867,8 @@ def test_day_two_upgrade(conn, tmp_path):
         "email_sources",
         "follow_ups",
         "email_progress",
+        "email_runs",
+        "email_seen",
     ],
 )
 def test_passive_rls(conn, table):
@@ -887,7 +889,13 @@ def test_passive_rls(conn, table):
 
 @pytest.mark.parametrize(
     "db_name,version",
-    [("day_three", 10), ("day_four", 11), ("day_four_one", 12), ("day_five", 13)],
+    [
+        ("day_three", 10),
+        ("day_four", 11),
+        ("day_four_one", 12),
+        ("day_five", 13),
+        ("day_seven", 14),
+    ],
 )
 def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
     subprocess.run(["createdb", db_name], check=True)
@@ -941,5 +949,5 @@ def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
     email_progress,ai_usage,integration_sync_state""",
             ]
         ).strip()
-        == b"13|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
+        == b"14|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
     )

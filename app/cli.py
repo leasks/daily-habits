@@ -42,6 +42,8 @@ def main():
             "intelligence",
             "email-verify",
             "email-status",
+            "email-report",
+            "email-alert-preview",
             "email-accounts",
             "email-preview",
             "email-sync",
@@ -92,6 +94,16 @@ def main():
         from .email_verify import run
 
         return asyncio.run(run(cfg, args.arg or "local", now))
+    if cmd in ("email-report", "email-alert-preview"):
+        from . import email_alerts, email_report
+
+        with db.connect() as conn, db.transaction(conn, cfg, readonly=True) as c:
+            print(
+                email_report.report(c, cfg, now)
+                if cmd == "email-report"
+                else email_alerts.preview(c, cfg, now)
+            )
+        return
     if cmd.startswith("email-"):
         if cmd == "email-purge" and args.arg != "DELETE":
             parser.error("Confirm with DELETE")
@@ -139,6 +151,7 @@ def main():
                 items = fetch(cfg, first, last)
                 with db.connect() as conn, db.transaction(conn, cfg) as c:
                     calendar_sync.store(c, items)
+                    jobs.heartbeat(c, "calendar:" + label, datetime.now(UTC))
                 print(f"{label} processed {len(items)} calendar entries")
             except Exception as exc:
                 # Provider exceptions can contain private feed URLs.

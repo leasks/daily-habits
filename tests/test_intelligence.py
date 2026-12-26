@@ -484,3 +484,108 @@ async def test_delayed_answer_after_withdrawal(conn, post):
         assert not c.execute(
             "SELECT delivered FROM reply_metrics WHERE ref='3'"
         ).fetchone()["delivered"]
+
+
+def choice(trial="simplify", reference="summary"):
+    return httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://example.invalid"),
+        json={
+            "output": [
+                {
+                    "content": [
+                        {
+                            "type": "output_text",
+                            "text": json.dumps(
+                                {
+                                    "trial": trial,
+                                    "reference": reference,
+                                    "confidence": "medium",
+                                }
+                            ),
+                        }
+                    ]
+                }
+            ],
+            "usage": {"input_tokens": 120, "output_tokens": 40},
+        },
+    )
+
+
+async def test_context_and_cost_controls(conn, post):
+    cfg = config(ai_processing_mode="smart")
+    await turn(
+        conn, cfg, 1, "Spent another two hours working on Aurora. Really enjoyed it."
+    )
+    assert post.await_count == 0
+    await turn(conn, cfg, 2, "I'm torn between quality and speed")
+    assert post.await_count == 1
+    await turn(conn, cfg, 3, "But what about the downside?")
+    assert "exchange0" in post.await_args.kwargs["json"]["input"]
+    assert "Routing" in await turn(conn, cfg, 4, "/aiusage")
+    assert post.await_count == 2
+
+
+async def test_assessment_expiry(conn, post):
+    cfg = config(opportunity_ai_enabled=True)
+    for i in (1, 2):
+        await turn(conn, cfg, i, "/log 45 minutes reporting")
+    post.return_value = choice()
+    assert "Suggested experiment" in await turn(conn, cfg, 3, "/assess")
+    assert "Suggested experiment" in await turn(conn, cfg, 4, "/assess")
+    assert post.await_count == 1
+    assert "reporting" not in post.await_args.kwargs["json"]["input"]
+    with db.transaction(conn, cfg) as c:
+        assert (
+            c.execute("SELECT reason FROM reply_metrics WHERE ref='4'").fetchone()[
+                "reason"
+            ]
+            == "cache"
+        )
+    await turn(conn, cfg, 5, "/log 90 minutes reporting")
+    post.return_value = choice("automate", "fictional")
+    assert "Local suggestion" in await turn(conn, cfg, 6, "/assess")
+    assert post.await_count == 2
+    await turn(conn, cfg, 7, "/dismiss reporting")
+    await turn(conn, cfg, 8, "/assess")
+    assert post.await_count == 2
+
+
+async def test_mail_counts_consent(conn, post):
+    from app import email_sync
+    from app.passive_demo import PERSONAL, Index, message
+
+    cfg = config(
+        mailopoly_enabled=True,
+        mailopoly_allowed_accounts=PERSONAL[0],
+        mailopoly_search_verified=True,
+        mailopoly_api_key="offline",
+    )
+    await email_sync.sync(
+        conn,
+        cfg,
+        NOW,
+        fixture=Index(
+            [
+                message(
+                    PERSONAL[0],
+                    1,
+                    "Please reply about hiddenmango",
+                    date=NOW.isoformat(),
+                )
+            ]
+        ),
+    )
+    await turn(conn, cfg, 1, "/emailinsight")
+    await turn(conn, cfg, 2, "/email E1")
+    await turn(conn, cfg, 3, "Why was that marked important?")
+    assert not post.await_count
+    cfg = cfg.model_copy(update={"email_ai_enabled": True})
+    post.return_value = choice("requests")
+    assert "Suggested experiment" in await turn(conn, cfg, 4, "/emailinsight")
+    assert post.await_count == 1
+    body = post.await_args.kwargs["json"]["input"]
+    assert "hiddenmango" not in body and PERSONAL[0] not in body and "requests" in body
+    await turn(conn, cfg, 5, "/ai local")
+    await turn(conn, cfg, 6, "/emailinsight")
+    assert post.await_count == 1

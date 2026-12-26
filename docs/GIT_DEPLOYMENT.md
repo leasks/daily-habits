@@ -1,5 +1,9 @@
 # Reviewed upgrades
 
+**Working 0.7.1.1 or 0.8.0 → 0.8.1** Use the [complete Day 8 operator procedure](../DAY_EIGHT_HANDOVER.md) for upgrade and recovery. The Day 8 source driver understands schema 14. Pause active optional units before either rotation. Keep keys, binding, environment and enablement. Resume a fresh Ledger and only previously authorised supervised sockets after verification. Leave autonomous commissioning off. A rollback restores compatible files while retaining schema 14. Never rerun setup or bind.
+
+## Earlier paths only
+
 **Existing 0.7.0 or 0.7.1 → 0.7.1.1** Follow [the pinned upgrade and rollback procedure](../DAY_SEVEN_ONE_HANDOVER.md). Stop the refresh timer, web service and refresh service before either rotation. Leave enablement untouched. Keep both environment files, the authentication digest, owner and port. Refresh before restoring previously active units. No installation, key generation, database restore or builder activation is required. Use the 0.7.1.1 source driver for rollback. The older instructions below concern other installation paths.
 
 For a manually installed host start with [the transition](MIGRATE_TO_GIT.md). Run from the trusted, clean ordinary-user checkout. No cron upgrades. Review the local release driver as well as remote commits. A candidate includes executable tests and a migration running under the database administrator. Only validate trusted code. A pinned hash ensures consistency, not author identity.

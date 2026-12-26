@@ -497,15 +497,29 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         c, s if cmd.startswith("/") else phrase, now, cfg, old, state
     ):
         return msg
+    from . import assessment
+
+    if msg := assessment.route(c, cfg, now, normal, state):
+        return msg
     if msg := intelligence.command(c, cfg, now, s):
         return msg
     if (cmd == "/onboard" or ("interview" in old and not s.startswith("/"))) and (
         msg := personal.respond(c, cfg, day, text, old, state)
     ):
         return msg
-    if msg := correspondence.respond(c, s, day, cfg, old, state):
+    if msg := correspondence.respond(c, s, day, cfg, old, state, now):
         state["_reason"] = "mail_private"
         return msg
+    if (
+        old.get("mail_ids")
+        and not cmd.startswith("/")
+        and re.search(
+            r"^(?:why|what about|can you|how should|tell me|is that|should i|does that|would you|what should|reply to|do i need)",
+            normal,
+        )
+    ):
+        state["_reason"] = "mail_private"
+        return "Which E number should I check? I only have indexed details. Verify the original in your mailbox."
     if msg := workday.respond(c, s, day, cfg, ref, old, state):
         state["_reason"] = "work_private"
         if (
