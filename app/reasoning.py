@@ -15,7 +15,7 @@ from . import ai, db, intelligence, memory, prompts, review, workday
 from .parsing import Activity, categories
 
 PRIVATE = re.compile(
-    r"@|https?://|password|confidential|secret key|(?:api|access) key|bearer |(?:work ?day|work debrief|at work today|today at work)\b|workplace|employer|colleague|client name|mailopoly|inbox|\be-?mails?\b|\bE\d+\b|mailbox|from my mail|medical|bank account|verification code|^/|do(?:n't| not) share",
+    r"@|https?://|password|confidential|secret key|(?:api|access) key|bearer |(?:work ?day|work debrief|at work today|today at work)\b|workplace|employer|colleague|client name|mailopoly|inbox|\be-?mails?\b|\bE\d+\b|mailbox|from my mail|medical|sensitive|heart rate|healthkit|strava|bank account|verification code|^/|do(?:n't| not) share",
     re.IGNORECASE,
 )
 SIMPLE = re.compile(
@@ -43,6 +43,22 @@ class Answer(BaseModel):
 
 def guard(output, packet, cfg):
     a = Answer.model_validate(output)
+    # A refusal in the selected evidence vetoes actionable suggestions even on follow-up.
+    for key, value in packet["evidence"].items():
+        if (
+            key.startswith("activity")
+            and isinstance(value, list)
+            and value
+            and isinstance(value[-1], dict)
+        ):
+            for field, pattern in (
+                ("automation", "automat|script|software|bot"),
+                ("delegation", "delegat|hand off|outsource"),
+            ):
+                if value[-1].get(field) is False and re.search(
+                    pattern, a.reply, re.IGNORECASE
+                ):
+                    raise ValueError("excluded action")
     # Numeric evidence is rendered from trusted fields only. No action or arbitrary record IDs.
     if (
         not a.reply.strip()
@@ -173,8 +189,8 @@ def packet(c, cfg, now, text, role, ref, reply=None):
     ]
     facts.sort(
         key=lambda f: (
-            f["kind"] == "priority",
             relevance(f["content"]),
+            f["kind"] == "priority",
             f["kind"] in ("goal", "boundary"),
         ),
         reverse=True,
@@ -258,7 +274,17 @@ def packet(c, cfg, now, text, role, ref, reply=None):
         reverse=True,
     )
     for a in rows[: 22 if deep else 7]:
-        add(f"activity{a.id}", [str(a.day), a.status, a.kind, a.title[:120], a.minutes])
+        value = [str(a.day), a.status, a.kind, a.title[:120], a.minutes]
+        flags = {
+            k: getattr(a, k)
+            for k in ("enjoyment", "frustration", "automation", "delegation")
+            if getattr(a, k) is not None
+        }
+        if review.uncertain(a):
+            flags["estimated"] = True
+        if flags:
+            value.append(flags)
+        add(f"activity{a.id}", value)
     return data
 
 
@@ -370,7 +396,11 @@ def select(c, cfg, now, text, old, state):
     ):
         state["_reason"] = "simple"
         return
-    state["_role"] = "ask" if ask else "chat"
+    strategic = question and re.search(
+        r"\b(?:what would you recommend|most valuable change|what should i focus on|recover .+ hours|repeatedly postponed|changed over the last month|time allocation)\b",
+        low,
+    )
+    state["_role"] = "ask" if ask or strategic else "chat"
     if question or (
         old.get("reasoned")
         and not re.search(

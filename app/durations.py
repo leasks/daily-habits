@@ -122,6 +122,12 @@ def range_minutes(match):
 
 
 def normalise(text):
+    text = re.sub(
+        r"\b(?:another |a )?couple of hours\b",
+        "about 120 minutes",
+        text,
+        flags=re.IGNORECASE,
+    )
     text = BAND.sub(range_minutes, text)
     if INVALID.search(text):
         raise InvalidDuration

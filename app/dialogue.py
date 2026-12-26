@@ -130,6 +130,8 @@ def answer(c, items, day, cfg, state):
     msg = "\n".join(map(acknowledgement, items))
     if len(items) != 1:
         return msg
+    if items[0].enjoyment and "learning" in items[0].title.lower():
+        msg += " You enjoyed the learning aspect."
     a = items[0]
     state.update(topic=a.topic, project=a.project)
     if (

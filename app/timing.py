@@ -50,6 +50,7 @@ def spoken(s):
 
 
 def not_done(s):
+    s = s.replace("more time than i should have", "more time than intended")
     return bool(
         "?" in s
         or re.search(

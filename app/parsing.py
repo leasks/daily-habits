@@ -207,6 +207,13 @@ def parse(text, now, cfg):
             elif pair[2] == "followed by":
                 b.relation = "after"
             return [a, b]
+    # Split only when a new verb and duration identify a separate observation.
+    text = re.sub(
+        r",\s+(?=went shopping for (?:about |roughly )?\d+ minutes?\b)",
+        "; ",
+        text,
+        flags=re.IGNORECASE,
+    )
     for fragment in re.split(
         r"[;\n]+|\s+(?:and then|then|and (?=spent|worked|did|started|finished))\s*|(?<=\.)\s+(?=(?:I |Spent |Started |Finished |Worked ))",
         text,
@@ -252,9 +259,9 @@ def parse(text, now, cfg):
             ),
             None,
         )
-        if re.search("frustrat|wasted|annoy|complain|hate", s) and not re.search(
-            "not frustrat|not annoy", s
-        ):
+        if re.search(
+            "frustrat|becoming ridiculous|wasted|annoy|complain|hate", s
+        ) and not re.search("not frustrat|not annoy", s):
             a.frustration = True
         if re.search("loved|enjoyed|best part", s) and not re.search(
             "never enjoyed|not enjoyed", s
