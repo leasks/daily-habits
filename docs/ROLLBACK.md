@@ -36,3 +36,5 @@ No command here restores an old database. If compatibility checks fail, the poin
 On schema 13 stop and revoke builder work as described in [Day 6.1.1 rollback](../DAY_SIX_ONE_ONE_HANDOVER.md#stop-and-roll-back). Use the Day 6 driver. A code rollback retains schema 13 but older workers ignore Holiday Mode. Recreate essential leave exclusions manually before restarting old code.
 
 For 0.7.0 follow [Day 7 recovery](../DAY_SEVEN_HANDOVER.md). Disable Ledger and its refresh timer before rotation. The Day 7 driver knows its static assets and restores earlier code on schema 13. Keep optional units disabled after core rollback.
+
+For 0.9.0 → 0.8.1 follow [Day 9 recovery](../DAY_NINE_HANDOVER.md). Disable private Serve and board scheduling first. Drain or let scheduled board deliveries expire and wait for old inline actions to expire. Schema remains 14. Previous code ignores board records and does not support the remote origin.

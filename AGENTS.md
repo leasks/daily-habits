@@ -127,3 +127,7 @@ Read DAY_EIGHT_HANDOVER.md and docs/EMAIL_{INTELLIGENCE,NOTIFICATIONS}.md, AI_IN
 Keep schema 14 and the existing 014 unchanged. Upgrade from 13 or 14 with the pinned Day 8 guide. Preserve activation cutoffs on enabled accounts. Classify local requests independently of privacy, negation and promotional context. Resolve dates from local receipt. A single date field cannot express conflicting deadlines.
 
 EMAIL_ALERTS_URGENT_MAX_PER_DAY defaults to zero extra slots. Only a positive opt-in can exceed ordinary capacity. Both shared and mail zero caps block all digests. Before sending recheck each original version, rebuild surviving ordinals and callbacks on the same outbox row, and acknowledge queued members only. Keep legacy policy hashes fail-closed. Run focused tests/test_day_eight.py, tests/test_mail.py and tests/test_release.py before the pinned planner.
+
+### Day 9 · 0.9.0
+
+Verified main a643773 merged PR #27. Schema 14, next migration 015. See DAY_NINE_HANDOVER.md, docs/BOARD_MEETING.md, docs/AI_ROUTING.md and docs/MOBILE_ACCESS.md. Keep the earlier capacity and priorities routes ahead of broad review requests. Maintain positive source lists, zero external specialist budget, fixed Ledger projection and versioned board decisions. The jobs and proactive delivery paths must agree. Preserve the separate web environment, strict host checks and release manifest icon allowlist. No live Strava route or production probes. Run make board-demo, make ai-routing-demo, make mobile-access-check and the pinned planner.

@@ -35,3 +35,5 @@ Use /aiusage today, /aiusage week or /aiusage month. Report windows use local ca
 Email and opportunity second opinions use the existing chat model and count against the conversation limit if positive, plus the global limits. Classification, voice and scheduled reviews retain existing controls. No fee is added for local statistics, alert decisions or reading Ledger. Existing subscriptions and provider charges are separate.
 
 For a planning example only, if configured rates were USD 2 per million input and USD 8 per million output tokens, 1,000 in and 150 out would estimate USD 0.0032. Two such uncached requests a day for 30 days would estimate USD 0.192 before other usage. These hypothetical rates are not a provider quote. The up-front reserve can be much larger. Actual rates, token volume, refusals and cache hits change the result. Leave missing prices unknown.
+
+Day 9 local reviews consume no model reservation. Strategic SMART questions can now use the configured reasoning role. /assess can produce longer structured responses on its existing budget. Verify both roles' prices before activation. [Routing and attribution](AI_ROUTING.md).

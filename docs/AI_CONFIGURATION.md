@@ -32,3 +32,5 @@ The official generated Python types confirm [Responses input, instructions, stor
 ## 0.8.0 overrides and additions
 
 Keep current settings on upgrade. /ai local is the conservative text choice. SMART is the first option to evaluate after reviewing disclosure and pricing. New EMAIL_AI_ENABLED=false and OPPORTUNITY_AI_ENABLED=false are independent. Both use the conversational model fallback chain and require an explicit request, an enhanced mode and budget. Even AI_FIRST can bypass simple durations. See [routing and packets](AI_INTELLIGENCE.md). Voice remains a separate external path.
+
+See [Day 9 routing](AI_ROUTING.md) for strategic SMART questions and the revised OPPORTUNITY_AI_ENABLED response. No new AI switch is required. BOARD_ENABLED never grants external processing permission.

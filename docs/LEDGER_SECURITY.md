@@ -32,3 +32,7 @@ Keep the browser closed during restore, rebind, upgrade or rollback. Historical 
 The read-only exporter supplies current aggregate counts, dates, eligibility flags and fixed status labels for the authorised selection. It never serialises an email subject, excerpt, address, message hash, private follow-up detail, provider exception or generated narrative. Counts and timing still reveal activity. Treat the local report and tunnel as private. Revoking an account affects the next export. Stop the web service during a sensitive scope change until a new snapshot is verified. An existing browser tab may retain what it displayed.
 
 System has no privileged host probe or action route. Keep systemd, credential checks, rotations and provider access outside the web identity. Restart clears sessions. Reuse the existing key for login.
+
+## Optional 0.9.0 private origin
+
+[Operator steps](MOBILE_ACCESS.md). The web unit alone reads remote settings. Exact machine.tailnet.ts.net with HTTPS is the sole additional origin. Sessions are bound to Host and last 5–120 minutes remotely. No trusted forwarded headers. Serve and tailnet policy provide the network boundary. Ledger cannot attest the physical client behind a loopback proxy. Existing local access still requires the key. Local icons and manifest contain no owner data. No service worker, new database privileges or raw report route.
