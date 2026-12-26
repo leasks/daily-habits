@@ -8,7 +8,7 @@ SOFTWARE = "Software development"
 # Intransitive motion verbs need a boundary or a physical complement.
 TAIL = r"(?=$|[.,;!]|\s+(?:for|with|at|in|on|around|along|up|down|before|after|this|today|yesterday|outside|indoors|outdoors|to the park|and then|\d+)\b)"
 MOTION = {
-    "run": r"ran|running|jogged|jogging|(?:a|my|the|morning|evening|training|easy|long) run|run",
+    "run": r"ran|running|jogged|jogging|(?:a|my|the|morning|evening|training|easy|long) run|^run",
     "walk": r"walked|walking|walk",
     "ride": r"cycled|cycling|bike ride|went riding",
     "swim": r"swam|swimming|swim",

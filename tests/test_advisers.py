@@ -77,3 +77,51 @@ def test_category(conn):
         assert not specialists.samples(c, "exercise", DAY)
         activities.undo(c)
         assert specialists.samples(c, "exercise", DAY)[0].minutes == 40
+
+
+@pytest.mark.parametrize(
+    "question,expected",
+    [
+        ("Is the builder running?", set()),
+        ("How is my run training going?", {"fitness"}),
+        ("How many miles did I run this week?", {"fitness"}),
+        ("What tends to stop me exercising?", {"fitness", "work", "family"}),
+        ("Am I exercising enough compared with my usual routine?", {"fitness"}),
+        ("How could I make time for another run?", {"fitness", "work", "family"}),
+        ("What am I spending too much time on?", set(specialists.REGISTRY)),
+        ("Am I making progress against my goals?", {"strategy"}),
+        (
+            "Is all this time developing Aurora worthwhile?",
+            {"learning", "engineering", "strategy"},
+        ),
+        ("What would the board recommend?", set(specialists.REGISTRY)),
+        ("Where could I realistically recover two hours?", set(specialists.REGISTRY)),
+        ("What does my fitness coach think?", {"fitness"}),
+    ],
+)
+def test_context(conn, question, expected):
+    with db.transaction(conn, CFG) as c:
+        activities.handle(c, question, NOW, CFG, 1)
+        subject = c.execute(
+            "SELECT subject FROM conversation_turns WHERE ref='1'"
+        ).fetchone()["subject"]
+        assert set(subject.get("advisers", [])) == expected
+        assert not c.execute("SELECT * FROM activities").fetchone()
+
+
+def test_mixed_and_overlaps(conn):
+    with db.transaction(conn, CFG) as c:
+        activities.handle(c, "Spent 45 minutes walking with family", NOW, CFG, 1)
+        row = c.execute("SELECT * FROM activities").fetchone()
+        assert row["category"] == "Family and relationships"
+        assert [r.minutes for r in specialists.samples(c, "exercise", DAY)] == [45]
+        for key, value in (
+            ("cancelled", True),
+            ("source_type", "calendar"),
+        ):
+            with c.transaction(force_rollback=True):
+                c.execute("UPDATE activities SET " + key + "=%s", (value,))
+                assert not specialists.samples(c, "exercise", DAY)
+        activities.handle(c, "Spent 45 minutes gardening", NOW, CFG, 2)
+        c.execute("UPDATE activities SET relation='overlap', related_id=2 WHERE id=1")
+        assert not specialists.samples(c, "exercise", DAY)

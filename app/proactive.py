@@ -188,7 +188,12 @@ def valid(c, cfg, row, now, *, rebuild=False):
         )
     cfg = holidays.effective(c, cfg, day)
     if name == "board":
-        from . import board
+        from . import adviser_ai, board
+
+        if state.get("adviser_checked") and not adviser_ai.valid(
+            c, cfg, state["analysis_scope"]
+        ):
+            return False
 
         if not cfg.board_enabled or memory.mode(c, cfg, day) == "quiet":
             return False

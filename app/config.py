@@ -65,6 +65,8 @@ class Settings(BaseModel):
     timezone: str = "Europe/London"
     morning: str = "06:45"
     evening: str = "20:30"
+    adviser_ai_enabled: bool = False
+    board_ai_enabled: bool = False
     board_enabled: bool = False
     board_day: int = Field(default=6, ge=0, le=6)
     board_time: str = "18:00"

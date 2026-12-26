@@ -128,6 +128,8 @@ class Sample(NamedTuple):
 
 
 def samples(c, source, day, *, external=False):
+    from .reasoning import PRIVATE
+
     work = source == "workday"
     rows = c.execute(
         """SELECT a.*,EXISTS(SELECT FROM activity_events e WHERE e.activity_id=a.id
@@ -163,10 +165,13 @@ def samples(c, source, day, *, external=False):
                 or a.kind not in ("activity", "achievement", "reflection", "friction")
             ):
                 continue
-            if external and re.search(
-                r"@|https?://|confidential|private|medical|heart rate|strava|healthkit|password|\bgps\b|\bemail",
-                a.title,
-                re.IGNORECASE,
+            if external and (
+                PRIVATE.search(a.title)
+                or re.search(
+                    r"@|https?://|confidential|private|medical|heart rate|strava|healthkit|password|\bgps\b|\bemail",
+                    a.title,
+                    re.IGNORECASE,
+                )
             ):
                 continue
             kind = classify(a.title, a.category, a.topic, owner=raw["corrected"])
@@ -212,7 +217,9 @@ def project(c, key, source, day):
         from .ledger_export import trials
         from .ledger_metrics import dividend
 
-        counts = c.execute("""SELECT (SELECT count(*) FROM automation_opportunities WHERE status IN ('IDENTIFIED','INVESTIGATING')) AS cases,
+        counts = c.execute("""SELECT (SELECT count(*) FROM automation_opportunities WHERE status IN ('IDENTIFIED','INVESTIGATING')
+        AND details->>'action' IS DISTINCT FROM 'PROTECT'
+        AND NOT EXISTS(SELECT FROM user_preferences WHERE key=':pattern.'||topic AND value='dismiss')) AS cases,
         (SELECT count(*) FROM engineering_jobs WHERE status IN ('scheduled','running','review')) AS jobs""").fetchone()
         return counts, dividend(trials(c, day))["net"]
     return [
@@ -393,7 +400,7 @@ def assess(key, day, packet):
         return report(
             summary
             + f" · {total(admin)} min reporting/admin on {days(admin)} days · {total([r for r in rows if r.meeting])} min meetings within the total.",
-            "Check which repeated reporting steps are still needed before handing over preparation."
+            "Check which parts of the repeated administration are still needed. Consider handing over preparation while retaining final review."
             if repeated
             else "",
             ids,

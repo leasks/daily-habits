@@ -181,6 +181,8 @@ def operational(c, cfg, day, now):
             "proactive",
             "legacy",
             "email",
+            "adviser",
+            "board",
             "opportunity",
         }:
             u["role"] = "other"
@@ -266,6 +268,12 @@ def board_projection(c, cfg, day):
     return [
         {
             "day": datetime.strptime(m["day"], "%Y-%m-%d").date(),
+            "assisted": m.get("assisted") is True,
+            "review_dates": {
+                names[p["key"]]: datetime.strptime(p["review"], "%Y-%m-%d").date()
+                for p in m["choices"]
+                if p["key"] in names and p.get("review")
+            },
             "priorities": [
                 (names[p["key"]], p["status"], board.TOPICS[p["key"]])
                 for p in m["choices"]
@@ -275,7 +283,11 @@ def board_projection(c, cfg, day):
             "reviews": [
                 (
                     names[r["specialist"]],
-                    "Unavailable" if r["completeness"] == "unavailable" else "Reviewed",
+                    "Unavailable"
+                    if r["completeness"] == "unavailable"
+                    else "Partial records"
+                    if r["references"] or r["suggestion"]
+                    else "Limited evidence",
                 )
                 for r in m["reports"]
                 if r["specialist"] in names

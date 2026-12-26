@@ -126,8 +126,8 @@ email-intelligence-demo chief-of-staff-demo:
 
 .PHONY: agents-demo board-demo fitness-demo ai-routing-demo mobile-access-check
 agents-demo board-demo fitness-demo:
-	@scripts/disposable.sh -s tests/test_board.py
+	@scripts/disposable.sh -s tests/test_board.py tests/test_advisers.py tests/test_chair.py
 ai-routing-demo:
-	@scripts/disposable.sh tests/test_intelligence.py tests/test_nine.py
+	@scripts/disposable.sh tests/test_intelligence.py tests/test_nine.py tests/test_adviser_ai.py
 mobile-access-check:
 	@$(PY) -m pytest -q tests/test_mobile.py

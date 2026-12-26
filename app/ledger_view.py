@@ -1219,7 +1219,7 @@ def inbox(s, rows, now, zone, q):
 
 def board_page(s, rows, now, zone, q):
     meetings = s.get("board", [])
-    parts = [heading("Weekly board", "Local reviews · Decisions stay in Telegram")]
+    parts = [heading("Weekly board", "Decisions stay in Telegram")]
     if not meetings:
         parts.append(
             card(
@@ -1229,15 +1229,40 @@ def board_page(s, rows, now, zone, q):
             )
         )
     for i, m in enumerate(meetings):
+        dates = m.get("review_dates", {})
         choices = join(
-            item(title, badge(status.title()), name)
+            item(
+                title,
+                badge(status.title()),
+                name + (" · Review " + dates[name] if name in dates else ""),
+            )
             for name, status, title in m["priorities"]
         )
         parts.append(
             card(
                 "board",
                 ("Previous · " if i else "Priorities · ") + m["day"],
-                choices or note("No priorities recorded."),
+                join(
+                    [
+                        note(
+                            ("AI-assisted" if m.get("assisted") else "Local review")
+                            + " · "
+                            + (
+                                "First to review — "
+                                + next(
+                                    (
+                                        title
+                                        for _, status, title in m["priorities"]
+                                        if status
+                                        in ("proposed", "accepted", "in progress")
+                                    ),
+                                    "No open priorities",
+                                )
+                            )
+                        ),
+                        choices or note("No priorities recorded."),
+                    ]
+                ),
             )
         )
         if not i:

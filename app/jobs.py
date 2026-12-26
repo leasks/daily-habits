@@ -125,6 +125,10 @@ def tick(c, cfg, now):
 
                 response = board.render(c, cfg, day, meeting, state)
                 buttons.build(state)
+                from . import adviser_ai
+
+                adviser_ai.stage(c, cfg, day, state, "board", "prioritise")
+                state.pop("_role", None)
                 state["digest"] = briefings.fingerprint(response)
                 ref = f"job:board:{day}"
                 memory.record(c, ref, now, "", response, state)

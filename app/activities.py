@@ -418,6 +418,7 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
     control = (
         capabilities.route(text.strip()).startswith("/")
         and not role
+        and not state.get("advisers")
         and reason not in ("specialist", "board")
         and reason not in ("work_private", "mail_private")
     )
