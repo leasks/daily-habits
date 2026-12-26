@@ -125,9 +125,19 @@ email-intelligence-demo chief-of-staff-demo:
 	@scripts/disposable.sh chief_demo
 
 .PHONY: agents-demo board-demo fitness-demo ai-routing-demo mobile-access-check
-agents-demo board-demo fitness-demo:
+agents-demo board-demo:
 	@scripts/disposable.sh -s tests/test_board.py tests/test_advisers.py tests/test_chair.py
 ai-routing-demo:
 	@scripts/disposable.sh tests/test_intelligence.py tests/test_nine.py tests/test_adviser_ai.py
 mobile-access-check:
 	@$(PY) -m pytest -q tests/test_mobile.py
+
+.PHONY: profile-demo insights-demo fitness-import-demo
+profile-demo:
+	@scripts/disposable.sh -s tests/test_ten.py::test_profile tests/test_adviser_ai.py::test_perspective
+insights-demo:
+	@scripts/disposable.sh -s tests/test_ten.py::test_insights tests/test_ten.py::test_numbered
+fitness-demo:
+	@scripts/disposable.sh -s tests/test_ten.py::test_motion tests/test_board.py::test_personal_week
+fitness-import-demo:
+	@$(PY) -m pytest -qs tests/test_workout_import.py::test_transfer
