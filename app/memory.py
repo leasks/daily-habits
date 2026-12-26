@@ -82,7 +82,7 @@ def store(c, kind, value, day):
     expiry = day + timedelta(days=6 - day.weekday()) if kind == "priority" else None
     return c.execute(
         """INSERT INTO knowledge(user_id,kind,content,expires,verified_at) VALUES(aurora_uid(),%s,%s,%s,now())
-       ON CONFLICT(user_id,kind,content) DO UPDATE SET active=true, verified_at=now(),expires=excluded.expires RETURNING id""",
+       ON CONFLICT(user_id,kind,content) DO UPDATE SET active=true, verified_at=now(),expires=excluded.expires,revision=knowledge.revision+1,shareable=false RETURNING id""",
         (kind, value, expiry),
     ).fetchone()["id"]
 
@@ -124,6 +124,9 @@ def manage(c, cfg, day, text, old, state):
             (old["fact"], old.get("confirm_value")),
         ).rowcount:
             return "That memory has changed. Check /memory first."
+        c.execute(
+            "DELETE FROM user_preferences WHERE key=%s", (f":context.{old['fact']}",)
+        )
         c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
         c.execute(
             "UPDATE conversation_turns SET subject=subject-'confirm_value' WHERE subject ? 'confirm_value'"

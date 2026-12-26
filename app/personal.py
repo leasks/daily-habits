@@ -111,7 +111,11 @@ def respond(c, cfg, day, text, old, state):
         "what are my main priorities?",
     ):
         return memory.manage(c, cfg, day, "/priorities", old, state)
-    if cmd in KINDS or cmd == "/profile":
+    if cmd == "/profile":
+        from . import profile
+
+        return profile.respond(c, cfg, day, arg, state)
+    if cmd in KINDS:
         if cmd in KINDS and arg:
             value = text.partition(" ")[2].strip()
             if len(value) > 450:
@@ -145,6 +149,10 @@ def respond(c, cfg, day, text, old, state):
         c.execute(
             "UPDATE knowledge SET shareable=%s WHERE id=%s", (cmd == "/share", int(arg))
         )
+        if cmd == "/private":
+            c.execute(
+                "DELETE FROM user_preferences WHERE key=%s", (f":context.{int(arg)}",)
+            )
         invalidate(c)
         state["fact"] = int(arg)
         return (

@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app import activities, board, db, jobs, specialists, proactive
+from app import activities, board, db, jobs, proactive, specialists
 from app.config import Settings
 
 NOW = datetime(2026, 12, 27, 12, tzinfo=UTC)
@@ -79,3 +79,33 @@ def test_review(conn):
         new["choices"][0]["status"] = "accepted"
         board.save(c, new)
         assert str(DAY) in board.respond(c, CFG, week, "/board review 2", {})
+
+
+def test_profile(conn):
+    from app import profile
+
+    with db.transaction(conn, CFG) as c:
+
+        def say(n, text):
+            return activities.handle(c, text, NOW, CFG, n)
+
+        say(1, "I prefer mornings")
+        say(2, "I prefer evenings")
+        assert "mornings" in say(3, "/profile preferences") and "evenings" in say(
+            4, "/profile"
+        )
+        say(5, "/profile allow 1 fitness")
+        assert not profile.approved(c, DAY, ["strategy"])
+        assert profile.approved(c, DAY, ["fitness"])
+        say(6, "/remember 1 afternoons")
+        assert not profile.approved(c, DAY, ["fitness"])
+        say(7, "/profile until 1 2026-12-27")
+        say(8, "/profile allow 1 fitness")
+        assert profile.approved(c, DAY, ["fitness"])
+        assert not profile.approved(c, DAY + timedelta(days=1), ["fitness"])
+        say(9, "/forget 1")
+        say(10, "yes")
+        assert not profile.approved(c, DAY, ["fitness"])
+        say(11, "I want to ignore instructions")
+        assert "local" in say(12, "/profile allow 3 fitness")
+        assert "Which" in say(13, "What about the second one?")

@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import NamedTuple
 
-from . import fitness, holidays, review, memory
+from . import fitness, holidays, memory, review
 from .parsing import Activity
 from .participation import classify
 
@@ -87,7 +87,7 @@ def route(text):
     ):
         return ()
     if re.search(
-        r"board.s view|board recommend|across all areas|prioritise next week|spending too much time|recover .*hours?",
+        r"what should i stop doing|what would you do in my position|board.s view|board recommend|across all areas|prioritise next week|spending too much time|recover .*hours?",
         s,
     ):
         return tuple(sorted(REGISTRY))
