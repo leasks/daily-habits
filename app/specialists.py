@@ -77,7 +77,7 @@ def route(text):
     if s.startswith("did ") and not s.startswith("did i "):
         return ()
     if not re.match(
-        r"^(ask|get|give|help|how|why|which|what|is|review|where|am|when|should|could|can|do|did|have|would)\b",
+        r"^(does|ask|get|give|help|how|why|which|what|is|review|where|am|when|should|could|can|do|did|have|would)\b",
         s,
     ):
         return ()

@@ -99,7 +99,29 @@ def respond(c, cfg, day, text, old, state):
         state["_reason"] = "private"
         return interview(c, day, text, old, state)
     if cmd == "/insights":
-        return patterns(c, day, arg)
+        from .activities import remember
+
+        if arg in ("dismiss diary", "reset diary", "incorrect diary"):
+            remember(
+                c, ":diary_pattern", "show" if arg.startswith("reset") else "dismiss"
+            )
+            return "Diary comparison preference saved."
+        if arg == "feedback":
+            return "\n".join(
+                [
+                    f"Diary comparison · {memory.pref(c, 'diary_pattern', 'show')} · /insights reset diary",
+                    *[
+                        f"#{r['id']} · {r['value']} · /insights reset {r['id']}"
+                        for r in c.execute(
+                            """SELECT max(a.id) id,p.value FROM activities a JOIN user_preferences p ON p.key=':pattern.'||a.topic WHERE NOT a.cancelled AND p.value IN ('dismiss','helpful') GROUP BY a.topic,p.value ORDER BY max(a.id) DESC LIMIT 20"""
+                        )
+                    ],
+                ]
+            )
+        body = patterns(c, day, arg)
+        if arg in ("", "month") and (comparison := diary_pattern(c, cfg, day)):
+            return comparison + "\n" + body
+        return body
     if cmd == "/experiments":
         return trials(c, day, text.partition(" ")[2])
     if s in ("what do you know about me?", "what do you know about me"):
@@ -365,4 +387,83 @@ def due(c, day):
         "\nTrial review due · /experiments · " + ", ".join(f"#{r['id']}" for r in rows)
         if rows
         else ""
+    )
+
+
+def diary_pattern(c, cfg, day):
+    """Compare recorded exercise on active logging days, never assume attendance."""
+    from . import specialists
+
+    if (
+        not all(specialists.enabled(cfg, k) for k in ("family", "fitness"))
+        or memory.pref(c, "diary_pattern") == "dismiss"
+    ):
+        return ""
+    first = day - timedelta(days=27)
+    days = {
+        r["day"]
+        for r in c.execute(
+            """SELECT DISTINCT day FROM activities
+    WHERE day BETWEEN %s AND %s AND source_type IN ('text','voice') AND NOT cancelled
+    AND status='CONFIRMED' AND kind IN ('activity','achievement','friction') AND NOT all_day
+    AND work_band IS NULL AND work_subset IS NULL AND coalesce(relation,'') NOT IN ('inside','overlap')""",
+            (first, day),
+        )
+    }
+    late = {
+        r["day"]
+        for r in c.execute(
+            """SELECT DISTINCT day FROM activities
+    WHERE day BETWEEN %s AND %s AND source_type='calendar' AND NOT cancelled AND NOT all_day
+    AND status='PLANNED' AND (start_at AT TIME ZONE %s)::time>='18:00'""",
+            (first, day, cfg.timezone),
+        )
+    }
+    a, b = days & late, days - late
+    if min(len(a), len(b)) < 5:
+        return ""
+    sport = {r.day for r in specialists.samples(c, "exercise", day)} & days
+    if len(sport) < 4 or abs(len(a & sport) / len(a) - len(b & sport) / len(b)) < 0.3:
+        return ""
+    return f"{first} – {day} · {len(days)}/28 days with confirmed logs. Exercise recorded on {len(a & sport)}/{len(a)} with a calendar start from 18:00 and {len(b & sport)}/{len(b)} without one. Plans may change. Recording gaps and other factors could explain the difference. Association only. /insights dismiss diary"
+
+
+def reporting(c, cfg, day, text, old, state):
+    from . import review, signals
+    from .activities import history
+
+    if text.lower().rstrip("?.") not in (
+        "why am i still spending so much time doing this",
+        "what could i actually delegate here",
+        "how much time would that actually save",
+    ):
+        return
+    ids = old.get("ids", [])
+    if not ids and old.get("advisers"):
+        return
+    if len(ids) != 1:
+        return "Which activity? Reply to a single reporting entry."
+    first = day - timedelta(days=6)
+    group = [
+        a
+        for a in history(c, day, cfg)
+        if a.source_type in ("text", "voice")
+        and first <= a.day <= day
+        and a.topic == "reporting"
+        and a.minutes
+        and review.eligible(a)
+    ]
+    if not any(a.id == ids[0] for a in group):
+        return "Which report? Reply to a current reporting entry."
+    state.update(ids=ids, _reason="private")
+    total = review.conservative(group, first, day, cfg.zone)
+    result = f"Reporting · {total} conservative minutes across {len({a.day for a in group})} recorded days in the last week."
+    if (
+        any(signals.veto(a) for a in group)
+        or memory.pref(c, "pattern.reporting") == "dismiss"
+    ):
+        return result + " Retain this work. No handover or saving assumed."
+    return (
+        result
+        + f" A 25% reduction would be about {(total + 2) // 4} minutes for this period, illustrative and unverified. The cause is unclear. Check which sections are still read, then batch collection in a template. If appropriate, hand over non-sensitive preparation only. Keep judgement, approval and accountability. Measure setup and review time separately."
     )

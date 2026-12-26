@@ -109,3 +109,66 @@ def test_profile(conn):
         say(11, "I want to ignore instructions")
         assert "local" in say(12, "/profile allow 3 fitness")
         assert "Which" in say(13, "What about the second one?")
+
+
+def test_insights(conn):
+    with db.transaction(conn, CFG) as c:
+
+        def say(n, text):
+            return activities.handle(c, text, NOW, CFG, n)
+
+        assert "Association" not in say(100, "/insights")
+        for i in range(18):
+            stamp = NOW - timedelta(days=i)
+            activities.handle(
+                c,
+                "Spent 30 minutes " + ("running" if i % 2 else "gardening"),
+                stamp,
+                CFG,
+                1000 + i,
+            )
+            if i % 2 == 0:
+                c.execute(
+                    """INSERT INTO activities(user_id,source_type,source_ref,title,day,category,status,kind,topic,start_at,end_at)
+                VALUES(aurora_uid(),'calendar',%s,'Plan',%s,'Other','PLANNED','activity','plan',%s,%s)""",
+                    (
+                        str(i),
+                        stamp.date(),
+                        stamp + timedelta(hours=7),
+                        stamp + timedelta(hours=8),
+                    ),
+                )
+        result = say(101, "/insights")
+        print(result)
+        assert "Association" in result and "9/9" in result
+        say(102, "/insights dismiss diary")
+        assert "Association" not in say(103, "/insights")
+        say(104, "/insights reset diary")
+        assert "Association" in say(105, "/insights")
+        for i in range(5):
+            activities.handle(
+                c,
+                "Spent 45 minutes doing the weekly report",
+                NOW - timedelta(days=4 - i),
+                CFG,
+                2000 + i,
+            )
+        answer = say(106, "What could I actually delegate here?")
+        print(answer)
+        assert "225" in answer and "56" in answer and "unverified" in answer
+        assert "Priority 2" not in say(107, "Explain the second one")
+
+
+def test_numbered(conn):
+    with db.transaction(conn, CFG) as c:
+
+        def say(n, text):
+            return activities.handle(c, text, NOW, CFG, n)
+
+        say(1, "I want to learn Spanish")
+        say(2, "Spent 30 minutes running")
+        body = say(3, "/board")
+        print(body)
+        assert "Which priority" in say(4, "Why?")
+        assert "Priority 2" in say(5, "What about the second one?")
+        assert "Priority 2" in say(6, "Challenge that.")

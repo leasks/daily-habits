@@ -494,6 +494,11 @@ def respond(c, text, now, cfg, ref, source, state, reply):
             return msg
     from . import board
 
+    if not any(
+        old.get(k) for k in ("compose", "work_input", "interview", "placing", "batch")
+    ) and (answer := personal.reporting(c, cfg, day, text, old, state)):
+        return answer
+
     if (
         text.startswith("/")
         or not any(

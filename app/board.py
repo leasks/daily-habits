@@ -665,6 +665,8 @@ def respond(c, cfg, day, text, state, old=None):
             )
             for r in reports
         }
+        if "fitness" in keys and "football" in s and "count" in s:
+            return "Playing football counts towards general exercise, but not a running target. Watching or organising does not count."
         if intent:
             focus = reports[0]
             if (
