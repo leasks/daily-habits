@@ -78,7 +78,7 @@ Require the exact private hostname and backend. Serve terminates HTTPS. Ledger r
 
 ## Verify and remove
 
-1. In Safari on the authorised phone visit the exact HTTPS address. Check the certificate and sign in using the password manager. Check Today, Board and refresh time. Use Share → Add to Home Screen and Open as Web App if offered. Android Chrome offers Add to Home screen or Install. The standalone app can require its own login.
+1. In Safari on the authorised phone visit the exact HTTPS address. Check the certificate and sign in using the password manager. Check Today, Board and refresh time. Confirm Board shows fixed topics and status only. Keep revisions and decisions in Telegram. Use Share → Add to Home Screen and Open as Web App if offered. Android Chrome offers Add to Home screen or Install. The standalone app can require its own login.
 2. Verify over Wi-Fi and then mobile data with Tailscale connected. Sign out, refresh and verify that authentication is required again. With Tailscale disconnected the site should be unreachable on a fresh load. Check denial from an unauthorised device. Close old tabs before testing. No offline dashboard is provided.
 3. Background Serve persists across daemon restarts and reboot. At the next planned reboot verify tailscaled, Serve status, Ledger and refresh timer, SSH fallback and both mobile paths again. No scheduled reboot is needed now.
 4. For loss or revocation [remove the phone](https://tailscale.com/docs/features/access-control/device-management/how-to/remove), remove its grant, prevent re-enrolment and restart Ledger to clear all sessions. Rotate the Ledger key using the existing incident procedure if exposed.

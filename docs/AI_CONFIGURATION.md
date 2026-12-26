@@ -33,4 +33,8 @@ The official generated Python types confirm [Responses input, instructions, stor
 
 Keep current settings on upgrade. /ai local is the conservative text choice. SMART is the first option to evaluate after reviewing disclosure and pricing. New EMAIL_AI_ENABLED=false and OPPORTUNITY_AI_ENABLED=false are independent. Both use the conversational model fallback chain and require an explicit request, an enhanced mode and budget. Even AI_FIRST can bypass simple durations. See [routing and packets](AI_INTELLIGENCE.md). Voice remains a separate external path.
 
-See [Day 9 routing](AI_ROUTING.md) for strategic SMART questions and the revised OPPORTUNITY_AI_ENABLED response. No new AI switch is required. BOARD_ENABLED never grants external processing permission.
+See [Day 9 routing](AI_ROUTING.md) for strategic SMART questions and the revised OPPORTUNITY_AI_ENABLED response. Local reviews require no new permission. BOARD_ENABLED never grants external processing permission.
+
+## 0.9.1 opt-in
+
+ADVISER_AI_ENABLED=false and BOARD_AI_ENABLED=false are independent. Keep both off for the first preview. After checking models and rates, enable the first for opinions and the second only for first-time saved board analysis. Use /ai smart for balanced routing. Advisers use REASONING_MODEL, then CONVERSATIONAL_MODEL, then LLM_MODEL. Board tries REVIEW_MODEL first in this configuration chain. There is no second call to another model. Both require positive INPUT_USD_PER_MILLION and OUTPUT_USD_PER_MILLION, existing key and budget. Work aggregates additionally require WORKDAY_AI_ENABLED. Keep limits unchanged. [Operator sequence](../DAY_NINE_ONE_HANDOVER.md).
