@@ -25,6 +25,7 @@ def join(parts):
 
 
 ICONS = {
+    "board": "M4 4h16v16H4ZM8 9h8M8 13h8M8 17h4",
     "inbox": "M2 5h20v14H2ZM2 6l10 8L22 6",
     "today": "M3 10 12 3l9 7v10H15v-7H9v7H3Z",
     "time": "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
@@ -52,7 +53,8 @@ def icon(key):
 BRAND = HTML("""<div class="brand"><svg viewBox="0 0 48 44" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 <path d="M4 28a20 20 0 0 1 40 0M10 28a14 14 0 0 1 28 0M16 28a8 8 0 0 1 16 0M1 29h46M6 34h36M13 39h22"/></svg>
 <div>AURORA<small>LEDGER</small></div></div>""")
-DOC = """<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+DOC = """<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#103a34"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/aurora192.png">
 <title>{} · Aurora Ledger</title><link rel="stylesheet" href="/ledger.css"></head><body>{}</body></html>"""
 UNKNOWN = "Not yet known"
 
@@ -970,6 +972,10 @@ def system(s, rows, now, zone, q):
     )
     breakdown = join(
         [
+            item(
+                "Local reviews",
+                f"{a.get('specialists', 0)} specialist · {a.get('boards', 0)} board",
+            ),
             item("Delivered replies", f"{a['local']} local · {a['assisted']} assisted"),
             *[
                 item(
@@ -1211,7 +1217,43 @@ def inbox(s, rows, now, zone, q):
     )
 
 
+def board_page(s, rows, now, zone, q):
+    meetings = s.get("board", [])
+    parts = [heading("Weekly board", "Local reviews · Decisions stay in Telegram")]
+    if not meetings:
+        parts.append(
+            card(
+                "board",
+                "No meeting recorded",
+                note("Send /board to Aurora to prepare your first review."),
+            )
+        )
+    for i, m in enumerate(meetings):
+        choices = join(
+            item(name, badge(status.title())) for name, status in m["priorities"]
+        )
+        parts.append(
+            card(
+                "board",
+                ("Previous · " if i else "Priorities · ") + m["day"],
+                choices or note("No priorities recorded."),
+            )
+        )
+        if not i:
+            parts.append(
+                card(
+                    "leaf",
+                    "Specialist reviews",
+                    join(item(name, status) for name, status in m["reviews"])
+                    + note("Detailed evidence stays in Telegram. Strava is offline."),
+                    link("progress", "Time Dividend"),
+                )
+            )
+    return join(parts)
+
+
 VIEWS = {
+    "board": board_page,
     "today": today,
     "inbox": inbox,
     "time": time_page,
@@ -1226,6 +1268,21 @@ def page(s, section, query, demo):
     now = datetime.fromisoformat(s["stamp"]).astimezone(zone)
     rows = [Activity.model_validate(r) for r in s["rows"]]
     content = VIEWS[section](s, rows, now, zone, query)
+    if section == "today" and s.get("board"):
+        meeting = s["board"][0]
+        content = join(
+            [
+                content,
+                card(
+                    "board",
+                    "Weekly priorities",
+                    note(
+                        f"{len(meeting['priorities'])} priorities · reviewed {meeting['day']}"
+                    ),
+                    link("board", "Board"),
+                ),
+            ]
+        )
     nav = join(
         h(
             '<a href="/{}" aria-current="{}">{}<span>{}</span></a>',

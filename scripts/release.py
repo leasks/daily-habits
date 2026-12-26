@@ -24,7 +24,7 @@ SERVICES = [
 ]
 JOBS = [name.replace(".timer", ".service") for name in SERVICES[1:]]
 ALLOWED = re.compile(
-    r"(?:app/ledger\.css|app/landscape\.svg|ledger/aurora-ledger(?:-refresh)?\.(?:timer|service)|app/\w+\.py|sql/(?:migrations/)?[\w.-]+\.sql|scripts/[\w-]+\.(?:sh|py)|systemd/aurora[\w-]*\.(?:timer|service)|Makefile|requirements\.txt)"
+    r"(?:app/aurora(?:192|512)\.png|app/ledger\.css|app/landscape\.svg|ledger/aurora-ledger(?:-refresh)?\.(?:timer|service)|app/\w+\.py|sql/(?:migrations/)?[\w.-]+\.sql|scripts/[\w-]+\.(?:sh|py)|systemd/aurora[\w-]*\.(?:timer|service)|Makefile|requirements\.txt)"
 )
 REMOTES = {
     "git@github.com:leasks/daily-habits",
