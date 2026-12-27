@@ -148,6 +148,10 @@ def valid(c, cfg, row, now, *, rebuild=False):
         or (row["expires_at"] and row["expires_at"] <= now)
     ):
         return False
+    if name == "review":
+        from . import board
+
+        return ref.removeprefix("job:review:") in board.review_due(c, cfg, day)
     if name == "remind":
         return bool(
             c.execute(

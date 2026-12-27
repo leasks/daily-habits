@@ -1,3 +1,5 @@
+**0.10.1** · [Semantic dispatch](SEMANTIC_ROUTING.md) handles eligible natural input before local parsing, including short durations. [Pending recovery](AI_FIRST.md) is explicit. The table below describes earlier routing.
+
 **0.9.1** See [adviser and board permissions](AI_ROUTING.md) for the separate coordinator roles.
 
 **0.9.0 update** Read [current routing](AI_ROUTING.md). Opportunity assessments can now include a constrained hypothesis and comparison. The original Day 8 contract below still applies to aggregate mail choices.
@@ -26,3 +28,5 @@ EMAIL_AI_ENABLED permits only an explicit /emailinsight with selected, verified 
 Both paths require SMART or AI_FIRST, the existing API key and enough spend headroom. Only a permitted trial, a summary reference and low or medium confidence pass strict validation. Local code supplies the advice. Evidence is checked before and after inference. The day, role, model, scope or relevant evidence changes can invalidate reuse. The existing bounded ai_usage result cache avoids repeating a validated selection. Uncertain requests can fall back locally. The Ledger browser cannot start inference and receives no generated prose.
 
 Read [costs](AI_COSTS.md), [modes](AI_CONFIGURATION.md) and [privacy](PRIVACY.md) before enabling anything.
+
+0.10.0 adds [bounded personal context and follow-ups](DAY_TEN.md) and [structured adviser perspectives](AI_ROUTING.md). The evidence packet is rebuilt for the current subject. A challenge does not change the original decision. Feedback changes local ranking only.

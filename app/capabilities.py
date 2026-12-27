@@ -433,7 +433,7 @@ def route(text):
 
 def help_text(cfg):
     return (
-        "Try “Show me my options”, “Spent the last hour reading” or “Undo that”.\n"
+        "/pending · recover unclassified observations. Try “Show me my options”, “Spent the last hour reading” or “Undo that”.\n"
         + "\n".join(
             (cap.handler + " " + cap.parameters).strip() + " · " + cap.description
             for cap in REGISTRY.values()

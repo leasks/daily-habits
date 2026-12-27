@@ -66,7 +66,12 @@ class Settings(BaseModel):
     morning: str = "06:45"
     evening: str = "20:30"
     adviser_ai_enabled: bool = False
+    adviser_question_context: Literal["intent_only", "screened_personal"] = (
+        "intent_only"
+    )
     board_ai_enabled: bool = False
+    adviser_context_mode: Literal["aggregates", "approved_personal"] = "aggregates"
+    board_context_mode: Literal["aggregates", "approved_personal"] = "aggregates"
     board_enabled: bool = False
     board_day: int = Field(default=6, ge=0, le=6)
     board_time: str = "18:00"

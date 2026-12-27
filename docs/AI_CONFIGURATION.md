@@ -1,5 +1,9 @@
 # Configuring conversational intelligence
 
+No new persistent setting in this patch. Run make ai-first-check in the source checkout for an offline environment and schema check. After upgrade use sudo -u aurora env AURORA_CHECK_OWNER=1 make -s -C /opt/aurora ai-first-check for a read-only installed check of effective mode, limits and pending count. This process-only switch is optional. Neither check contacts the provider. A positive result cannot prove account access, model compatibility or pricing. See the [owner trial](../DAY_TEN_TWO_HANDOVER.md).
+
+In 0.10.2 set ADVISER_QUESTION_CONTEXT to intent_only (default) or screened_personal. Restart the worker after edits. This controls a second adviser request, independently of the First classifier. Use [AI First](AI_FIRST.md) to check model choices and recover pending items.
+
 Keep settings in /etc/aurora/aurora.env via sudoedit. Restart aurora.service after edits. Never source this file. A new installation using .env.example starts local. Omitting AI_PROCESSING_MODE retains legacy Day 3 routing, including any previously enabled coaching, background labelling or transcription. No budget or key is added during upgrade.
 
 | Private Telegram choice | Behaviour |
@@ -15,7 +19,7 @@ Persistent Telegram choices override the initial environment defaults. Use /ai l
 
 ## Model roles
 
-Classification uses CLASSIFICATION_MODEL or LLM_MODEL. Chat, explicit coaching and work use CONVERSATIONAL_MODEL or LLM_MODEL. /ask uses REASONING_MODEL or chat. Scheduled synthesis uses REVIEW_MODEL, then reasoning, then chat. TRANSCRIPTION_MODEL is separate. Empty optional role values inherit. Text uses Responses with store=false, strict JSON Schema for conversation and classification, no tools and no unsupported temperature or reasoning switches. Explicit /coach is free text. Transcription uses audio/transcriptions. AI_TIMEOUT bounds the provider request, normally 35 seconds. RESPONSE_TOKENS defaults to 4096 including any reasoning tokens. Classification uses 600. Chat context defaults to 1800 characters beyond the current question and framing. Deep and review context use the larger of that and REASONING_CONTEXT_CHARS, normally 8000.
+Classification uses CLASSIFICATION_MODEL or LLM_MODEL. Chat, explicit coaching and work use CONVERSATIONAL_MODEL or LLM_MODEL. /ask uses REASONING_MODEL or chat. Scheduled synthesis uses REVIEW_MODEL, then reasoning, then chat. TRANSCRIPTION_MODEL is separate. Empty optional role values inherit. Text uses Responses with store=false, strict JSON Schema for conversation and classification, no tools and no unsupported temperature or reasoning switches. Explicit /coach is free text. Transcription uses audio/transcriptions. AI_TIMEOUT bounds the provider request, normally 35 seconds. RESPONSE_TOKENS defaults to 4096 including any reasoning tokens. Legacy note classification uses 600. First uses RESPONSE_TOKENS. Chat context defaults to 1800 characters beyond the current question and framing. Deep and review context use the larger of that and REASONING_CONTEXT_CHARS, normally 8000.
 
 **Verification limit.** The Cloud network denied the current [model catalogue](https://developers.openai.com/api/docs/models), [Responses reference and usage](https://developers.openai.com/api/reference/resources/responses/methods/create/), [structured output guide](https://platform.openai.com/docs/guides/structured-outputs) and [pricing](https://openai.com/api/pricing/) with HTTP 403. Existing identifiers gpt-4.1-mini and gpt-4o-mini-transcribe come from the repository. Availability, pricing and model-specific compatibility need independent confirmation. No new model ID was guessed.
 
@@ -31,10 +35,12 @@ The official generated Python types confirm [Responses input, instructions, stor
 
 ## 0.8.0 overrides and additions
 
-Keep current settings on upgrade. /ai local is the conservative text choice. SMART is the first option to evaluate after reviewing disclosure and pricing. New EMAIL_AI_ENABLED=false and OPPORTUNITY_AI_ENABLED=false are independent. Both use the conversational model fallback chain and require an explicit request, an enhanced mode and budget. Even AI_FIRST can bypass simple durations. See [routing and packets](AI_INTELLIGENCE.md). Voice remains a separate external path.
+Keep current settings on upgrade. /ai local is the conservative text choice. SMART is the first option to evaluate after reviewing disclosure and pricing. New EMAIL_AI_ENABLED=false and OPPORTUNITY_AI_ENABLED=false are independent. Email uses chat. Opportunities use reasoning or chat. Both require an eligible request, enhanced mode and budget. AI_FIRST includes simple natural durations. See [routing and packets](AI_INTELLIGENCE.md). Voice remains a separate external path.
 
 See [Day 9 routing](AI_ROUTING.md) for strategic SMART questions and the revised OPPORTUNITY_AI_ENABLED response. Local reviews require no new permission. BOARD_ENABLED never grants external processing permission.
 
 ## 0.9.1 opt-in
 
 ADVISER_AI_ENABLED=false and BOARD_AI_ENABLED=false are independent. Keep both off for the first preview. After checking models and rates, enable the first for opinions and the second only for first-time saved board analysis. Use /ai smart for balanced routing. Advisers use REASONING_MODEL, then CONVERSATIONAL_MODEL, then LLM_MODEL. Board tries REVIEW_MODEL first in this configuration chain. There is no second call to another model. Both require positive INPUT_USD_PER_MILLION and OUTPUT_USD_PER_MILLION, existing key and budget. Work aggregates additionally require WORKDAY_AI_ENABLED. Keep limits unchanged. [Operator sequence](../DAY_NINE_ONE_HANDOVER.md).
+
+In 0.10.0 ADVISER_CONTEXT_MODE and BOARD_CONTEXT_MODE accept aggregates (default) or approved_personal independently. The latter additionally requires /profile allow ID DOMAIN for each revision. See [operator table](../DAY_TEN_TWO_HANDOVER.md). /ai and /profile show context settings.

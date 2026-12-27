@@ -308,7 +308,7 @@ def collect(conn, cfg, now):
                 """SELECT id,day,title,category,source_type,
           status,kind,topic,start_at,end_at,minutes,timing_precision,time_window,estimate_start,estimate_end,relation,related_id,
           work_band,work_subset,work_format,useful_minutes,confidence,all_day,enjoyment,perceived_value,delegation,automation,
-          frequency,frustration FROM activities WHERE NOT cancelled AND topic!='coaching'
+          frequency,frustration,opportunity,taxonomy,mapping_source FROM activities WHERE NOT cancelled AND topic!='coaching'
           AND source_type IN ('text','voice','calendar','workday') AND (source_type!='workday' OR %s)
           AND (day BETWEEN %s AND %s OR (coalesce(end_at,estimate_end)>%s AND coalesce(start_at,estimate_start)<%s)) ORDER BY day,id""",
                 (

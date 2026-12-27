@@ -73,12 +73,22 @@ def rank(reports, previous, goals):
         if not r.suggestion:
             continue
         key = r.specialist
-        last = next(
-            (p for m in previous for p in m["choices"] if p["key"] == key), None
-        )
         # A shifted comparison window is not new evidence.
         stamp = reasoning.digest(
-            [r.references, r.metrics if not r.references else None, goals.get(key)]
+            [r.references, r.metrics if not r.references else None, goals.get(key, "")]
+        )
+        # Match the proposed intervention, even across intervening meetings.
+        action = reasoning.digest([key, r.suggestion, goals.get(key, "")])
+        last = next(
+            (
+                p
+                for m in previous
+                for p in m["choices"]
+                if p["key"] == key
+                and p.get("basis") == stamp
+                and p.get("action", action) == action
+            ),
+            None,
         )
         score = r.priority
         reasons = [r.reason]
@@ -94,7 +104,7 @@ def rank(reports, previous, goals):
         if last and last["status"] == "deferred":
             reasons.append("deferred previously")
             score = max(0, score - 1)
-        if goals.get(key):
+        if goals.get(key, ""):
             reasons.append("your stated objective")
             score = max(score, 3)
         choices.append(
@@ -106,6 +116,7 @@ def rank(reports, previous, goals):
                 "reason": " · ".join(reasons),
                 "band": score,
                 "basis": stamp,
+                "action": action,
             }
         )
     return sorted(choices, key=lambda p: (-p["band"], p["key"]))
@@ -157,7 +168,19 @@ def create(c, cfg, day, preview=False):
     previous = [m for m in history(c, 52) if m["week"] < start(cfg, day)]
     reports = consult(c, cfg, day, sorted(REGISTRY))
     goals = {r.specialist: objective(c, r.specialist) for r in reports}
-    ranked = rank(reports, previous, goals)
+    ranked = []
+    for candidate in rank(reports, previous, goals):
+        feedback = memory.pref(c, "advice." + candidate["action"])
+        if candidate["band"] < 4:
+            if feedback == "dismiss":
+                continue
+            if feedback in ("helpful", "obvious"):
+                candidate["band"] = max(
+                    0, min(3, candidate["band"] + (1 if feedback == "helpful" else -1))
+                )
+                candidate["reason"] += " · previous feedback " + feedback
+        ranked.append(candidate)
+    ranked.sort(key=lambda p: (-p["band"], p["key"]))
     m = {
         "day": str(day),
         "week": start(cfg, day),
@@ -185,6 +208,11 @@ def decisions(m, allowed):
         + (" · " + p["reason"] if p.get("reason") else "")
         + (f" · linked #{p['link']}" if p.get("link") else "")
         + (" · review " + p["review"] if p.get("review") else "")
+        + (
+            " (owner reported, outcome unverified)"
+            if p["status"] == "completed"
+            else ""
+        )
         + (" (no progress evidence yet)" if p["status"] == "accepted" else "")
         for i, p in enumerate(m["choices"], 1)
         if p["key"] in allowed
@@ -259,6 +287,8 @@ def render(c, cfg, day, m, state=None, *, review=False):
                 "in progress": ["complete", "withdraw"],
                 "deferred": ["accept", "reject"],
             }.get(p["status"], [])
+            if p.get("review") and p["status"] in ("accepted", "in progress"):
+                options.append("cancel" if p.get("notify") else "remind")
             if review:
                 options = [x for x in options if x != "modify"]
             buttons.add(
@@ -271,6 +301,15 @@ def render(c, cfg, day, m, state=None, *, review=False):
             else ("Evidence and alternatives", "board details"),
             ("Previous meeting", "board previous"),
             ("Fresh preview", "board preview"),
+        )
+    if any(
+        p["status"] in ("accepted", "in progress")
+        and p.get("review")
+        and p["key"] in allowed
+        for p in m["choices"]
+    ):
+        lines.append(
+            "Review reminders · use Remind to opt in or Cancel to stop. No automatic commitments."
         )
     return "\n".join(lines)
 
@@ -311,7 +350,7 @@ def callback(c, cfg, day, old, state, value):
     action, i = value.split()
     p = m["choices"][int(i) - 1]
     if review and (
-        action not in ("start", "complete", "withdraw")
+        action not in ("start", "complete", "withdraw", "remind", "cancel")
         or p["status"] not in ("accepted", "in progress")
     ):
         return "Only progress can be recorded for earlier meetings."
@@ -320,6 +359,7 @@ def callback(c, cfg, day, old, state, value):
     if action in ("revise", "modify"):
         p.pop("link", None)
         p.pop("review", None)
+        p.pop("notify", None)
     if action == "link":
         aid = old["link_id"]
         if (
@@ -330,6 +370,10 @@ def callback(c, cfg, day, old, state, value):
         ):
             return "Link unavailable or already recorded."
         p["link"] = aid
+    elif action in ("remind", "cancel"):
+        if not p.get("review") or p["status"] not in ("accepted", "in progress"):
+            return "Choose an outstanding dated review."
+        p["notify"] = action == "remind"
     elif action == "revise":
         p["text"], p["review"] = old["revision_draft"]
         p["status"] = "proposed"
@@ -430,6 +474,53 @@ def respond(c, cfg, day, text, state, old=None):
             + (f" and review on {review}" if review else "")
             + "? You will need to accept it again."
         )
+    if s.startswith("/board feedback"):
+        from .activities import remember
+
+        state["_reason"] = "private"
+        if s == "/board feedback":
+            ratings = {
+                r["key"]: r["value"]
+                for r in c.execute(
+                    "SELECT key,value FROM user_preferences WHERE key LIKE ':advice.%' AND value<>''"
+                )
+            }
+            available = visible(c, cfg, day)
+            lines = [
+                "For the current meeting use /board feedback 1 helpful, obvious, dismiss or reset. /board feedback reset clears all rankings."
+            ]
+            for meeting in history(c, 52):
+                for item in meeting["choices"]:
+                    if item.get("action") and item["key"] in available:
+                        preference = ratings.get(":advice." + item["action"])
+                        if preference:
+                            line = TOPICS[item["key"]] + " · " + preference
+                            if line not in lines:
+                                lines.append(line)
+            return "\n".join(lines)
+        if s == "/board feedback reset":
+            c.execute("DELETE FROM user_preferences WHERE key LIKE ':advice.%'")
+            return "Board rankings reset."
+        feedback = re.fullmatch(
+            r"/board feedback ([1-3]) (helpful|obvious|dismiss|reset)", s
+        )
+        m = current(c, cfg, day)
+        if (
+            not feedback
+            or not m
+            or old.get("meeting") != [m["week"], m["revision"]]
+            or int(feedback[1]) > len(m["choices"])
+        ):
+            return "Reopen /board and choose a current number. See /board feedback."
+        item = m["choices"][int(feedback[1]) - 1]
+        if not item.get("action") or item["key"] not in visible(c, cfg, day):
+            return "Feedback unavailable for that proposal."
+        remember(
+            c,
+            ":advice." + item["action"],
+            feedback[2] if feedback[2] != "reset" else "",
+        )
+        return "Future ranking updated locally for this proposal type and objective. Urgent deadlines and clashes take precedence. Decision unchanged."
     if s == "/board details":
         last = history(c, 1)
         if last:
@@ -478,24 +569,26 @@ def respond(c, cfg, day, text, state, old=None):
         )
     if s.split(" ", 1)[0] == "/board":
         state["_reason"] = "board"
-        if s == "/board review":
+        if match := re.fullmatch(r"/board review(?: ([1-9]\d?))?", s):
             allowed = visible(c, cfg, day)
-            outstanding = next(
-                (
-                    m
-                    for m in history(c, 52)
-                    if any(
-                        p["key"] in allowed
-                        and p["status"] in ("accepted", "in progress")
-                        for p in m["choices"]
-                    )
-                ),
-                None,
-            )
+            pending = [
+                m
+                for m in history(c, 52)
+                if any(
+                    p["key"] in allowed and p["status"] in ("accepted", "in progress")
+                    for p in m["choices"]
+                )
+            ]
+            page = int(match[1] or 1)
+            if not pending:
+                return "No outstanding accepted priorities."
+            if page > len(pending):
+                return "Page unavailable. Try /board review."
+            body = render(c, cfg, day, pending[page - 1], state, review=True)
             return (
-                render(c, cfg, day, outstanding, state, review=True)
-                if outstanding
-                else "No outstanding accepted priorities."
+                body
+                + f"\nOutstanding meetings · {page}/{len(pending)}"
+                + (f" · /board review {page + 1}" if page < len(pending) else "")
             )
         if s in ("/board previous", "/board history"):
             meetings = history(c, 8)
@@ -525,25 +618,123 @@ def respond(c, cfg, day, text, state, old=None):
             adviser_ai.stage(c, cfg, day, state, "board", "prioritise")
         if existing and not preview:
             state["_reason"] = "saved"
-            if m.get("assisted"):
+            saved = m.get("perspective")
+            if (
+                saved
+                and saved["revision"] == m["revision"]
+                and saved["scope"]["day"] == str(day)
+                and adviser_ai.valid(c, cfg, saved["scope"])
+            ):
+                state.update(analysis_scope=saved["scope"], adviser_checked=True)
+                body += "\n" + saved["note"]
+            elif m.get("assisted"):
                 body += "\nAI was consulted at opening. Showing saved local decisions."
         return body
     follow = {
+        "why": "explain",
+        "tell me more": "explain",
+        "challenge that": "challenge",
+        "can you explain what led you to that conclusion": "explain",
+        "i don't agree with that": "challenge",
+        "that wouldn't work for me": "simplify",
+        "what else could i do": "simplify",
+        "make it more realistic": "simplify",
+        "how much time would that actually save": "saving",
+        "let's try that for two weeks": "trial",
+        "remind me about that next monday": "reminder",
         "challenge that recommendation": "challenge",
         "why did you choose that": "explain",
         "what would happen if i did nothing": "inaction",
         "is there a simpler option": "simplify",
         "what about the impact on my family": "family",
     }
-    intent = follow.get(s.rstrip("?."))
+    phrase = s.rstrip("?.!").replace("’", "'")
+    intent = follow.get(phrase)
+    number = re.fullmatch(
+        r"(?:what about|why|explain|challenge) (?:the |number )?(first|second|third|[123])(?: one)?",
+        phrase,
+    )
+    if number:
+        intent = "challenge" if phrase.startswith("challenge") else "explain"
+    if (
+        intent
+        and (old.get("reasoned") or old.get("ids"))
+        and not number
+        and not old.get("advisers")
+    ):
+        return None
+    selected = None
     keys = route(text)
+    if phrase in (
+        "am i becoming more consistent",
+        "how am i doing against my target",
+        "how does this month compare with last month",
+        "which days have i been most successful at exercising",
+    ) and (old.get("advisers") == ["fitness"] or "exercising" in phrase):
+        keys = ("fitness",)
     if intent:
         prev = old.get("advisers", [])
+        if old.get("analysis_scope") and (
+            old["analysis_scope"]["day"] != str(day)
+            or not adviser_ai.valid(c, cfg, old["analysis_scope"])
+        ):
+            return "Evidence or permissions changed. Please ask again."
+        if old.get("meeting"):
+            week, revision = old["meeting"]
+            meeting = next(
+                (
+                    m
+                    for m in history(c, 52)
+                    if m["week"] == week and m["revision"] == revision
+                ),
+                None,
+            )
+            if not meeting:
+                return "Meeting changed. Reopen /board."
+            candidates = meeting["choices"]
+            if number:
+                n = {"first": 1, "second": 2, "third": 3}.get(number[1]) or int(
+                    number[1]
+                )
+                if n > len(candidates):
+                    return "Which numbered priority? Check /board."
+                selected = n
+            elif old.get("selected"):
+                selected = old["selected"]
+            elif len(candidates) == 1:
+                selected = 1
+            if selected:
+                p = candidates[selected - 1]
+                if p["key"] not in visible(c, cfg, day):
+                    return "Review unavailable."
+                state.update(selected=selected, meeting=old["meeting"])
+                prev = [p["key"]]
+            else:
+                state.update(meeting=old["meeting"], advisers=prev)
+                return "Which priority? Try ‘Explain the second one’."
+        elif number or len(prev) > 1:
+            return "Which recommendation? Open /board for numbered priorities or ask one adviser."
+        if intent in ("trial", "reminder"):
+            return "Please specify the subject. Use /experiments for a trial or /remind with a commitment number. Nothing scheduled."
         if old.get("assessment_ids") and not prev:
             from . import assessment
 
-            return assessment.route(
-                c, cfg, datetime.combine(day, time(12), cfg.zone), "/assess", state
+            now = datetime.combine(day, time(12), cfg.zone)
+            result = assessment.evidence(c, cfg, now, "opportunity")
+            if not result or result[2] != old.get("assessment_basis"):
+                return "The leading opportunity or evidence changed. Use /assess again."
+            body, packet, stamp, identity = result
+            state.update(
+                assessment_ids=identity[2][:50],
+                assessment_basis=stamp,
+                _reason="private",
+            )
+            if "protect" in packet["allowed"] or not packet["allowed"]:
+                return body + " No further intervention suggested."
+            return (
+                body
+                + "\n"
+                + assessment.TRIALS["purpose" if intent == "challenge" else "simplify"]
             )
         if not prev:
             return "Which recommendation do you mean? Open /board or ask an adviser."
@@ -557,11 +748,60 @@ def respond(c, cfg, day, text, state, old=None):
         if not reports:
             return "This review is disabled or paused during leave."
         windows = []
+        state["basis"] = {
+            r.specialist: reasoning.digest(
+                [r.references, r.metrics, r.suggestion, objective(c, r.specialist)]
+            )
+            for r in reports
+        }
+        if keys == ("fitness",) and "last month" in phrase:
+            from .specialists import samples
+
+            first = day.replace(day=1)
+            prior = (first - DAY).replace(day=1)
+            rows = samples(c, "exercise", day)
+            if prior < day - 55 * DAY:
+                rows += samples(c, "exercise", day - 56 * DAY)
+            return f"Recorded exercise · {sum(r.day >= first for r in rows)} sessions this month to date vs {sum(prior <= r.day < first for r in rows)} in the whole previous month. Different coverage, no trend assumed."
+        if "fitness" in keys and "football" in s and "count" in s:
+            return "Playing football counts towards general exercise, but not a running target. Watching or organising does not count."
+        if intent:
+            focus = reports[0]
+            if (
+                old.get("basis")
+                and old["basis"].get(focus.specialist)
+                != state["basis"][focus.specialist]
+            ):
+                return "The evidence changed. Ask the adviser for a fresh review."
+            if selected:
+                windows.append(
+                    f"Priority {selected} · {p['text']} · {p.get('reason', 'review')}"
+                )
+            elif focus.suggestion:
+                windows.append("Proposal · " + focus.suggestion)
+            if old.get("approach"):
+                windows.append(
+                    "Earlier approach · "
+                    + (old.get("prior_action") or adviser_ai.ACTIONS[old["approach"]])
+                )
+            if intent == "saving":
+                return "\n".join(
+                    windows
+                    + [
+                        "No verified saving for this proposal. Compare effort before and after, including setup, checks and maintenance."
+                    ]
+                )
         if "fitness" in keys and re.search(
             r"\b(?:miles?|distance|kilometres?|km|pace)\b", s
         ):
             return "Distance and pace are unavailable. I can report recorded sessions and duration, but cannot infer miles from minutes."
         for r in reports:
+            if r.specialist == "strategy" and r.references:
+                for item in memory.facts(c, day, ["priority", "goal"])[:3]:
+                    if item["id"] in r.references:
+                        windows.append(
+                            f"Local {item['kind']} #{item['id']} · {item['content']}"
+                        )
             if value := objective(c, r.specialist):
                 windows.append(
                     REGISTRY[r.specialist].name + " · local objective · " + value
@@ -595,7 +835,8 @@ def respond(c, cfg, day, text, state, old=None):
             if focus:
                 windows.append(
                     {
-                        "challenge": "Challenge · What would you give up to make room for this?",
+                        "challenge": "Challenge · What would you give up to make room for this? Compare that cost with the alternative. "
+                        + ALTERNATIVE[focus.specialist],
                         "explain": "Reason · " + focus.reason,
                         "inaction": "Leaving it unchanged avoids extra work. Review the same evidence next week before drawing a conclusion.",
                         "simplify": ALTERNATIVE[focus.specialist],
@@ -615,6 +856,7 @@ def respond(c, cfg, day, text, state, old=None):
                 )
             )
             or "opportunities to exercise" in s
+            or (intent and selected and not cfg.adviser_ai_enabled)
         )
         if not factual and "recover" in s:
             windows.append(
@@ -631,6 +873,10 @@ def respond(c, cfg, day, text, state, old=None):
                 if "delegat" in s
                 else "evaluate learning investment"
                 if "aurora" in s
+                else "what to stop"
+                if "stop doing" in s
+                else "strategic choice"
+                if "in my position" in s
                 else "time recovery"
                 if "recover" in s
                 else "exercise barriers"
@@ -639,11 +885,20 @@ def respond(c, cfg, day, text, state, old=None):
                 if len(keys) > 1
                 else "review"
             )
-            adviser_ai.stage(c, cfg, day, state, "adviser", request)
+            if intent and old.get("approach"):
+                state["previous_approach"] = old["approach"]
+            adviser_ai.stage(
+                c, cfg, day, state, "adviser", request, question=text, old=old
+            )
         if (
             "fitness" in keys
             and enabled(cfg, "fitness")
-            and ("opportunities" in s or "schedule" in s or "make time" in s)
+            and (
+                "opportunities" in s
+                or "schedule" in s
+                or "make time" in s
+                or "fit in" in s
+            )
         ):
             from . import capacity
 
@@ -658,6 +913,20 @@ def respond(c, cfg, day, text, state, old=None):
                     break
             if len(windows) == initial:
                 windows.append("No clear window in the recorded schedule.")
+        if intent and windows:
+            return "\n".join(windows + [reports[0].summary])
+        if keys == ("fitness",) and s.startswith("how many") and "month" in s:
+            return (
+                next(
+                    line
+                    for line in reports[0].observation.splitlines()
+                    if line.startswith("Month to date")
+                )
+                if reports[0].metrics
+                else reports[0].observation
+            )
+        if memory.pref(c, "advice_depth") == "concise" and not factual:
+            return "\n".join(windows + [synthesis(reports)])
         return "\n".join(
             [
                 *windows,
@@ -665,3 +934,18 @@ def respond(c, cfg, day, text, state, old=None):
                 *([] if factual else ["Aurora · " + synthesis(reports)]),
             ]
         )
+
+
+def review_due(c, cfg, day):
+    if memory.mode(c, cfg, day) == "quiet" or holidays.active(c, day)["away"]:
+        return
+    allowed = visible(c, cfg, day)
+    for m in history(c, 52):
+        for i, p in enumerate(m["choices"], 1):
+            if (
+                p.get("notify")
+                and p["key"] in allowed
+                and p["status"] in ("accepted", "in progress")
+                and p["review"] <= str(day)
+            ):
+                yield f"{m['week']}:{i}:{p['review']}"

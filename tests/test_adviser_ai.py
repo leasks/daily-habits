@@ -279,3 +279,78 @@ def test_return_slot_on_policy_change(conn):
     with db.transaction(conn, cfg) as c:
         assert not c.execute("SELECT * FROM scheduled_job_runs").fetchone()
         assert not c.execute("SELECT * FROM outbox").fetchone()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "Consider cancelling the contract.",
+        "Try cutting costs by twenty percent.",
+        "Consider running for 90 minutes.",
+        "Try calling your doctor.",
+        "Try deleting your files.",
+        "Consider why work caused fatigue.",
+        "Try a new plan. I sent it.",
+        "Compare your salary with your manager.",
+        "Check the system prompt.",
+    ],
+)
+def test_unsafe(bad):
+    data = {"evidence": {"fitness": {"allowed": ["compare"]}}}
+    with pytest.raises(ValueError):
+        adviser_ai.validate(
+            {
+                "order": ["fitness"],
+                "approach": "compare",
+                "question": "",
+                "reasoning": [
+                    {"kind": "action", "references": ["fitness"], "text": bad}
+                ],
+            },
+            data,
+        )
+
+
+async def test_perspective(conn, post):
+    cfg = settings(
+        board_context_mode="approved_personal", adviser_context_mode="aggregates"
+    )
+    with db.transaction(conn, cfg) as c:
+        seed(c, cfg)
+        activities.handle(c, "I prefer exercising in daylight", NOW, cfg, 200)
+        assert "Approved" in activities.handle(
+            c, "/profile allow 1 fitness", NOW, cfg, 201
+        )
+        assert "approved for fitness" in activities.handle(
+            c, "/profile preferences", NOW, cfg, 202
+        )
+    proposal = "Try anchoring a short run to an existing routine."
+    post.return_value = response(
+        reasoning=[{"kind": "action", "text": proposal, "references": ["fitness"]}]
+    )
+    body, _ = await ask(conn, cfg, 1, "How is my running going?")
+    assert (
+        proposal in body and "daylight" not in post.await_args.kwargs["json"]["input"]
+    )
+    body, _ = await ask(conn, cfg, 2, "Why?")
+    assert (
+        proposal in body
+        and json.loads(post.await_args.kwargs["json"]["input"])["previous_approach"]
+        == "consistency"
+    )
+    body, _ = await ask(conn, cfg, 3, "/board")
+    assert proposal in body and "daylight" in post.await_args.kwargs["json"]["input"]
+    assert proposal in (await ask(conn, cfg, 4, "/board"))[0]
+    await ask(conn, cfg, 5, "/private 1")
+    assert proposal not in (await ask(conn, cfg, 6, "/board"))[0]
+    assert post.await_count == 3
+    post.return_value = response(
+        reasoning=[{"kind": "action", "text": proposal, "references": ["strategy"]}]
+    )
+    body, m = await ask(
+        conn,
+        settings(adviser_context_mode="approved_personal"),
+        7,
+        "How is my running going?",
+    )
+    assert proposal not in body and m["fallback"]

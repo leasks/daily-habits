@@ -69,7 +69,11 @@ def progress(rows, facts):
             "doing",
         }
         hits = sum(
-            bool(words.intersection(re.findall(r"\w+", a.title.lower())))
+            bool(
+                words.intersection(
+                    re.findall(r"\w+", (a.topic if a.taxonomy else a.title).lower())
+                )
+            )
             for a in rows
             if a.status == "CONFIRMED"
         )
@@ -132,7 +136,12 @@ def query(c, s, day, cfg, state):
             rows = [
                 a
                 for a in rows
-                if "meeting" in a.title.lower() and "prepar" not in a.title.lower()
+                if (
+                    a.topic == "meeting"
+                    if a.taxonomy
+                    else "meeting" in a.title.lower()
+                    and "prepar" not in a.title.lower()
+                )
             ]
         elif "admin" in s:
             state["admin"] = True

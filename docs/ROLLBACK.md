@@ -1,5 +1,7 @@
 # Recover an upgrade
 
+**0.10.2** · Use the [pinned upgrade and recovery guide](../DAY_TEN_TWO_HANDOVER.md) from managed 0.8.1, 0.9.1, 0.10.0 or 0.10.1. Migration 016 adds a nullable checked opportunity to activities under existing forced owner security. The migration ledger makes replay safe. Keep schema 16 during rollback and use the 0.10.2 driver. Stop timers cleanly and resolve pending turns first. Old code can ignore structured choices or apply previous opportunity rules. Preserve backups and permissions, keep AI local and review reports before relying on earlier code.
+
 **Working 0.7.1.1 or 0.8.0 → 0.8.1** Use the [complete Day 8 operator procedure](../DAY_EIGHT_HANDOVER.md) for upgrade and recovery. The Day 8 source driver understands schema 14. Pause active optional units before either rotation. Keep keys, binding, environment and enablement. Resume a fresh Ledger and only previously authorised supervised sockets after verification. Leave autonomous commissioning off. A rollback restores compatible files while retaining schema 14. Never rerun setup or bind.
 
 ## Earlier paths only
@@ -40,3 +42,5 @@ For 0.7.0 follow [Day 7 recovery](../DAY_SEVEN_HANDOVER.md). Disable Ledger and 
 For 0.9.0 → 0.8.1 follow [Day 9 recovery](../DAY_NINE_HANDOVER.md). Disable private Serve and board scheduling first. Drain or let scheduled board deliveries expire and wait for old inline actions to expire. Schema remains 14. Previous code ignores board records and does not support the remote origin.
 
 For 0.9.1 use [the pinned operator guide](../DAY_NINE_ONE_HANDOVER.md) and the 0.9.1 source driver. Disable both new AI switches, scheduling and any new private mapping before reverting. Pick the recorded previous installation, including 0.8.1 directly. Leave the database at schema 14. Older applications cannot enforce or display all newer preferences. Review retained settings and queues before resuming any external processing.
+
+For 0.10.0 use the [Day 10 source driver and recovery procedure](../DAY_TEN_HANDOVER.md). Keep schema 14. Earlier releases ignore ranking feedback, adviser grants and review reminders. Drain outstanding deliveries before switching. Keep external processing off until previous permissions are reviewed. Preserve offline workout files separately.

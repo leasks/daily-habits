@@ -147,6 +147,8 @@ def suppress_conflict(c, a):
 def insert(c, a, cfg=None):
     # ON CONFLICT alone consumes a bigserial value even for a replay.
     # Filter before evaluating defaults. Keep the unique constraint as a backstop.
+    if a.source_type == "calendar":
+        a.mapping_source = "import"
     values = a.model_dump(exclude={"id"})
     row = c.execute(
         sql.SQL("""INSERT INTO activities(user_id,{})
@@ -176,7 +178,7 @@ def insert(c, a, cfg=None):
             "INSERT INTO commitments(user_id,activity_id,due,due_at) VALUES(aurora_uid(),%s,%s,%s)",
             (a.id, due, exact),
         )
-    if a.kind == "note":
+    if a.kind == "note" and a.mapping_source == "local":
         c.execute(
             "INSERT INTO interpretation_queue(user_id,activity_id) VALUES(aurora_uid(),%s)",
             (a.id,),
@@ -198,8 +200,10 @@ def remember(c, topic, value):
 
 
 def change(c, a, action, **changes):
-    previous = a.model_dump(mode="json", include=set(changes))
     if "category" in changes:
+        changes["mapping_source"] = "owner"
+    previous = a.model_dump(mode="json", include=set(changes))
+    if "category" in changes and not a.taxonomy:
         old = c.execute(
             "SELECT value FROM user_preferences WHERE key=%s", (a.topic,)
         ).fetchone()
@@ -284,7 +288,19 @@ def correct(c, text, cfg):
     if not row:
         return "Which record? Try /today for IDs."
     a = Activity.model_validate(row)
-    category = next((k for k in categories(cfg) if k.lower() in text), None)
+    exact = text.split(maxsplit=2)
+    category = next(
+        (
+            k
+            for k in categories(cfg)
+            if len(exact) == 3 and k.casefold() == exact[-1].casefold()
+        ),
+        None,
+    )
+    if category:
+        minutes = None
+    else:
+        category = next((k for k in categories(cfg) if k.lower() in text), None)
     if (
         a.source_type == "workday"
         and minutes is not None
@@ -305,6 +321,34 @@ def correct(c, text, cfg):
         return f"Updated #{a.id}. /undo to reverse."
     if a.source_type == "workday" and not text.startswith("/skip"):
         return "Use /correct ID 30 minutes or /skip ID for a work entry."
+    if (
+        text.startswith("/correct ")
+        and len(exact) == 3
+        and exact[2].startswith("sport ")
+    ):
+        from typing import get_args
+
+        from .semantic import Sport
+
+        sport = exact[2].removeprefix("sport ")
+        if (
+            sport not in get_args(Sport)
+            or a.source_type not in ("text", "voice")
+            or a.status != "CONFIRMED"
+            or a.kind == "running"
+        ):
+            return (
+                "For a completed personal activity choose sport "
+                + ", ".join(get_args(Sport))
+                + "."
+            )
+        domains = [key for key in a.domains if key != "fitness"]
+        if sport not in ("none", "unknown"):
+            domains.append("fitness")
+        change(
+            c, a, "sport", participation=sport, domains=domains, mapping_source="owner"
+        )
+        return f"Updated #{a.id} · sport {sport}. /undo to reverse."
     if text.startswith("/done"):
         if not c.execute(
             "UPDATE commitments SET done=true WHERE activity_id=%s AND NOT done",
@@ -367,7 +411,18 @@ def correct(c, text, cfg):
     return f"Updated #{a.id}. /undo to reverse."
 
 
-def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
+def handle(
+    c,
+    text,
+    now,
+    cfg,
+    ref,
+    source="text",
+    incoming=None,
+    reply=None,
+    *,
+    interpretation=None,
+):
     from time import monotonic
 
     started = monotonic()
@@ -379,14 +434,28 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
         return cached["response"]
     state = {}
     try:
-        durations.normalise(text)
-        response = respond(c, text, now, cfg, ref, source, state, reply)
+        from . import semantic, semantic_dispatch
+
+        old = memory.recent(c, now, reply, consume=False)
+        if not interpretation and semantic.automatic(c, cfg, text.strip(), old):
+            interpretation = semantic.Outcome(text, now, source, reason="disabled")
+        if interpretation:
+            response = semantic_dispatch.apply(
+                c, cfg, interpretation, ref, now, reply, state
+            )
+        else:
+            response = semantic_dispatch.controls(
+                c, cfg, text.strip(), old, state, now.astimezone(cfg.zone).date()
+            )
+            if response is None:
+                durations.normalise(text)
+                response = respond(c, text, now, cfg, ref, source, state, reply)
     except durations.InvalidDuration:
         response = "Please check the duration. Try 1.5 hours or 1 hour 30 minutes."
     menus.contextual(
         c,
         state,
-        capabilities.route(text.strip()).partition(" ")[0],
+        "" if interpretation else capabilities.route(text.strip()).partition(" ")[0],
         cfg,
         now.astimezone(cfg.zone).date(),
     )
@@ -416,7 +485,8 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
     if response == "Coaching queued.":
         role = "coach"
     control = (
-        capabilities.route(text.strip()).startswith("/")
+        not interpretation
+        and capabilities.route(text.strip()).startswith("/")
         and not role
         and not state.get("advisers")
         and reason not in ("specialist", "board")
@@ -426,7 +496,7 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
         c,
         ref,
         now,
-        role or ("control" if control else "local"),
+        role or ("semantic" if interpretation else "control" if control else "local"),
         "pending" if role else reason,
         bool(role)
         or (
@@ -435,6 +505,8 @@ def handle(c, text, now, cfg, ref, source="text", incoming=None, reply=None):
             not in ("work_private", "mail_private", "private", "deterministic")
         ),
     )
+    if interpretation and not role and reason == "generated":
+        c.execute("UPDATE reply_metrics SET generated=true WHERE ref=%s", (str(ref),))
     if state.get("advisers"):
         c.execute(
             "UPDATE reply_metrics SET evidence=%s WHERE ref=%s",
@@ -493,6 +565,11 @@ def respond(c, text, now, cfg, ref, source, state, reply):
                 state["_reason"] = "mail_private"
             return msg
     from . import board
+
+    if not any(
+        old.get(k) for k in ("compose", "work_input", "interview", "placing", "batch")
+    ) and (answer := personal.reporting(c, cfg, day, text, old, state)):
+        return answer
 
     if (
         text.startswith("/")
@@ -633,6 +710,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         )
     if cmd == "/status":
         row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue)+(SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}'::jsonb) AS waiting,
+         (SELECT count(*) FROM conversation_turns WHERE subject ? 'unresolved') AS pending,
             (SELECT sum(estimated_usd) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS estimate,
             (SELECT coalesce(sum(CASE WHEN completed AND estimated_usd>0 THEN estimated_usd ELSE reserved_usd END),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
         metrics = c.execute(
@@ -644,7 +722,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         latency = c.execute(
             "SELECT round(avg(latency_ms)) ms FROM conversation_turns WHERE occurred>now()-interval '24 hours'"
         ).fetchone()["ms"]
-        return f"{polling.status(c, cfg)}\n{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'} · workday {'on' if cfg.workday_enabled else 'off'}\n{correspondence.status(c, cfg, day)}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} held or priced today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
+        return f"{polling.status(c, cfg)}\n{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'} · workday {'on' if cfg.workday_enabled else 'off'}\n{correspondence.status(c, cfg, day)}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · {row['pending']} /pending · USD {row['cost']} held or priced today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
     if cmd == "/remind":
         if not re.fullmatch(r"#?[0-9]{1,18}", arg):
             return "Which commitment? Try “remind me about #12”."

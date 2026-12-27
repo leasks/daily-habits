@@ -148,7 +148,8 @@ def rank(rows, day, cfg, decisions, hidden):
         ):
             p.update(action="PROTECT", weekly=None, next=review.SOLUTIONS["PROTECT"])
         elif not (
-            p["friction"]
+            any(a.opportunity for a in evidence)
+            or p["friction"]
             or p["action"] == "ELIMINATE"
             or d.get("build") is not None
             or any(a.automation or a.delegation for a in evidence)

@@ -30,8 +30,10 @@ def model_for(cfg, role):
     chat = cfg.conversational_model or cfg.llm_model
     return {
         "voice": cfg.transcription_model,
+        "semantic": cfg.classification_model or cfg.llm_model,
         "note": cfg.classification_model or cfg.llm_model,
         "ask": cfg.reasoning_model or chat,
+        "opportunity": cfg.reasoning_model or chat,
         "adviser": cfg.reasoning_model or chat,
         "board": cfg.review_model or cfg.reasoning_model or chat,
         "proactive": cfg.review_model or cfg.reasoning_model or chat,
@@ -62,6 +64,13 @@ def payload(cfg, role, text, coach, contract):
                 "schema": (contract or Interpretation).model_json_schema(),
             }
         }
+    if role == "semantic" and contract:
+        # Single-option Literal schemas use const. Keep the same enum shape as larger taxonomies.
+        for node in body["text"]["format"]["schema"]["$defs"].values():
+            for prop in node["properties"].values():
+                for option in prop.get("anyOf", [prop]):
+                    if "const" in option:
+                        option["enum"] = [option.pop("const")]
     return body
 
 
@@ -83,7 +92,7 @@ def spending(c, *, as_of=None):
         """SELECT
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now()))),0) AS today,
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role IN
-        ('chat','ask','review','work','advice','coach','proactive','opportunity','email','board','adviser')),0) AS conversation,
+        ('chat','ask','review','work','advice','coach','proactive','opportunity','email','board','adviser','semantic')),0) AS conversation,
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role='proactive'),0) AS proactive,
         coalesce(sum(cost),0) AS month FROM (
         SELECT created_at,role,CASE WHEN completed AND estimated_usd>0 THEN estimated_usd
@@ -92,9 +101,11 @@ def spending(c, *, as_of=None):
     ).fetchone()
 
 
-def reserve_call(conn, cfg, ref, role, model, reserve):
+def reserve_call(conn, cfg, ref, role, model, reserve, authorise=None):
     with transaction(conn, cfg) as c:
         c.execute("SELECT pg_advisory_xact_lock(831209)")
+        if authorise and not authorise(c):
+            raise Deferred("private")
         rows = c.execute(
             "SELECT result,completed FROM ai_usage WHERE split_part(ref,'/',1)=%s",
             (ref,),
@@ -109,6 +120,7 @@ def reserve_call(conn, cfg, ref, role, model, reserve):
                 rows
                 and role
                 in (
+                    "semantic",
                     "chat",
                     "ask",
                     "review",
@@ -176,7 +188,16 @@ def decode(data, audio, coach, contract, cfg):
 
 
 async def request(
-    conn, cfg, ref, *, audio=None, text=None, coach=None, contract=None, validate=None
+    conn,
+    cfg,
+    ref,
+    *,
+    audio=None,
+    text=None,
+    coach=None,
+    contract=None,
+    validate=None,
+    authorise=None,
 ):
     from time import monotonic
 
@@ -194,7 +215,7 @@ async def request(
     reserve = (
         max(cfg.request_reserve, estimate or 0) if audio else reservation(cfg, body)
     )
-    key, cached = reserve_call(conn, cfg, ref, role, model, reserve)
+    key, cached = reserve_call(conn, cfg, ref, role, model, reserve, authorise)
     if cached is not None:
         if validate:
             validate(cached)
@@ -215,6 +236,16 @@ async def request(
                 },
             ) as client,
         ):
+            if authorise:
+                with transaction(conn, cfg) as c:
+                    permitted = authorise(c)
+                    if not permitted:
+                        c.execute(
+                            "DELETE FROM ai_usage WHERE ref=%s AND NOT completed",
+                            (key,),
+                        )
+                if not permitted:
+                    raise Deferred("private")
             if audio:
                 response = await client.post(
                     "audio/transcriptions",
@@ -317,10 +348,22 @@ async def coach_turn(conn, cfg):
         return False
     ref = turn["ref"]
     text, prompt = coaching_input(conn, cfg, turn["message"], turn["occurred"])
+    from . import intelligence, reasoning
+
+    def permitted(c):
+        return (
+            cfg.coaching
+            and intelligence.mode(c, cfg) != "local"
+            and not reasoning.PRIVATE.search(turn["message"][7:])
+            and coaching_input(conn, cfg, turn["message"], turn["occurred"])[0] == text
+        )
+
     try:
-        response = (await request(conn, cfg, f"coach:{ref}", text=text, coach=prompt))[
-            "text"
-        ]
+        response = (
+            await request(
+                conn, cfg, f"coach:{ref}", text=text, coach=prompt, authorise=permitted
+            )
+        )["text"]
     except (
         httpx.HTTPError,
         ValueError,
@@ -349,9 +392,18 @@ async def coach_turn(conn, cfg):
             )
         return True
     with transaction(conn, cfg) as c:
+        if not permitted(c):
+            c.execute(
+                "UPDATE conversation_turns SET subject=subject-'coach' WHERE ref=%s",
+                (ref,),
+            )
+            return True
+        scope = reasoning.shared_scope(
+            c, cfg, turn["occurred"].astimezone(cfg.zone).date()
+        )
         if c.execute(
-            """UPDATE conversation_turns SET subject='{}',response=%s WHERE ref=%s AND subject @> '{"coach":true}'""",
-            (response[:500], ref),
+            """UPDATE conversation_turns SET subject=%s,response=%s WHERE ref=%s AND subject @> '{"coach":true}'""",
+            (Jsonb({"scope": scope, "coach_checked": True}), response[:500], ref),
         ).rowcount:
             c.execute(
                 "UPDATE reply_metrics SET reason='coaching',generated=true,fallback=false WHERE ref=%s",
@@ -372,6 +424,8 @@ async def interpret(conn, cfg):
     if cfg.coaching and await coach_turn(conn, cfg):
         return
     with transaction(conn, cfg) as c:
+        if mode(c, cfg) == "ai_first":
+            return
         row = c.execute("""SELECT a.* FROM interpretation_queue q JOIN activities a ON a.id=q.activity_id
          WHERE NOT a.cancelled AND q.attempts<3 AND retry_at<=now() ORDER BY q.retry_at LIMIT 1""").fetchone()
     if not row:
@@ -394,7 +448,20 @@ async def interpret(conn, cfg):
         if cfg.coaching and a.title.startswith("/coach "):
             message, prompt = coaching_input(conn, cfg, a.title, row["created_at"])
         result = await request(
-            conn, cfg, f"note:{a.id}", text=message if prompt else a.title, coach=prompt
+            conn,
+            cfg,
+            f"note:{a.id}",
+            text=message if prompt else a.title,
+            coach=prompt,
+            authorise=lambda c: (
+                mode(c, cfg) in ("legacy", "smart")
+                and bool(
+                    c.execute(
+                        "SELECT 1 FROM activities a WHERE id=%s AND title=%s AND NOT ai_excluded AND NOT cancelled AND mapping_source NOT IN ('owner','ai') AND NOT EXISTS(SELECT FROM activity_events WHERE activity_id=a.id AND action<>'create' AND NOT undone)",
+                        (a.id, a.title),
+                    ).fetchone()
+                )
+            ),
         )
     except (
         httpx.HTTPError,
@@ -438,10 +505,8 @@ async def interpret(conn, cfg):
                 "interpret",
                 a.model_dump(mode="json", include={"category", "kind", "status"}),
             )
-            if c.execute(
-                "SELECT 1 FROM user_preferences WHERE key=%s", (a.topic,)
-            ).fetchone():
-                result.pop("category", None)
+            result["mapping_source"] = "ai"
+            result["participation"] = "unknown"
             update(c, a.id, dict(result, status="INFERRED", confidence="model"))
         c.execute("DELETE FROM interpretation_queue WHERE activity_id=%s", (a.id,))
 
@@ -495,12 +560,27 @@ class Advice(BaseModel):
 
 
 async def advise(conn, cfg, ref, text, now):
+    from . import authorisation, intelligence, reasoning
+
+    def current(c):
+        return (
+            cfg.coaching
+            and intelligence.mode(c, cfg) != "local"
+            and not reasoning.PRIVATE.search(text)
+            and memory.context(c, cfg, now, text) == context
+            and reasoning.shared_scope(c, cfg, authorisation.today(cfg)) == scope
+        )
+
     with transaction(conn, cfg) as c:
+        day = max(now.astimezone(cfg.zone).date(), authorisation.today(cfg))
         priorities = [
             f
-            for f in memory.facts(c, now.astimezone(cfg.zone).date(), ["priority"])
+            for f in memory.facts(c, day, ["priority"])
             if f["shareable"]
+            and f["confidence"] == "confirmed"
+            and not reasoning.PRIVATE.search(f["content"])
         ]
+        scope = reasoning.shared_scope(c, cfg, day)
         context = memory.context(c, cfg, now, text)
     try:
         result = await request(
@@ -511,7 +591,15 @@ async def advise(conn, cfg, ref, text, now):
             coach=prompts.PERSONALITY
             + " Choose one grounded next step. Select clarify if there is no useful evidence.",
             contract=Advice,
+            authorise=current,
         )
+        with transaction(conn, cfg) as c:
+            if not current(c):
+                raise Deferred("private")
+            c.execute(
+                "UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s",
+                (Jsonb({"scope": scope, "coach_checked": True}), str(ref)),
+            )
         decision = Advice.model_validate(result)
     except (httpx.HTTPError, ValueError, TypeError, KeyError, Deferred, TimeoutError):
         return (

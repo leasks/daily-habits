@@ -6,7 +6,7 @@ HEALTH = "Health and energy"
 LEARNING = "Learning and creativity"
 SOFTWARE = "Software development"
 # Intransitive motion verbs need a boundary or a physical complement.
-TAIL = r"(?=$|[.,;!]|\s+(?:for|with|at|in|on|around|along|up|down|before|after|this|today|yesterday|outside|indoors|outdoors|to the park|and then|\d+)\b)"
+TAIL = r"(?=$|[.,;!]|\s+(?:for|with|at|in|on|around|along|up|down|before|after|this|today|yesterday|outside|indoors|outdoors|to (?:the park|work|school|the office)|and then|\d+)\b)"
 MOTION = {
     "run": r"ran|running|jogged|jogging|(?:a|my|the|morning|evening|training|easy|long) run|^run",
     "walk": r"walked|walking|walk",
@@ -25,6 +25,18 @@ def classify(title, category="", topic="", *, owner=False):
     s = " ".join(title.casefold().strip().split())
     if owner and category != HEALTH:
         return "learning" if category in (LEARNING, SOFTWARE) else None
+    # Remove only qualifying complements, keeping other negation and plans.
+    s = re.sub(
+        r"\b(?:with|wearing) (?:my |an? )?apple watch\b|\bwith (?:my |a )?coach\b",
+        "",
+        s,
+    ).strip()
+    s = re.sub(r"\b(?:took|taking) (?=(?:a |my )?(?:\d+[- ]minutes? )?walk\b)", "", s)
+    if re.search(
+        r"\b(?:ran|running|run) (?:on|in|at) (?:\w+ ){0,3}(?:servers?|cloud|docker|laptop|computer|production|linux|windows|ubuntu|background|machine|cluster|python)\b|\b(?:planning|planned|training) (?:for|to)\b|\b(?:online|professional|work|team) training\b",
+        s,
+    ):
+        return None
     if NON_PARTICIPATION.search(s):
         return None
     if re.search(

@@ -1,5 +1,9 @@
 # Local specialist advisers
 
+Starting a run, walk, ride, swim, gym session or football match stores intent on the timer. Confirmation of completion makes it eligible for exercise evidence. Running and cancelled rows are excluded. Mixed-domain corrections can change participation while leaving primary category and elapsed time intact. /correct ID sport none is a manual override. Private manual workout selections are excluded from external analysis.
+
+**0.10.2** · [Structured choices](SEMANTIC_ROUTING.md) persist with the activity. Fitness reads completed sport, learning reads the explicit learning domain and family can count confirmed family-domain entries. No title reconstruction when structured participation is present. /correct ID sport none removes a session independently of category. Historical rows retain participation rules. In First a natural question incurs classification even for local statistics. Use slash commands for an explicit report.
+
 Use /agents or ask a question. Each consultation ends with the reply. /menu returns to the normal bot menu. The single authenticated owner transaction supplies evidence, with no new process or credentials. SPECIALISTS_DISABLED takes comma-separated registry identifiers. Work also requires WORKDAY_ENABLED and pauses during leave.
 
 | Command | Positive evidence list | Limits |
@@ -24,3 +28,7 @@ Use /fitness goal to inspect one local objective. Send /fitness goal run three t
 app/participation.py checks participation and learning in context. Reading correspondence, running a process, coaching and future plans do not establish exercise or study. Confirmed untimed activities can count without supplying minutes. A family walk remains one elapsed record. Check /timeline. For example, /correct 42 Administration excludes that record from exercise. Use the actual record number and an available category. /undo reverses the last eligible change. A saved meeting is historical. Use /board preview to recalculate.
 
 WORKDAY_EXCLUDE overrides WORKDAY_INCLUDE and WORKDAY_DAYS for prompts. It leaves historical records available. Recorded leave suppresses routine work consultation through the day before return. An explicit /work still permits local retrospective review when Workday is enabled. Quiet mode affects prompts and scheduled delivery independently.
+
+### Day 10
+
+See [profile scope, coaching and feedback](DAY_TEN.md). A fitness objective with no eligible workouts prompts an evidence check. Football counts towards exercise only when participation is recorded. Known time-of-day buckets need at least three starts in 28 days. Ask about the previous month after /fitness. The [workout comparison](WORKOUT_IMPORT.md) is independent.
