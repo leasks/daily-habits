@@ -215,7 +215,7 @@ def advise(c, cfg, day, out, old, state):
         ):
             return "Which recommendation do you mean? Reply to a single review."
         else:
-            keys = old["advisers"]
+            keys = keys or old["advisers"]
     reports = specialists.consult(c, cfg, day, keys)
     if not reports:
         return "No eligible adviser evidence. Check /advisers."
@@ -340,6 +340,8 @@ def apply(c, cfg, out, ref, now, reply, state):
             cfg,
             "today" if intent == "yesterday" else intent,
         )
+    if intent == "meeting_review":
+        return board.respond(c, cfg, day, "/board", state)
     if intent == "board":
         return (
             board.respond(c, cfg, day, "/board preview", state)

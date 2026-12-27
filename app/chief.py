@@ -17,6 +17,7 @@ from . import (
     promises,
     reasoning,
     specialists,
+    timing,
 )
 from .capacity import DAY
 from .parsing import Activity
@@ -52,7 +53,12 @@ def window(period, day, message=""):
 
 def selection(cfg, label):
     source = (
-        (cfg.calendar_include, cfg.calendar_exclude)
+        (
+            cfg.calendar_include,
+            cfg.calendar_exclude,
+            cfg.icloud_username.get_secret_value(),
+            cfg.timezone,
+        )
         if label == "iCloud"
         else cfg.ics_subscription_url.get_secret_value()
     )
@@ -108,7 +114,9 @@ def agenda(c, cfg, now, first, last, state):
         lines.append(f"Plus {len(events) - 12} more entries.")
     if not events:
         lines.append("No visible appointments. Availability is unconfirmed.")
-    for a, b, kind in list(capacity.clashes(events, cfg))[:3]:
+    from itertools import islice
+
+    for a, b, kind in islice(capacity.clashes(events, cfg), 3):
         lines.append(f"{kind} · {a.title[:35]} / {b.title[:35]}")
     active = [
         r
@@ -167,6 +175,12 @@ def agenda(c, cfg, now, first, last, state):
     ]
     if goals:
         lines.append("Optional focus · " + goals[0]["content"][:120])
+    if any(r["adviser"] == "family" for r in active) and any(
+        g["adviser"] == "fitness" for g in goals
+    ):
+        lines.append(
+            "Protect the family commitment first. Keep training optional if the diary is tight."
+        )
     if first == last:
         lines.append(capacity.suggestion(c, cfg, first, now, 30))
         values, _, accepted, rev = planning.proposed(c, first)
@@ -193,6 +207,14 @@ def bind(c, state, rows):
     ]
 
 
+def summary(subject):
+    # Safe to send after revocation. No derived text, personal data or provider content.
+    return "\n".join(
+        f"{item['kind'].replace('_', ' ').title()} · {item['outcome']}"
+        for item in subject.get("operations", [])
+    )
+
+
 def write(c, cfg, now, out, op, key, old, state):
     from . import activities
 
@@ -201,6 +223,28 @@ def write(c, cfg, now, out, op, key, old, state):
     kind = op.kind
     if title and (title not in out.message or len(title) > 450):
         raise ValueError
+    if kind in ("pause_goal", "abandon_goal", "achieve_goal"):
+        targets = old.get("goal_targets", [])
+        idx = INDEX.get(
+            op.subject, 0 if op.subject == "previous" and len(targets) == 1 else -1
+        )
+        if not 0 <= idx < len(targets) or not targets[idx] or op.period:
+            raise ValueError
+        gid, revision = targets[idx]
+        result = {
+            "pause_goal": "paused",
+            "achieve_goal": "achieved",
+            "abandon_goal": "abandoned",
+        }[kind]
+        verified = c.execute(
+            """UPDATE knowledge SET active=false,shareable=false,revision=revision+1,goal_outcome=%s
+            WHERE id=%s AND revision=%s AND kind='goal' AND active AND confidence='confirmed' AND (expires IS NULL OR expires>=%s)
+            RETURNING content,goal_outcome""",
+            (result, gid, revision, day),
+        ).fetchone()
+        if not verified or verified["goal_outcome"] != result:
+            raise ValueError
+        return gid, f"Goal {result} · " + verified["content"], "completed"
     if kind in ("commitment", "goal"):
         if op.subject != "none":
             scope = old.get("analysis_scope")
@@ -211,14 +255,21 @@ def write(c, cfg, now, out, op, key, old, state):
                 or not adviser_ai.valid(c, cfg, scope)
             ):
                 raise ValueError
-            title = old["prior_action"][:450]
+            title = old["prior_action"]
+            if len(title) > 450:
+                raise ValueError
         if not title:
             raise ValueError
-        domain = op.adviser or next(iter(out.decision.advisers), "strategy")
+        inherited = old.get("advisers", []) if op.subject == "previous" else []
+        domain = op.adviser or next(
+            iter(out.decision.advisers or inherited), "strategy"
+        )
         if not specialists.enabled(cfg, domain):
             raise ValueError
         start, end = window(op.period, day, out.message) if op.period else (day, None)
         review = end or day + 7 * DAY
+        if end and end < day:
+            raise ValueError
         if kind == "goal":
             prior = c.execute(
                 "SELECT id FROM knowledge WHERE active AND kind='goal' AND content=%s AND confidence='confirmed' AND (expires IS NULL OR expires>=%s)",
@@ -237,6 +288,14 @@ def write(c, cfg, now, out, op, key, old, state):
             ).fetchone():
                 raise ValueError
             state["fact"] = aid
+            state["goal_targets"] = [
+                [
+                    aid,
+                    c.execute(
+                        "SELECT revision FROM knowledge WHERE id=%s", (aid,)
+                    ).fetchone()["revision"],
+                ]
+            ]
             return (
                 aid,
                 f"Goal saved · {title} · {domain} review {review:%d %b}",
@@ -278,7 +337,7 @@ def write(c, cfg, now, out, op, key, old, state):
             + question,
             "completed",
         )
-    if kind in ("complete", "cancel", "move"):
+    if kind in ("complete", "cancel", "move", "remind", "rename"):
         targets = old.get("targets", [])
         idx = INDEX.get(
             op.subject, 0 if op.subject == "previous" and len(targets) == 1 else -1
@@ -289,9 +348,47 @@ def write(c, cfg, now, out, op, key, old, state):
         r = next((r for r in promises.opened(c) if r["id"] == aid), None)
         if not r or r["rev"] != rev or buttons.revision(c, aid) != version:
             raise ValueError
+        if kind in ("rename", "remind"):
+            a = Activity.model_validate(
+                c.execute(
+                    "SELECT * FROM activities WHERE id=%s FOR UPDATE", (aid,)
+                ).fetchone()
+            )
+            if kind == "rename":
+                if (
+                    not title
+                    or not c.execute(
+                        "SELECT ai_excluded FROM activities WHERE id=%s", (aid,)
+                    ).fetchone()["ai_excluded"]
+                ):
+                    raise ValueError
+                activities.change(c, a, "rename", title=title)
+                note = "Updated commitment · " + title
+                field, expected = "title", title
+            else:
+                start, end = window(op.period, day, out.message)
+                if (
+                    not cfg.daily_notification_limit
+                    or r["muted"]
+                    or start != end
+                    or len(title) != 5
+                    or title[2] != ":"
+                ):
+                    raise ValueError
+                when = timing.stamp(start, timing.clock(title), cfg.zone)
+                if when <= now or r["reminder_at"]:
+                    raise ValueError
+                activities.change(c, a, "reminder", reminder_at=when)
+                note = f"Reminder set for {start:%d %b} at {title}, subject to quiet hours and daily limits."
+                field, expected = "reminder_at", when
+            if not any(
+                x["id"] == aid and x[field] == expected for x in promises.opened(c)
+            ):
+                raise ValueError
+            return aid, note + " /undo to reverse.", "completed"
         if kind == "move":
             start, end = window(op.period, day, out.message)
-            if r["reminder_at"] or r["due_at"]:
+            if end < day or r["reminder_at"] or r["due_at"]:
                 raise ValueError
             activities.event(
                 c,
@@ -371,10 +468,13 @@ def execute(c, cfg, now, out, ref, old, state):
         except (ValueError, OverflowError, psycopg.IntegrityError) as exc:
             record = None
             status = "failed" if isinstance(exc, psycopg.IntegrityError) else "clarify"
-            line = "Change not saved. Check /commitments, /plan or /board and specify the exact item and date."
+            line = "Change not saved. Check /commitments, /goals, /plan or /board and specify the exact item and date."
         else:
+            targets = state.get("goal_targets", []) + draft.get("goal_targets", [])
             state.update(draft)
-            if op.kind in ("commitment", "move"):
+            if targets:
+                state["goal_targets"] = targets
+            if op.kind in ("commitment", "move", "rename", "remind"):
                 ids.append(record)
         lines.append(line)
         state["operations"].append(
@@ -434,6 +534,8 @@ def meeting(c, cfg, day, op, old, state, title):
             if op.kind == "amend_board":
                 if not title or len(title) > 160 or op.subject not in INDEX:
                     raise ValueError
+                for field in ("link", "review", "notify"):
+                    p.pop(field, None)
                 p["text"] = title
                 p.setdefault("changes", []).append([str(day), title, None])
             elif op.kind == "agree_board":
@@ -462,7 +564,7 @@ def review(c, cfg, day):
         if (
             r["review_on"]
             and not r["muted"]
-            and r["window_start"] <= day + 7 * DAY
+            and (not r["window_start"] or r["window_start"] <= day + 7 * DAY)
             and r["adviser"] in board.visible(c, cfg, day)
         ):
             lines.append(

@@ -570,7 +570,7 @@ def respond(c, cfg, day, text, state, old=None):
             if enabled(cfg, "fitness")
             else "Fitness is disabled."
         )
-    if s == "/agents":
+    if s in ("/agents", "/advisers"):
         last = history(c, 1)
         lines = [
             "Aurora · local advisers · Strava offline",
@@ -627,6 +627,8 @@ def respond(c, cfg, day, text, state, old=None):
                 if prior
                 else "No earlier meeting."
             )
+        if s == "/board resume":
+            s = "/board"
         if s not in ("/board", "/board preview"):
             return "Use /board, /board preview, /board previous or /board history."
         preview = s.endswith("preview")

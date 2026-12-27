@@ -166,6 +166,11 @@ def main():
                 print(f"{label} processed {len(items)} calendar entries")
             except Exception as exc:
                 # Provider exceptions can contain private feed URLs.
+                with db.connect() as conn, db.transaction(conn, cfg) as c:
+                    c.execute(
+                        "UPDATE integration_sync_state SET coverage_from=NULL WHERE name=%s",
+                        ("calendar:" + label,),
+                    )
                 print(f"{label} sync failed ({type(exc).__name__})")
                 failed = True
         if failed:
@@ -188,6 +193,12 @@ def main():
                 attention.refresh(c, cfg, now)
                 print(briefings.render(c, cfg, now, args.arg, {}))
         if cmd == "check":
+            from . import chief, roles, specialists
+
+            if set(roles.CARDS) != set(specialists.REGISTRY) or not callable(
+                chief.execute
+            ):
+                raise ValueError("Missing Chief of Staff roles")
             print(email_sync.diagnostics(cfg))
             if not cfg.telegram_bot_token:
                 raise ValueError("Missing bot token")

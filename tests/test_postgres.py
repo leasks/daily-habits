@@ -934,8 +934,33 @@ def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
     INSERT INTO integration_sync_state(user_id,name,cursor_value) VALUES(1,'poll',321);
     """,
     )
+    if version == 17:
+        psql(
+            "-d",
+            db_name,
+            "-c",
+            """INSERT INTO commitments(user_id,activity_id,due) VALUES(1,1,current_date);
+        INSERT INTO user_preferences(user_id,key,value) VALUES(1,':board:2026-12-20','{"revision": 2, "choices": []}');""",
+        )
     for _ in range(2):
         psql("-d", db_name, "-f", "sql/migrate.sql")
+    if version == 17:
+        assert (
+            subprocess.check_output(
+                [
+                    "psql",
+                    "-XAt",
+                    "-d",
+                    db_name,
+                    "-c",
+                    """SELECT activity_id,due=current_date,
+            window_start IS NULL, review_on IS NULL, adviser IS NULL,
+            (SELECT value::json->>'revision' FROM user_preferences WHERE key=':board:2026-12-20')
+            FROM commitments""",
+                ]
+            ).strip()
+            == b"1|t|t|t|t|2"
+        )
     assert (
         subprocess.check_output(
             [

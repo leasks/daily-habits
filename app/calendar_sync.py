@@ -58,6 +58,10 @@ def expand(data, name, first, last, cfg):
         all_day = not isinstance(raw, datetime)
         start = instant(raw, zone)
         end = instant(e.decoded("DTEND"), zone) if "DTEND" in e else None
+        if all_day and end is None:
+            from datetime import timedelta
+
+            end = instant(raw + timedelta(days=1), zone)
         rid = (
             instant(
                 e.decoded("RECURRENCE-ID") if "RECURRENCE-ID" in e else raw, zone
@@ -200,7 +204,7 @@ def calendar_status(cfg):
 def icloud(cfg, first, last):
     names = calendar_names(cfg.calendar_include) - calendar_names(cfg.calendar_exclude)
     if not names:
-        return []
+        return Partial()
     items = []
     matched = set()
     with client_for(cfg) as client:

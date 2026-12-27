@@ -451,6 +451,14 @@ async def deliver(conn, bot, stats=None):
                     )
                 ):
                     c.execute("DELETE FROM outbox WHERE id=%s", (row["id"],))
+                    if subject.get("operations"):
+                        from .chief import summary
+
+                        db.queue(
+                            c,
+                            summary(subject)
+                            + "\nAdditional context withheld. Check /commitments, /goals or /board.",
+                        )
                     c.execute(
                         "UPDATE reply_metrics SET reusable=false WHERE ref=%s",
                         (row["turn_ref"],),

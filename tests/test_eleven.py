@@ -86,6 +86,7 @@ async def test_transcript(conn, post):
         pick("act", op("goal", subject="previous", adviser="fitness")),
         family(),
         pick("plan", period="tomorrow"),
+        pick("meeting_review"),
         pick(
             "act",
             op(
@@ -133,7 +134,11 @@ async def test_transcript(conn, post):
         and SHORT in plan
         and "#" not in plan
     )
-    assert "Weekly board" in await say(8, "/board", "local chair and advisers")
+    assert "Weekly board" in await say(
+        8,
+        "What do the other advisers recommend?",
+        "semantic + local chair and advisers",
+    )
     assert "Revised proposal" in await say(
         9,
         "Change the first one to Protect family time before optional training",
@@ -254,3 +259,136 @@ def test_dates(day):
     assert chief.window("next week", day)[0].weekday() == 0
     assert semantic.restricted("my children")
     assert not semantic.restricted(semantic.minimise(FAMILY))
+
+
+@pytest.mark.parametrize(
+    "age,status", [(0, "recent sync"), (8, "stale sync"), (None, "partial coverage")]
+)
+def test_coverage(conn, age, status):
+    cfg = config(calendar_include="Home")
+    with db.transaction(conn, cfg) as c:
+        c.execute(
+            """INSERT INTO integration_sync_state(user_id,name,updated_at,coverage_from,coverage_until,selection_hash)
+         VALUES(aurora_uid(),'calendar:iCloud',%s,%s,%s,%s)""",
+            (
+                NOW - timedelta(hours=age or 0),
+                DAY if age is not None else None,
+                DAY + timedelta(days=2),
+                chief.selection(cfg, "iCloud"),
+            ),
+        )
+        reply = chief.agenda(c, cfg, NOW, DAY, DAY, {})
+        assert status in reply and "unconfirmed" in reply
+        assert "unknown" in chief.coverage(
+            c, config(calendar_include="New"), NOW, DAY, DAY
+        )
+
+
+async def test_discovery(conn, post):
+    reply = await turn(conn, CFG, 1, "/board")
+    assert "achieve" in reply
+    with fixture() as restart:
+        assert "achieve" in await turn(restart, CFG, 2, "/board resume")
+        post.side_effect = [pick("act", op("answer", "Protect evenings"))]
+        assert "Protect evenings" in await turn(restart, CFG, 3, "Protect evenings")
+        with db.transaction(restart, CFG) as c:
+            assert not board.objective(c, "strategy")
+            assert board.current(c, CFG, DAY)["resolved"] == "answer"
+            draft = memory.recent(c, NOW)
+            assert "Saved" in board.callback(c, CFG, DAY, draft, {}, "goal")
+            assert board.objective(c, "strategy") == "Protect evenings"
+    assert "achieve in strategy" not in await turn(conn, CFG, 4, "/board")
+
+
+async def test_dismiss(conn, post):
+    await turn(conn, CFG, 1, "/board")
+    post.side_effect = [pick("act", op("dismiss"))]
+    assert "set aside" in await turn(conn, CFG, 2, "Dismiss that")
+    with db.transaction(conn, CFG) as c:
+        assert memory.pref(c, "discovery:strategy") == "dismiss"
+
+
+async def test_multi(conn, post):
+    post.side_effect = [
+        pick("act", op("commitment", "Visit park"), op("commitment", "Walk home")),
+        pick("act", op("cancel", subject="previous")),
+        pick("act", op("complete", subject="second")),
+    ]
+    reply = await turn(conn, CFG, 1, "Visit park then Walk home")
+    assert reply.count("Commitment saved") == 2
+    assert "not saved" in await turn(conn, CFG, 2, "Cancel that")
+    await turn(conn, CFG, 3, "/commitments")
+    assert "Completed" in await turn(conn, CFG, 4, "Mark the second one done")
+    with db.transaction(conn, CFG) as c:
+        assert [r["title"] for r in promises.opened(c)] == ["Visit park"]
+
+
+async def test_reminder(conn, post):
+    cfg = config(daily_notification_limit=3)
+    post.side_effect = [
+        family(),
+        pick("act", op("remind", "12:30", "tomorrow", "previous")),
+    ]
+    await turn(conn, cfg, 1, FAMILY)
+    assert "Reminder set" in await turn(conn, cfg, 2, "Remind me tomorrow at 12:30")
+    with db.transaction(conn, cfg) as c:
+        assert promises.opened(c)[0]["reminder_at"].astimezone(cfg.zone).hour == 12
+
+
+async def test_combined_timeout(conn, post):
+    post.side_effect = [
+        pick(
+            "act",
+            op("commitment", "Visit park"),
+            secondary=["advice"],
+            advisers=["family"],
+        ),
+        httpx.ReadTimeout("canary"),
+    ]
+    message = await turn(conn, CFG, 1, "Visit park and suggest an activity")
+    assert (
+        "Commitment saved" in message
+        and "canary" not in message
+        and "unavailable" in message
+    )
+    with db.transaction(conn, CFG) as c:
+        assert len(promises.opened(c)) == 1
+        assert activities.handle(
+            c, "Visit park and suggest an activity", NOW, CFG, 1
+        ).startswith("Commitment saved")
+        assert len(promises.opened(c)) == 1
+
+
+async def test_stale(conn, post):
+    post.side_effect = [family(), pick("act", op("cancel", subject="previous"))]
+    await turn(conn, CFG, 1, FAMILY)
+    with db.transaction(conn, CFG) as c:
+        c.execute("UPDATE commitments SET waiting=true")
+    assert "not saved" in await turn(conn, CFG, 2, "Cancel that")
+    with db.transaction(conn, CFG) as c:
+        assert promises.opened(c)[0]["waiting"]
+
+
+@pytest.mark.parametrize(
+    "kind,result",
+    [
+        ("pause_goal", "paused"),
+        ("achieve_goal", "achieved"),
+        ("abandon_goal", "abandoned"),
+    ],
+)
+async def test_outcome(conn, post, kind, result):
+    post.side_effect = [
+        pick("act", op("goal", "More time outside")),
+        pick("act", op(kind, subject="previous")),
+    ]
+    assert "Goal saved" in await turn(conn, CFG, 1, "Make More time outside my goal")
+    assert result in await turn(conn, CFG, 2, "Mark that " + result)
+    with db.transaction(conn, CFG) as c:
+        assert not memory.facts(c, DAY, ["goal"])
+        assert (
+            c.execute(
+                "SELECT goal_outcome FROM knowledge WHERE NOT active AND NOT shareable"
+            ).fetchone()["goal_outcome"]
+            == result
+        )
