@@ -17,6 +17,7 @@ from . import (
     claims,
     correspondence,
     db,
+    followthrough,
     holidays,
     intelligence,
     memory,
@@ -58,7 +59,7 @@ class Plan(semantic.Strict):
 
 INSTRUCTION = """Choose zero to three original concrete outcomes. Reconcile conflicts, protect slack,
 look back at progress and explain the most important trade-off. Suggest what can wait.
-Day evidence is date, workday, away, clash count. Promise values are domain, start, due, review and waiting. Progress is seven-day logged activity count, never proof of completion. Windows are tentative even with recent sync. Respect maximum_priorities. Use evidence keys exactly. No identifiers, dates, measurements, claims of personal history,
+Day evidence is date, workday, away, clash count. Promise values are domain, start, due, review and waiting. Progress is seven-day logged activity count, never proof of completion. Windows are tentative even with recent sync. Treat possible associations as uncertain. Cite the possible key to suggest reviewing a potential link. Only link entries are owner-confirmed progress, never proof of completion. Respect maximum_priorities. Use evidence keys exactly. No identifiers, dates, measurements, claims of personal history,
 execution or clocks in prose. Only suggest times through supplied window keys, once each,
 with fitting minutes, or empty window and zero minutes. Use imperative actions with verifiable
 success criteria. Never use a question or evidence gap as a priority. Ask at most one useful
@@ -125,7 +126,7 @@ def stage(c, cfg, now, state, first, last, question, meeting=False):
 
 
 def context(c, cfg, brief):
-    first, last, question, meeting, stamp = brief
+    first, last, question, meeting, stamp = brief[:5]
     first, last, now = (
         date.fromisoformat(first),
         date.fromisoformat(last),
@@ -146,6 +147,10 @@ def context(c, cfg, brief):
     for i in range((last - first).days + 1):
         d = first + i * DAY
         events = capacity.events(c, cfg, d)
+        identity.extend(
+            [a.id, a.title, str(a.start_at), str(a.end_at), str(a.modified), a.status]
+            for a in events
+        )
         excluded = {
             r["id"]
             for r in c.execute(
@@ -172,10 +177,10 @@ def context(c, cfg, brief):
                 ],
                 a.title.startswith("Tentative"),
             ]
-            identity.append([a.id, a.title, str(a.modified)])
+
         if (p := planning.get(c, d)) and p["accepted"]:
             evidence[f"daily{i}"] = [v["status"] for v in p["outcomes"]]
-            identity.append(p["revision"])
+            identity.append([p["revision"], p["outcomes"]])
         if excluded:
             continue
         for w in slots(c, cfg, d, now, events):
@@ -204,6 +209,33 @@ def context(c, cfg, brief):
             evidence[k] = [g["adviser"], str(g["review_on"])]
             identity.append([g["id"], g["revision"]])
     resolved = []
+    capacity_left = cfg.board_max_priorities
+    if len(brief) > 5:
+        current_plan = board.current(c, cfg, day)
+        if not current_plan:
+            raise ValueError("superseded")
+        if [current_plan["week"], current_plan["revision"]] != brief[5]:
+            if current_plan["revision"] != brief[5][1] + 1 or not current_plan.get(
+                "history"
+            ):
+                raise ValueError("superseded")
+            current_plan = current_plan["history"][-1]
+        capacity_left = max(
+            0,
+            capacity_left
+            - sum(item["status"] != "proposed" for item in current_plan["choices"]),
+        )
+        if current_plan.get("resolved") and current_plan["resolved"] != "later":
+            resolved.append(current_plan.get("discovery"))
+        identity.append(brief[5])
+        for item in current_plan["choices"]:
+            if item["key"] in keys:
+                evidence[f"existing{len(evidence)}"] = [
+                    item["key"],
+                    item["status"],
+                    item.get("review"),
+                ]
+                identity.append(item)
     for m in board.history(c, 5):
         if meeting and m["week"] == board.start(cfg, day):
             continue
@@ -213,9 +245,12 @@ def context(c, cfg, brief):
             and date.fromisoformat(m["day"]) + 28 * DAY > day
         ):
             resolved.append(m.get("discovery"))
-        for p in m["choices"]:
+        identity.append([m["week"], m["revision"]])
+        for position, p in enumerate(m["choices"], 1):
             if p["key"] in keys:
-                evidence[f"decision{len(evidence)}"] = [
+                key = f"decision{len(evidence)}"
+                links[key] = [m["week"], m["revision"], position]
+                evidence[key] = [
                     p["key"],
                     m["week"],
                     p["status"],
@@ -239,11 +274,48 @@ def context(c, cfg, brief):
                 if not r["due"] or r["due"] <= last
             ),
         ]
+    for token, result, domain in followthrough.evidence(c, cfg, day, external=True):
+        if domain in keys:
+            evidence[f"link{len(evidence)}"] = [
+                domain,
+                token[0],
+                result,
+                "owner reports progress only",
+            ]
+            identity.append(token)
+    if not meeting:
+        for index, (token, domain) in enumerate(followthrough.candidates(c, cfg, day)):
+            if domain in keys:
+                evidence[f"possible{index}"] = [
+                    domain,
+                    token[0],
+                    "unconfirmed association",
+                ]
+                identity.append(token)
+    if meeting:
+        for p in c.execute(
+            "SELECT day,revision,outcomes FROM daily_plans WHERE accepted AND day BETWEEN %s AND %s ORDER BY day",
+            (day - 6 * DAY, day),
+        ):
+            evidence[f"prior_day{len(evidence)}"] = [
+                str(p["day"]),
+                p["revision"],
+                [x["status"] for x in p["outcomes"]],
+            ]
+            identity.append(p["outcomes"])
     prefs = {}
+    if not meeting and cfg.planning_context_mode == "approved_personal":
+        prefs = profile.approved(c, day, ["planning"], revisions=identity)
+        for r in promises.opened(c):
+            if r["adviser"] == "family" and followthrough.approved(c, r, day):
+                for ref_key, record in links.items():
+                    if ref_key.startswith("promise") and record == r["id"]:
+                        prefs[ref_key] = "Protect family time"
+
     if cfg.board_context_mode == "approved_personal" and meeting:
         prefs = profile.approved(c, day, keys, revisions=identity)
     data = {
-        "maximum_priorities": cfg.board_max_priorities if meeting else 3,
+        "maximum_priorities": capacity_left if meeting else 3,
         "request": question,
         "period": [str(first), str(last)],
         "zone": cfg.timezone,
@@ -265,6 +337,7 @@ def context(c, cfg, brief):
                 links,
                 cfg.adviser_context_mode,
                 cfg.board_context_mode,
+                cfg.planning_context_mode,
                 cfg.planning_ai_enabled,
                 cfg.briefing_ai_enabled,
                 roles.coach(keys, meeting),
@@ -469,14 +542,28 @@ async def complete(conn, cfg, ref, local):
                 ]
                 if len(matches) == 1:
                     choice[field] = matches[0]
+            if p.window:
+                choice["start"] = data["windows"][p.window][0]
+            weekly = [
+                links[k]
+                for k in p.evidence
+                if k.startswith("decision")
+                and data["evidence"][k][2] in ("accepted", "in progress")
+            ]
+            if weekly:
+                choice["weekly"] = weekly
             choices.append(choice)
         state = {
             "synthesis": stamp,
             "calls": calls,
+            "personal_context": bool(data["approved"]),
             "contributors": [k for k, v in counts.items() if v],
         }
         if meeting:
-            if board.current(c, cfg, day):
+            previous = board.current(c, cfg, day)
+            if previous and (
+                len(brief) == 5 or [previous["week"], previous["revision"]] != brief[5]
+            ):
                 return "Meeting exists. Reopen /board.", "saved", {}, None
             m = {
                 "week": board.start(cfg, day),
@@ -490,20 +577,63 @@ async def complete(conn, cfg, ref, local):
                 "discovery": plan.domain if plan.question else None,
                 "question": plan.question,
             }
+            if previous:
+                saved = [p for p in previous["choices"] if p["status"] != "proposed"]
+                if len(saved) + len(choices) > cfg.board_max_priorities:
+                    return (
+                        "Current decisions preserved. Too many suggestions. Review /board.",
+                        "invalid_output",
+                        counts,
+                        None,
+                    )
+                archive = previous.pop("history", [])
+                m.update(
+                    history=[*archive, previous][-6:],
+                    revision=previous["revision"] + 1,
+                    choices=saved + choices,
+                )
+                m["summary"] = (
+                    "Existing decisions kept. New proposals need approval. "
+                    + m["summary"]
+                )
+                if previous.get("discovery") and not previous.get("resolved"):
+                    m.update(
+                        discovery=previous["discovery"],
+                        question=previous.get("question"),
+                    )
             board.save(c, m)
             if board.current(c, cfg, day) != m:
                 raise ValueError("meeting_changed")
             body = board.render(c, cfg, day, m, state)
             buttons.build(state)
         else:
+            title = ""
+            if (
+                not subject.get("range_only")
+                and not str(ref).startswith("job:")
+                and choices
+                and brief[0] == brief[1]
+                and date.fromisoformat(brief[0]) in (day, day + DAY)
+            ):
+                title = planning.offer(c, ref, brief, choices, state)
+            if any(
+                k.startswith("possible") for p in plan.priorities for k in p.evidence
+            ):
+                local += "\nPossible progress · review the activity in /progress."
             body = "\n".join(
                 filter(
                     None,
                     [
+                        title,
                         plan.judgement,
-                        *[p["text"] + " · " + p["reason"] for p in choices],
+                        *[
+                            f"{i}. " + p["text"] + " · " + p["reason"]
+                            for i, p in enumerate(choices, 1)
+                        ],
                         plan.defer,
-                        plan.question,
+                        plan.question
+                        if not title
+                        else "Accept or reject this day, or ask for an amendment.",
                         local,
                     ],
                 )

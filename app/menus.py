@@ -278,6 +278,13 @@ def callback(c, payload, stamp, cfg, ref, state):
         )
         state["ids"] = [aid]
         return f"Updated #{aid} to approximately {total} minutes including the call. /undo to reverse."
+    if key == "progress":
+        from . import followthrough
+
+        try:
+            return followthrough.resolve(c, cfg, day, old, state, value)
+        except ValueError:
+            return "That activity or objective changed. Reopen /progress."
     if key == "board":
         from . import board
 

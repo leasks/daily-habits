@@ -15,7 +15,7 @@ def settings(c, cfg, day):
     return (
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
-        f"Planning {cfg.planning_ai_enabled} · independent council {cfg.council_ai_enabled}\n"
+        f"Planning {cfg.planning_ai_enabled} ({cfg.planning_context_mode}) · independent council {cfg.council_ai_enabled}\n"
         f"Adviser AI {'permitted' if cfg.adviser_ai_enabled else 'off'} · board AI {'permitted' if cfg.board_ai_enabled else 'off'}\n"
         f"Question sharing · {cfg.adviser_question_context} · /pending\nContext · adviser {cfg.adviser_context_mode} · board {cfg.board_context_mode} · /profile review\n"
         f"Key and daily budget {'set' if enabled else 'missing'} · external voice {'enabled' if cfg.voice_enabled and enabled else 'off'}\n"
@@ -73,7 +73,17 @@ def explain(c):
     subject = turn["subject"] if turn else {}
     detail = ""
     if subject.get("brief"):
+        detail += (
+            f"\nApproved wording available · {bool(subject.get('personal_context'))}"
+        )
         detail += f"\nDiary checked locally · synthesis {bool(subject.get('synthesis'))} · {r['route']}"
+    if subject.get("day_offer"):
+        detail += (
+            "\nDaily plan · "
+            + subject.get("resolved_day", "proposed")
+            + " · "
+            + subject["plan_day"]
+        )
     if subject.get("calls"):
         for call in c.execute(
             "SELECT role,model,validated,failure FROM ai_usage WHERE split_part(ref,'/',1)=ANY(%s) ORDER BY created_at",

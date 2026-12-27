@@ -13,10 +13,12 @@ from app import (
     adviser_ai,
     authorisation,
     board,
+    briefings,
     chief,
     db,
     memory,
     model_trial,
+    planning,
     promises,
     semantic,
 )
@@ -89,6 +91,7 @@ def replies():
 
 
 async def test_week(conn, monkeypatch):
+    cfg = CFG.model_copy(update={"planning_context_mode": "approved_personal"})
     now = datetime(2027, 1, 3, 18, tzinfo=UTC)
     monkeypatch.setattr(authorisation, "now", lambda: now)
     post = AsyncMock()
@@ -102,8 +105,8 @@ async def test_week(conn, monkeypatch):
         i += 1
         monkeypatch.setattr(tg, "NOW", now)
         post.side_effect = responses
-        reply = await tg.turn(connection, CFG, i, text)
-        with db.transaction(connection, CFG) as c:
+        reply = await tg.turn(connection, cfg, i, text)
+        with db.transaction(connection, cfg) as c:
             state = memory.recent(c, now)
             roles = [
                 r["role"]
@@ -136,6 +139,8 @@ async def test_week(conn, monkeypatch):
             "act", op("commitment", "activities that are fun for family", "next week")
         ),
     )
+    await say("/profile allow 1 planning")
+    await say("/planning family 1")
     await say("/board resume")
     await say(
         "Change the first to Spend an afternoon together",
@@ -145,22 +150,62 @@ async def test_week(conn, monkeypatch):
         "Agree the whole plan",
         pick("act", op("agree_board") | {"selection": ["whole"]}),
     )
-    now += timedelta(hours=14)
-    with db.transaction(connection, CFG) as c:
+    monday = now + timedelta(hours=14)
+    with db.transaction(connection, cfg) as c:
         for n in range(2):
             activities.insert(
                 c,
                 Activity(
                     title=f"Private meeting {n}",
-                    day=now.date(),
+                    day=monday.date(),
                     source_type="calendar",
                     source_ref=str(n),
                     kind="event",
                     status="PLANNED",
-                    start_at=now + timedelta(hours=2),
-                    end_at=now + timedelta(hours=3),
+                    start_at=monday + timedelta(hours=2),
+                    end_at=monday + timedelta(hours=3),
                 ),
             )
+    tomorrow = plan("Arrange a family afternoon after checking the clash")
+    tomorrow["priorities"][0]["evidence"] = ["day0", "promise0", "goal1"]
+    assert "Proposed internal" in await say(
+        "What's the plan for tomorrow?", pick("plan", period="tomorrow"), mock(tomorrow)
+    )
+    packet = json.loads(post.call_args.kwargs["json"]["input"])
+    assert "Improve upper" in str(packet["approved"]) and "Protect family time" in str(
+        packet["approved"]
+    )
+    assert "Agreed outcomes" in await say(
+        "That sounds good. Let's go with that.", pick("act", op("agree_day"))
+    )
+    with fixture() as restored:
+        connection = restored
+        assert "Arrange a family afternoon" in await say(
+            "What did we agree for tomorrow?", pick("agreed_plan", period="tomorrow")
+        )
+        changed = plan("Check the clash and keep the afternoon free")
+        changed["priorities"][0].update(
+            reason="Protect unallocated time.",
+            success="No additional afternoon commitments.",
+        )
+        assert "replacement" in await say(
+            "Actually, keep the afternoon free.",
+            pick("plan", period="tomorrow"),
+            mock(changed),
+        )
+        assert "Agreed outcomes" in await say("Yes")
+        with db.transaction(connection, cfg) as c:
+            day_plan = planning.get(c, monday.date())
+            assert day_plan["accepted"] and day_plan["revision"] == 2
+            morning = briefings.render(c, cfg, monday, "morning", {})
+            assert day_plan["outcomes"][0]["title"] in morning
+            print(
+                "Monday briefing verified · revision",
+                day_plan["revision"],
+                "\n" + morning,
+            )
+    connection = conn
+    now = monday
     reply = await say(
         "Plan today",
         pick("plan", period="today"),
@@ -189,6 +234,11 @@ async def test_week(conn, monkeypatch):
             )
         ),
     )
+    assert "playing family games" in await say("/progress")
+    assert "Progress recorded" in await say(
+        "Yes, count that towards the family commitment.",
+        pick("act", op("progress_yes")),
+    )
     now += timedelta(days=1)
     with fixture() as fresh:
         connection = fresh
@@ -206,12 +256,16 @@ async def test_week(conn, monkeypatch):
             "How am I progressing?",
             pick("plan", period="today"),
             mock(
-                plan("Check whether family games met the objective")
+                plan("Check whether the family activity met the objective")
                 | {
                     "judgement": "Compare the family activity with the intended outcome. Strength progress is uncertain.",
                     "defer": "",
                 }
             ),
+        )
+        assert any(
+            k.startswith("link")
+            for k in json.loads(post.call_args.kwargs["json"]["input"])["evidence"]
         )
         assert (
             json.loads(post.call_args.kwargs["json"]["input"])["evidence"][
@@ -232,7 +286,7 @@ async def test_week(conn, monkeypatch):
         )
         now += timedelta(days=1)
         next_week = replies()
-        follow = plan("Review the deferred report before starting new work")
+        follow = plan("Review the deferred engineering task before starting new work")
         follow["priorities"][0].update(
             adviser="engineering",
             reason="Check for avoidable admin.",
@@ -241,12 +295,15 @@ async def test_week(conn, monkeypatch):
         next_week[-1] = mock(
             follow
             | {
-                "judgement": "Review the family outing before carrying it forward.",
+                "judgement": "Check whether the family commitment needs more time.",
                 "defer": "Leave implementation open.",
             }
         )
-        assert "deferred report" in await say("/board", *next_week)
-        with db.transaction(connection, CFG) as c:
+        assert "deferred engineering" in await say("/board", *next_week)
+        evidence = json.loads(post.call_args.kwargs["json"]["input"])["evidence"]
+        assert any(k.startswith("prior_day") and v[1] == 2 for k, v in evidence.items())
+        assert any(k.startswith("link") for k in evidence)
+        with db.transaction(connection, cfg) as c:
             assert board.history(c)[1]["choices"][1]["status"] == "deferred"
             assert (
                 len(promises.opened(c)) == 1

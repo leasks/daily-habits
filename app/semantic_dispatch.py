@@ -66,6 +66,41 @@ def save(c, cfg, ref, source, rows, state, private=False):
 
 
 def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
+    from . import followthrough
+
+    if text == "/progress":
+        return followthrough.review(c, cfg, day, state)
+    if old.get("progress_offer") and text.lower().strip(" .!") in (
+        "yes",
+        "no",
+        "partly",
+        "cancel",
+    ):
+        try:
+            return followthrough.resolve(
+                c,
+                cfg,
+                day,
+                old,
+                state,
+                {"partly": "partial", "cancel": "no"}.get(
+                    text.lower().strip(" .!"), text.lower().strip(" .!")
+                ),
+            )
+        except ValueError:
+            return "That activity or objective changed. Reopen /progress."
+    if text.startswith("/planning"):
+        state["_reason"] = "private"
+        return (
+            followthrough.manage(c, day, text)
+            or "Use /planning to review summary permissions."
+        )
+    if old.get("day_offer") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
+        from . import planning
+
+        return planning.answer(
+            c, cfg, now, old, state, text.lower().strip(" .!") == "yes"
+        )
     if text == "/familycommit next week" and ref is not None:
         title = "Family time"
         operation = semantic.Operation(
@@ -354,6 +389,27 @@ def apply(c, cfg, out, ref, now, reply, state):
         if "advice" in pick.secondary and pick.advisers:
             return receipt + "\n" + advise(c, cfg, day, out, old, state)
         return receipt
+    if intent == "progress":
+        from . import followthrough
+
+        return followthrough.review(c, cfg, day, state)
+    if intent == "reconsider":
+        return board.respond(c, cfg, day, "/board reconsider", state)
+    if intent == "agreed_plan":
+        from . import planning
+
+        try:
+            first, last = chief.window(
+                pick.period or old.get("plan_day", ""), day, out.message
+            )
+        except (ValueError, OverflowError):
+            return "Which date should I check?"
+        if first != last:
+            return "Choose one day to check."
+        existing = planning.get(c, first)
+        if not existing or not existing["accepted"]:
+            return "No agreed daily outcomes for that date."
+        return planning.show(c, cfg, now, first, state, True)
     if intent == "plan":
         try:
             first, last = chief.window(pick.period, day, out.message)
@@ -362,6 +418,8 @@ def apply(c, cfg, out, ref, now, reply, state):
         from . import council
 
         enabled = council.stage(c, cfg, now, state, first, last, out.message)
+        if pick.period.lower() in ("weekend", "this week", "coming week", "next week"):
+            state["range_only"] = True
         return (
             "" if enabled else "Local agenda · AI planning unavailable.\n"
         ) + chief.agenda(c, cfg, now, first, last, state, factual=True)

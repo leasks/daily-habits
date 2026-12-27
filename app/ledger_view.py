@@ -1323,6 +1323,19 @@ def page(s, section, query, demo):
     now = datetime.fromisoformat(s["stamp"]).astimezone(zone)
     rows = [Activity.model_validate(r) for r in s["rows"]]
     content = VIEWS[section](s, rows, now, zone, query)
+    if section in ("today", "board") and (
+        s.get("daily_outcomes") or s.get("progress_links")
+    ):
+        lines = [
+            note(f"{day} · {status} · {n} outcomes · {done} completed")
+            for day, status, n, done in s["daily_outcomes"]
+        ]
+        lines.append(
+            note(
+                f"{s['progress_links']} recent progress links · check /progress privately"
+            )
+        )
+        content = join([card("today", "Daily decisions", join(lines)), content])
     if section == "today" and s.get("board"):
         meeting = s["board"][0]
         content = join(

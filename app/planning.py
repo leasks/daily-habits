@@ -74,7 +74,9 @@ def proposed(c, day):
         values.extend(
             {**v, "status": "open"}
             for v in prior["outcomes"]
-            if v["status"] in ("open", "partial") and not v.get("promise")
+            if v["status"] in ("open", "partial")
+            and not v.get("promise")
+            and not v.get("basis")
         )
     unique = {}
     for v in values:
@@ -111,7 +113,7 @@ def show(c, cfg, now, day, state, short=False):
         lines.append("What matters most? Try “My main priority today is …”")
     else:
         lines.extend(
-            f"{i}. {v['title'][:80]}"
+            f"{i}. {v['title']}"
             + (f" · {v['status']}" if v["status"] != "open" else "")
             for i, v in enumerate(values, 1)
         )
@@ -167,6 +169,13 @@ def show(c, cfg, now, day, state, short=False):
 
 
 def respond(c, cfg, now, text, s, old, state):
+    if old.get("day_offer") and s in (
+        "accept plan",
+        "accept the plan",
+        "/plan accept",
+        "/plan reject",
+    ):
+        return answer(c, cfg, now, old, state, s != "/plan reject")
     today = now.astimezone(cfg.zone).date()
     tomorrow = today + DAY
     if s in (
@@ -233,6 +242,8 @@ def respond(c, cfg, now, text, s, old, state):
     elif action in ("short", "full"):
         return show(c, cfg, now, day, state, action == "short")
     elif action == "accept" and values:
+        if accepted:
+            return "Already agreed. Check /plan."
         accepted = True
     elif action in ("hour", "low"):
         note = (
@@ -303,7 +314,149 @@ def compare(c, day):
             if words.intersection(r["title"].lower().split())
         ]
         lines.append(
-            f"{v['title'][:60]} · {v['status']}"
+            f"{v['title']} · {v['status']}"
             + (" · possible link #" + ", #".join(matches[:2]) if matches else "")
         )
     return "\n".join(lines)
+
+
+# Model suggestions live in the existing owner turn until the owner accepts.
+# Keeping them out of daily_plans preserves an already agreed day during revision.
+def offer(c, ref, brief, choices, state):
+    day = date.fromisoformat(brief[0])
+    prior = get(c, day)
+    values = [
+        {
+            "title": p["text"],
+            "status": "open",
+            **{
+                k: p[k]
+                for k in (
+                    "goal",
+                    "related_commitment",
+                    "weekly",
+                    "basis",
+                    "evidence",
+                    "success",
+                    "start",
+                )
+                if k in p
+            },
+        }
+        for p in choices
+    ]
+    state.update(
+        day_offer=str(ref),
+        plan_day=str(day),
+        plan_revision=prior["revision"] if prior else 0,
+        plan_values=values,
+    )
+    buttons.add(
+        state,
+        (
+            "Replace agreed day" if prior and prior["accepted"] else "Accept day",
+            "plan accept",
+        ),
+        ("Reject proposal", "plan reject"),
+    )
+    buttons.build(state)
+    return (
+        "Proposed replacement"
+        if prior and prior["accepted"]
+        else "Proposed internal outcomes"
+    ) + f" · {day:%a %d %b}"
+
+
+def active_offer(c, day):
+    row = c.execute(
+        """SELECT subject FROM conversation_turns
+    WHERE subject ? 'day_offer' AND subject->>'plan_day'=%s
+    ORDER BY serial DESC LIMIT 1""",
+        (str(day),),
+    ).fetchone()
+    return row["subject"] if row else {}
+
+
+def decide(c, cfg, now, old, state, accept):
+    from datetime import datetime, timedelta
+
+    from . import authorisation, council
+
+    day = date.fromisoformat(old["plan_day"])
+    c.execute("SELECT pg_advisory_xact_lock(817361)")
+    offer = active_offer(c, day)
+    if (
+        not old.get("day_offer")
+        or any(
+            offer.get(k) != old.get(k)
+            for k in ("day_offer", "plan_revision", "plan_values", "brief", "synthesis")
+        )
+        or offer.get("resolved_day")
+    ):
+        raise ValueError("superseded")
+    ref = offer["day_offer"]
+    values = offer["plan_values"]
+    if accept:
+        if not c.execute(
+            "SELECT 1 FROM reply_metrics WHERE ref=%s AND delivered IS NOT NULL", (ref,)
+        ).fetchone():
+            raise ValueError("undelivered")
+        prior = get(c, day)
+        now = max(now, authorisation.now())
+        local = now.astimezone(cfg.zone)
+        if (
+            not values
+            or not local.date() <= day <= local.date() + DAY
+            or (prior["revision"] if prior else 0) != offer["plan_revision"]
+            or now - datetime.fromisoformat(offer["brief"][4]) > timedelta(hours=2)
+            or any(
+                v.get("start")
+                and datetime.fromisoformat(v["start"]).replace(tzinfo=cfg.zone) <= local
+                for v in values
+            )
+            or not council.current(c, cfg, offer["brief"], offer["synthesis"])
+        ):
+            raise ValueError("changed")
+        save(c, day, values, prior["constraint_note"] if prior else "", True)
+        result = get(c, day)
+        if (
+            not result
+            or not result["accepted"]
+            or result["outcomes"] != values
+            or result["revision"] <= offer["plan_revision"]
+        ):
+            raise ValueError("verification")
+        state.update(
+            plan_values=values, plan_day=str(day), plan_revision=result["revision"]
+        )
+    status = "accepted" if accept else "rejected"
+    if not c.execute(
+        """UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s
+        AND subject->>'day_offer'=%s AND NOT subject ? 'resolved_day' RETURNING ref""",
+        (Jsonb({"resolved_day": status}), ref, ref),
+    ).fetchone():
+        raise ValueError("expired")
+    if not accept:
+        return f"Proposal rejected for {day:%d %b}. Existing agreements unchanged."
+    return f"Agreed outcomes for {day:%d %b} · internal only.\n" + "\n".join(
+        v["title"] for v in values
+    )
+
+
+def answer(c, cfg, now, old, state, accept):
+    draft = {}
+    try:
+        with c.transaction():
+            line = decide(c, cfg, now, old, draft, accept)
+    except (ValueError, KeyError):
+        return "No change. The proposal expired or changed. Check /plan tomorrow or /plan today and request a fresh proposal."
+    state.update(draft)
+    state["operations"] = [
+        {
+            "kind": "agree_day" if accept else "reject_day",
+            "record": old["plan_day"],
+            "outcome": "completed",
+            "request": old["day_offer"],
+        }
+    ]
+    return line

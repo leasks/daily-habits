@@ -54,30 +54,56 @@ def render(c, cfg, now, name, state, save=False):
     if name == "morning" and (summary := engineering.overnight(c, now)):
         body += "\nOvernight engineering\n" + summary
     if name in ("morning", "evening"):
-        from . import board
+        from . import board, holidays
 
         day = now.astimezone(cfg.zone).date()
-        if memory.mode(c, cfg, day) != "quiet" and attention.mode(c, cfg) != "off":
-            from . import holidays
+        if (
+            memory.mode(c, cfg, day) != "quiet"
+            and attention.mode(c, cfg) != "off"
+            and not holidays.active(c, day)["away"]
+            and name == "evening"
+        ):
+            from . import followthrough
 
-            if not holidays.active(c, day)["away"]:
-                for r in promises.opened(c):
-                    if (
-                        r["review_on"]
-                        and r["review_on"] <= day
-                        and (not r["last_review"] or r["last_review"] < r["review_on"])
-                        and not r["muted"]
-                        and not r["waiting"]
-                        and not r["reminder_at"]
-                        and r["adviser"] in board.visible(c, cfg, day)
-                        and name == "evening"
-                    ):
-                        body += f"\nReview · {r['title'][:90]} — complete, adjust or leave open? /commitments"
-                        state.setdefault("checks", []).append(
-                            [r["id"], str(r["review_on"])]
-                        )
-                        if len(state["checks"]) >= 3:
-                            break
+            associations = list(followthrough.pairs(c, cfg, day))
+            confirmed = {
+                t[1]
+                for t, result, *_ in associations
+                if t[0] == "promise" and result in ("yes", "partial")
+            }
+            if name == "evening" and any(
+                result is None and a["day"] == day
+                for _, result, _, _, a in associations
+            ):
+                body += "\nPossible progress · review privately with /progress."
+            for r in promises.opened(c):
+                if (
+                    r["review_on"]
+                    and r["review_on"] <= day
+                    and (not r["last_review"] or r["last_review"] < r["review_on"])
+                    and not r["muted"]
+                    and not r["waiting"]
+                    and not r["reminder_at"]
+                    and r["adviser"] in board.visible(c, cfg, day)
+                    and name == "evening"
+                ):
+                    if r["id"] in confirmed:
+                        body += "\nProgress recorded, completion still open."
+                    body += f"\nReview · {r['title'][:90]} — complete, adjust or leave open? /commitments"
+                    state.setdefault("checks", []).append(
+                        [r["id"], str(r["review_on"])]
+                    )
+                    if len(state["checks"]) >= 3:
+                        break
+        if (
+            name == "morning"
+            and memory.mode(c, cfg, day) != "quiet"
+            and attention.mode(c, cfg) == "off"
+            and not holidays.active(c, day)["full_mode"]
+        ):
+            agreed = planning.get(c, day)
+            if agreed and agreed["accepted"]:
+                body += "\n" + planning.show(c, cfg, now, day, state, True)
         meetings = board.history(c, 1)
         if meetings and meetings[0]["week"] == str(
             day - ((day.weekday() - cfg.board_day) % 7) * board.DAY
@@ -132,7 +158,7 @@ def _render(c, cfg, now, name, state, save=False):
         values, note, _, _ = planning.proposed(c, day)
         if values:
             lines.append(planning.show(c, cfg, now, day, state, True))
-            if "Low energy" not in note:
+            if "Low energy" not in note and not any(v.get("basis") for v in values):
                 lines.append(
                     capacity.suggestion(c, cfg, day, now, tonight="tonight" in note)
                 )

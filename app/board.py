@@ -501,6 +501,25 @@ def proposal(c, key, value, state):
 def respond(c, cfg, day, text, state, old=None):
     s = text.lower().strip()
     old = old or {}
+    if s == "/board reconsider":
+        from . import authorisation, council
+
+        current_plan = current(c, cfg, day)
+        if not current_plan:
+            return "Open /board first."
+        if not council.stage(
+            c,
+            cfg,
+            authorisation.now(),
+            state,
+            day,
+            day + 6 * DAY,
+            "Reconsider the open proposals in light of changed circumstances. Explain what changes. Keep agreed actions unchanged.",
+            True,
+        ):
+            return "AI reconsideration unavailable. Current decisions unchanged."
+        state["brief"].append([current_plan["week"], current_plan["revision"]])
+        return "Existing priorities unchanged. Reopen /board."
     if s in ("is the builder running", "is the builder running?"):
         n = c.execute(
             "SELECT count(*) n FROM engineering_jobs WHERE status='running'"

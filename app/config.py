@@ -69,6 +69,7 @@ class Settings(BaseModel):
     adviser_question_context: Literal["intent_only", "screened_personal"] = (
         "intent_only"
     )
+    planning_context_mode: Literal["aggregates", "approved_personal"] = "aggregates"
     planning_ai_enabled: bool = False
     council_ai_enabled: bool = False
     professional_questions: bool = False

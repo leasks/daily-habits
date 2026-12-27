@@ -205,6 +205,11 @@ async def request(
 ):
     from time import monotonic
 
+    from .semantic import KIN
+
+    # Final text boundary, including queued calls and legacy cached context.
+    if text and KIN.search(text):
+        raise Deferred("private")
     if not cfg.openai_api_key or (audio and not cfg.voice_enabled):
         raise Deferred("disabled")
     role = "voice" if audio else ref.partition(":")[0]

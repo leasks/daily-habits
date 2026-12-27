@@ -230,6 +230,13 @@ def write(c, cfg, now, out, op, key, old, state):
     kind = op.kind
     if title and (title not in out.message or len(title) > 450):
         raise ValueError
+    if kind.startswith("progress_"):
+        from . import followthrough
+
+        line = followthrough.resolve(
+            c, cfg, day, old, {}, kind.removeprefix("progress_")
+        )
+        return old["progress_offer"][1], line, "completed"
     if kind == "amend_goal":
         targets = old.get("goal_targets", [])
         idx = INDEX.get(
@@ -473,6 +480,24 @@ def write(c, cfg, now, out, op, key, old, state):
             + ". /undo to reverse.",
             "completed",
         )
+    if kind in ("agree_day", "reject_day") and old.get("day_offer"):
+        if (
+            op.selection
+            or op.subject not in ("none", "previous")
+            or (
+                op.period
+                and window(op.period, day, out.message)
+                != (date.fromisoformat(old["plan_day"]),) * 2
+            )
+        ):
+            raise ValueError
+        return (
+            old["plan_day"],
+            planning.decide(c, cfg, now, old, state, kind == "agree_day"),
+            "completed",
+        )
+    if kind == "reject_day":
+        raise ValueError
     if kind == "agree_day":
         if (
             not old.get("plan_day")
@@ -497,7 +522,7 @@ def execute(c, cfg, now, out, ref, old, state):
     ids = []
     state["operations"] = []
     if len(out.decision.operations) > 1 and any(
-        op.kind.endswith("_board") for op in out.decision.operations
+        op.kind.endswith(("_board", "_day")) for op in out.decision.operations
     ):
         return "No changes. Select the exact priorities in /board first."
     for i, op in enumerate(out.decision.operations):

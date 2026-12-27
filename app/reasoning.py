@@ -254,7 +254,9 @@ def packet(c, cfg, now, text, role, ref, reply=None):
             ),
         ).fetchall()
         for i, t in enumerate(turns):
-            if PRIVATE.search(t["message"]) or PRIVATE.search(t["response"]):
+            if PRIVATE.search(t["message"].removeprefix("/ask ")) or PRIVATE.search(
+                t["response"]
+            ):
                 continue
             add(
                 f"exchange{i}",

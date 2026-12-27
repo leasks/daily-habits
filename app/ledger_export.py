@@ -3,7 +3,7 @@
 import json
 import re
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import mean
 
@@ -393,9 +393,38 @@ def collect(conn, cfg, now):
                     "late": exact < now if exact else bool(due and due < day),
                 }
             )
-        from . import board
+        from . import board, followthrough, planning
 
+        days = []
+        for d in (day, day + DAY):
+            plan = planning.get(c, d)
+            draft = planning.active_offer(c, d)
+            if plan:
+                days.append(
+                    [
+                        str(d),
+                        "Agreed" if plan["accepted"] else "Proposed",
+                        len(plan["outcomes"]),
+                        sum(v["status"] == "done" for v in plan["outcomes"]),
+                    ]
+                )
+            if (
+                draft
+                and not draft.get("resolved_day")
+                and now - datetime.fromisoformat(draft["brief"][4])
+                <= timedelta(hours=2)
+            ):
+                days.append(
+                    [
+                        str(d),
+                        "Proposed · recheck in Telegram",
+                        len(draft["plan_values"]),
+                        0,
+                    ]
+                )
         return {
+            "daily_outcomes": days,
+            "progress_links": len(followthrough.evidence(c, cfg, day)),
             "stamp": now,
             "board": board_projection(c, cfg, day),
             "responsibilities": c.execute(
