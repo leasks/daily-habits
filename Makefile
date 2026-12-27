@@ -158,4 +158,13 @@ chief-of-staff-check: ai-first-check
 chief-of-staff-demo:
 	@scripts/disposable.sh -s tests/test_eleven.py::test_transcript
 chief-of-staff-acceptance:
-	@scripts/disposable.sh tests/test_eleven.py tests/test_adviser_ai.py tests/test_chair.py tests/test_semantic.py
+	@scripts/disposable.sh tests/test_patch111.py tests/test_eleven.py tests/test_adviser_ai.py tests/test_chair.py tests/test_semantic.py
+
+export CASE
+.PHONY: ai-evaluation-preview ai-evaluation chief-of-staff-week-demo
+ai-evaluation-preview:
+	@$(PY) -m app.model_trial
+ai-evaluation:
+	@$(PY) -m app.model_trial live
+chief-of-staff-week-demo:
+	@scripts/disposable.sh -s tests/test_patch111.py::test_week
