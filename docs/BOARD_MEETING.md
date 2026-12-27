@@ -1,5 +1,7 @@
 # Weekly personal board · 0.10.1
 
+**0.11.1 review candidate.** New authorised manual meetings use bounded specialist calls and a Chair. Existing meetings reopen their saved choices. Goal confirmation writes knowledge. If intelligent meetings are enabled, the scheduled slot invites the owner to open /board. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
+
 For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
 
 With AI First, a natural request for a meeting opens a preview after classification. Use /board to save. Numbered challenges recheck the week, revision and selected domain. Approved personal synthesis can include eligible priority domains and status without owner-edited proposal text. Reopening saved advice checks evidence and current authorisation. Separate adviser follow-ups can use ADVISER_QUESTION_CONTEXT under [these controls](AI_FIRST.md). No new automatic reminders or acceptance.

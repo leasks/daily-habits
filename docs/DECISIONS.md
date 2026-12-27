@@ -42,3 +42,9 @@ Migration 016 keeps historical NULL distinct from NONE and UNKNOWN. Numeric evid
 ### 0.11.0 · Verified internal outcomes and local planning
 
 Keep the existing semantic request as the only First interpreter. Separate quoted, allowlisted owner instructions from specialist advice. Persist receipts inside the owner turn transaction and use the existing inbox for replay. Keep knowledge, commitments, board preferences and daily plans authoritative. Add metadata to existing owner tables under schema 17. A single scoped coordinator can reason across permitted roles. Use managed Python role cards so snapshots and rollback carry their exact prompts. Rebuild permissions on cache use and delivery. Retain calendar evidence locally and expose confidence separately from appointment counts. See [Chief of Staff](CHIEF_OF_STAFF.md).
+
+### 0.11.1 · Explicit approval scope and bounded deliberation
+
+A receipt is local execution evidence. Generated prose has no write authority. Board approvers must identify visible proposal versions on the current meeting revision. An ambiguous singular reference confers no collective authority. Adviser goal confirmation writes private knowledge and leaves existing preference history available. Migration 018 separates review delivery from the underlying deadline.
+
+Choose specialist contributions and a separate Chair synthesis for an authorised new meeting. Reuse strict JSON, role pricing, usage reservations, calendar arithmetic, owner RLS and worker delivery. Anonymous occupancy and aggregate progress are additional disclosures gated by explicit configuration. The cost is more serial requests and potentially incomplete advice where details are private. The alternatives for recovery are factual local views, private commands and reopening the meeting. Review the [0.11.1 guide](../DAY_ELEVEN_ONE_HANDOVER.md) before activation.

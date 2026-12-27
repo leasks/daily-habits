@@ -1,5 +1,7 @@
 # Aurora Ledger · 0.8.0
 
+**0.11.1 review candidate.** The read-only Board view includes confirmed counts and earliest reviews by visible adviser. The System view reports Chair and planning usage. No profile wording is added to the export. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
+
 [Start here on the Mac mini](../DAY_EIGHT_HANDOVER.md) · [Installation](LEDGER_INSTALLATION.md) · [Privacy boundary](LEDGER_SECURITY.md) · [Calculations](LEDGER_METRICS.md)
 
 Open Today for the next commitment and the strongest improvement worth reviewing. Capture, corrections, approvals and reminders stay in private Telegram. The browser cannot send a message or start work.

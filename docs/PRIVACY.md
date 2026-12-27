@@ -1,5 +1,7 @@
 # Data and cost boundaries
 
+**0.11.1 review candidate.** Only opt into planning if sending screened requests, calendar timing, occupancy, activity counts and goal and commitment metadata is acceptable. Raw event and message content from integrations stays local. Use /familycommit next week for an entirely local generic commitment. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
+
 For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
 
 A provider name or general work question can still trip the privacy screen. No classifier is used to clear the message. Choose a workout manually or review local Workday evidence when offered. Private pending items have no Show original or Retry AI button. The explicit local and category routes can persist the original as an AI-excluded activity, which outlives the pending turn and can appear in local reports. Manual workout selection uses a generic title. Use Dismiss if no durable record is wanted. Review later does not extend retention.

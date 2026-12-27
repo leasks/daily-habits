@@ -1,5 +1,7 @@
 # Telegram navigation and operator controls
 
+**0.11.1 review candidate.** Use /board resume, /board details, /goals, /monitor ID stop, /monitor ID snooze 3, /monitor ID every 7 and /familycommit next week. Natural requests for planning use optional intelligence. /tomorrow remains a free factual view. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
+
 Say **Menu**, **Show me my options** or **What can you do?** for the inline home screen. It works independently of Telegram’s native command menu. The [user guide](USER_GUIDE.md) covers common journeys.
 
 ## Native command menu

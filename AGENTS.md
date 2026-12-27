@@ -151,3 +151,9 @@ Schema 16 adds a checked activity opportunity. Next migration 017. Read DAY_TEN_
 ### Day 11 · 0.11.0 candidate
 
 Base 5307843 contains PRs 28 and 29. Read DAY_ELEVEN_HANDOVER.md and docs/CHIEF_OF_STAFF.md. Schema 17 extends existing RLS tables. Next migration 018. Use the 0.11 driver for health and rollback on 17. Keep app/roles.py and app/chief.py in the release manifest. Preserve application receipts, quoted owner inputs, stale checks, operation savepoints, limited family projection and separate profile and question grants. Do not use generated text as evidence of a write. Keep calendar planning local. Run make chief-of-staff-check chief-of-staff-demo chief-of-staff-acceptance, the previous First suite and the exact remote planner. Use email-intelligence-demo for the older inbox demo.
+
+## 0.11.1 engineering memory
+
+Read DAY_ELEVEN_ONE_HANDOVER.md and docs/CHIEF_OF_STAFF.md before changing the review path. Migration 018 is additive. Keep earlier migrations immutable. Preserve /board display digests, owner context, printed ordinals and separate whole-plan consent. Never promote questions into actions. Knowledge is authoritative for new confirmed objectives. Legacy objectives remain local hints. Do not remove the private local recovery command.
+
+Use app/council.py through semantic_dispatch, board and worker. Recheck the evidence digest at submission and delivery. Never send the local agenda to a provider. Keep every model request outside database transactions and inside ai.request reservations. Run make chief-of-staff-week-demo and make chief-of-staff-acceptance in addition to existing checks. Only ai-evaluation-preview is offline. Never run the operator-paid command in CI. Maintain app/version.py, scripts/release.py and sql/migrate.sql together.

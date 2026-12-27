@@ -2,7 +2,7 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 11 handover](DAY_ELEVEN_HANDOVER.md) and [AI First controls](docs/AI_FIRST.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 11.1 handover](DAY_ELEVEN_ONE_HANDOVER.md) and [AI First controls](docs/AI_FIRST.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 
@@ -85,6 +85,8 @@ For approved projects the preferred [ChatGPT login](docs/BUILDER_AUTHENTICATION.
 
 Open /agents, ask “How’s my running going?” or try /board preview. [Specialists](docs/SPECIALIST_AGENTS.md) and the [weekly meeting](docs/BOARD_MEETING.md) use local evidence. Adviser AI, board AI, scheduled boards and [private mobile access](docs/MOBILE_ACCESS.md) are opt-in. See [AI routing](docs/AI_ROUTING.md) and [fitness integrations](docs/FITNESS_INTEGRATIONS.md).
 
-## Aurora 0.11.0 candidate · schema 17
+## Aurora 0.11.1 review candidate · schema 18
 
-See [Chief of Staff](docs/CHIEF_OF_STAFF.md) for verified internal actions, adviser programmes and forward planning. Run `make chief-of-staff-check chief-of-staff-demo chief-of-staff-acceptance` offline. Use [the exact upgrade guide](DAY_ELEVEN_HANDOVER.md) before changing a managed installation.
+See [Chief of Staff](docs/CHIEF_OF_STAFF.md) for verified internal actions, adviser programmes and forward planning. Run `make chief-of-staff-check chief-of-staff-week-demo chief-of-staff-acceptance` offline. Use [the exact upgrade guide](DAY_ELEVEN_ONE_HANDOVER.md) before changing a managed installation.
+
+Read the [mock week](docs/DAY_ELEVEN_ONE_DEMO.md) and [optional operator evaluation](docs/AI_EVALUATION_111.md). Production installation remains on hold.

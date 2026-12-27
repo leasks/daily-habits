@@ -1,5 +1,7 @@
 # Memory
 
+**0.11.1 review candidate.** Confirmed objectives from the board and adviser commands now use knowledge goals. Existing adviser preferences remain hints. Confirm explicitly. Edits change the revision and reset sharing. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
+
 For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
 
 In [AI First](AI_FIRST.md), a natural profile suggestion is a local draft until confirmed. A replacement requires the referenced current revision. /private ID clears chat and adviser access. The profile list is bounded separately from approved retrieval. Unresolved observations can retain up to 4096 characters in owner turns until pruning. A dismissal clears pending status, with normal retention still applying.

@@ -1,5 +1,7 @@
 # Semantic routing audit · 0.10.2
 
+**0.11.1 review candidate.** Operation.selection contains displayed ordinals, or whole for explicit whole-plan approval. Previous needs one identified proposal. Board, goal and commitment references are checked locally. The orchestration routes are planning and chair. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
+
 For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
 
 ### Patch audit
