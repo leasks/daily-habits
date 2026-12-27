@@ -34,7 +34,7 @@ def grant(c, row):
     return key if revision == str(row["revision"]) and eligible(row) else ""
 
 
-def approved(c, day, keys):
+def approved(c, day, keys, *, revisions=None):
     result = {}
     for row in c.execute(
         """SELECT k.* FROM knowledge k JOIN user_preferences p ON p.key=':context.'||k.id AND p.value=k.revision||':'||split_part(p.value,':',2)
@@ -44,6 +44,8 @@ def approved(c, day, keys):
     ):
         key = grant(c, row)
         if key in keys and len(result.get(key, [])) < 2:
+            if revisions is not None:
+                revisions.append((row["id"], row["revision"], key))
             result.setdefault(key, []).append([row["kind"], row["content"]])
     return result
 

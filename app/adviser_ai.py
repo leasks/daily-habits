@@ -152,6 +152,8 @@ def packet(c, cfg, day, keys, intent):
 
 
 def prepare(c, cfg, day, scope):
+    from . import semantic
+
     role = scope["role"]
     if not getattr(cfg, role + "_ai_enabled"):
         return "permission", None
@@ -172,17 +174,19 @@ def prepare(c, cfg, day, scope):
         data["previous_approach"] = scope["previous_approach"]
     data["contract"] = "perspectives-v2"
     if role == "adviser" and cfg.adviser_question_context == "screened_personal":
-        if scope.get("question") and not reasoning.PRIVATE.search(scope["question"]):
+        if scope.get("question") and not semantic.restricted(scope["question"]):
             data["question"] = scope["question"]
         if scope.get("prior") and valid(c, cfg, scope["prior"]["scope"]):
             data["previous_recommendation"] = scope["prior"]["action"]
     if scope.get("proposal"):
         data["priority_number"] = scope["proposal"]
     if mode == "approved_personal":
+        identity["grants"] = []
         prefs = profile.approved(
             c,
             max(day, authorisation.today(cfg)),
             [key for key in scope["keys"] if specialists.enabled(cfg, key)],
+            revisions=identity["grants"],
         )
         for key, items in prefs.items():
             if key not in data["evidence"] and key == "strategy":
@@ -193,6 +197,28 @@ def prepare(c, cfg, day, scope):
                     "allowed": ["purpose"],
                 }
         data["preferences"] = {k: v for k, v in prefs.items() if k in data["evidence"]}
+    if scope.get("meeting_id"):
+        from . import board
+
+        meeting = next(
+            (
+                m
+                for m in board.history(c, 52)
+                if [m["week"], m["revision"]] == scope["meeting_id"]
+            ),
+            None,
+        )
+        if not meeting:
+            return "private", None
+        identity["meeting"] = scope["meeting_id"]
+        # No owner proposal text, titles, deadlines or hidden priorities.
+        if mode == "approved_personal":
+            data["priorities"] = [
+                {"domain": p["key"], "status": p["status"]}
+                for i, p in enumerate(meeting["choices"], 1)
+                if p["key"] in data["evidence"]
+                and (not scope.get("proposal") or scope["proposal"] == i)
+            ]
     if not data["evidence"]:
         return "insufficient", None
     stamp = reasoning.digest(
@@ -211,13 +237,15 @@ def prepare(c, cfg, day, scope):
 
 
 def stage(c, cfg, day, state, role, intent, *, question="", old=None):
+    from . import semantic
+
     keys = state.get("advisers", [])
     scope = {"role": role, "keys": keys, "intent": intent, "day": str(day)}
     if role == "adviser" and cfg.adviser_question_context == "screened_personal":
         if (
             question
             and len(question) <= 360
-            and not reasoning.PRIVATE.search(question)
+            and not semantic.restricted(question)
             and not set(keys) & {"work", "engineering"}
         ):
             scope["question"] = question
@@ -234,6 +262,8 @@ def stage(c, cfg, day, state, role, intent, *, question="", old=None):
                 "scope": old["analysis_scope"],
                 "action": old["prior_action"],
             }
+    if state.get("meeting"):
+        scope["meeting_id"] = state["meeting"]
     if state.get("selected"):
         scope["proposal"] = state["selected"]
     if state.get("previous_approach") in ACTIONS:

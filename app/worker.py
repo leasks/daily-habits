@@ -181,6 +181,21 @@ async def process(conn, bot):
                     cfg,
                 )
             return True
+        from . import semantic
+
+        interpretation = (
+            await semantic.interpret(
+                conn,
+                cfg,
+                text,
+                row["received"],
+                ref,
+                "voice" if "voice" in payload else "text",
+                payload.get("reply"),
+            )
+            if text
+            else None
+        )
         with db.transaction(conn, cfg) as c:
             reply = (
                 handle(
@@ -192,6 +207,7 @@ async def process(conn, bot):
                     "voice" if "voice" in payload else "text",
                     payload.get("incoming"),
                     payload.get("reply"),
+                    interpretation=interpretation,
                 )
                 if text
                 else "Send text or a shorter Telegram voice note."
@@ -237,6 +253,12 @@ async def process(conn, bot):
                 conn, cfg, ref, row["received"], text, reply, role, payload.get("reply")
             )
         with db.transaction(conn, cfg) as c:
+            if (
+                role in ("adviser", "board", "opportunity")
+                and reason not in ("generated", "cache")
+                and intelligence.mode(c, cfg) == "ai_first"
+            ):
+                reply += "\nLocal review only · AI unavailable (" + reason + ")."
             reasoning.persist(
                 c,
                 ref,
@@ -395,7 +417,8 @@ async def deliver(conn, bot, stats=None):
                 original = turn["original"]
                 subject = turn["subject"]
                 if (
-                    (
+                    (subject.get("coach_checked") and not bot.cfg.coaching)
+                    or (
                         subject.get("adviser_checked")
                         and (
                             subject["analysis_scope"]["day"]
@@ -411,7 +434,7 @@ async def deliver(conn, bot, stats=None):
                         != reasoning.digest(correspondence.mailboxes(bot.cfg))
                     )
                     or (
-                        turn["generated"]
+                        (turn["generated"] or subject.get("coach_checked"))
                         and "scope" in subject
                         and subject["scope"]
                         != reasoning.shared_scope(

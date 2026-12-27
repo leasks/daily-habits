@@ -177,14 +177,6 @@ def samples(c, source, day, *, external=False, zone=None):
                 continue
             if a.participation is not None:
                 # Never reinterpret a persisted negative, even after changing modes.
-                if raw["corrected"] and a.category not in (
-                    "Health and energy",
-                    "Learning and creativity",
-                    "Software development",
-                    "Family and relationships",
-                    "Football and coaching",
-                ):
-                    continue
                 if source == "learning":
                     kind = "learning" if "learning" in a.domains else None
                 else:

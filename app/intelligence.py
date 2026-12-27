@@ -16,7 +16,7 @@ def settings(c, cfg, day):
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
         f"Adviser AI {'permitted' if cfg.adviser_ai_enabled else 'off'} · board AI {'permitted' if cfg.board_ai_enabled else 'off'}\n"
-        f"Context · adviser {cfg.adviser_context_mode} · board {cfg.board_context_mode} · /profile review\n"
+        f"Question sharing · {cfg.adviser_question_context} · /pending\nContext · adviser {cfg.adviser_context_mode} · board {cfg.board_context_mode} · /profile review\n"
         f"Key and daily budget {'set' if enabled else 'missing'} · external voice {'enabled' if cfg.voice_enabled and enabled else 'off'}\n"
         f"Work aggregates {'permitted' if cfg.workday_ai_enabled else 'off'} · briefing AI {'permitted' if cfg.briefing_ai_enabled else 'off'} · opportunity {cfg.opportunity_ai_enabled} · explicit mail counts {cfg.email_ai_enabled} · mail content excluded"
         + (
@@ -66,11 +66,32 @@ def explain(c):
         "coaching": "Explicit coaching was requested.",
         "selection": "The model selected a local response.",
     }.get(r["reason"], "Local handling.")
+    turn = c.execute(
+        "SELECT subject FROM conversation_turns WHERE ref=%s", (r["ref"],)
+    ).fetchone()
+    subject = turn["subject"] if turn else {}
+    detail = ""
+    if subject.get("semantic_intent"):
+        count = c.execute(
+            "SELECT count(*) n FROM ai_usage WHERE split_part(ref,'/',1)=%s",
+            ("semantic:" + r["ref"],),
+        ).fetchone()["n"]
+        detail = (
+            f"\nAI First · {subject['semantic_intent']} · classification calls {count}"
+        )
+        if subject.get("unresolved"):
+            detail += " · pending /pending"
+        for row in c.execute(
+            """SELECT id,category,domains,participation,minutes,confidence,mapping_source,timing_precision FROM activities WHERE id=ANY(%s) AND NOT cancelled ORDER BY id""",
+            (subject.get("ids", []),),
+        ):
+            detail += f"\n#{row['id']} · {row['category']} · {', '.join(row['domains']) or 'no additional domains'} · participation {row['participation'] or 'unspecified'} · {row['minutes'] or 'unknown'} min · {row['timing_precision']} · {row['confidence']} · source {row['mapping_source']}"
     evidence = ", ".join(f"{n} {kind}" for kind, n in r["evidence"].items())
     return (
         f"{r['route']} · {r['reason']} · {reason}"
         + (f"\nEvidence used · {evidence}." if evidence else "")
         + ("\nLocal fallback." if r["fallback"] else "")
+        + detail
         + (" Delivered." if r["delivered"] else " Delivery unconfirmed.")
     )
 
@@ -160,6 +181,21 @@ def report(c, cfg, now, period="today"):
          (SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}') n""").fetchone()[
         "n"
     ]
+    unresolved = c.execute(
+        "SELECT count(*) n FROM conversation_turns WHERE subject ? 'unresolved'"
+    ).fetchone()["n"]
+    mapping = {
+        row["mapping_source"]: row["n"]
+        for row in c.execute(
+            """SELECT mapping_source,count(*) n FROM activities WHERE day BETWEEN %s AND %s AND source_type IN ('text','voice') AND NOT cancelled GROUP BY mapping_source""",
+            (first, day),
+        )
+    }
+    total = sum(mapping.values())
+    breakdown = " · ".join(
+        f"{key} {mapping.get(key, 0)}/{total}"
+        for key in ("ai", "owner", "local", "historical")
+    )
     costs = ai.spending(c, as_of=now)
     monthly = (
         max(0, cfg.monthly_budget - costs["month"])
@@ -194,11 +230,14 @@ def report(c, cfg, now, period="today"):
                 if k in reasons
             ),
             f"{period} · {r['received']} messages · {r['eligible']} eligible",
+            f"Text/voice rows by activity day · {breakdown} · unresolved turns (all) {unresolved}",
+            f"Invalid outputs {reasons.get('invalid_output', 0)} · API errors {reasons.get('provider_error', 0)} · timeouts {reasons.get('timeout', 0)}",
             f"Generated {r['generated']} · delivered AI {r['sent']} · local {r['local']} incl. {r['fallbacks']} fallbacks",
             f"Attempted {u['attempts']} · completed {u['completed']} · validated {u['validated']} · failures {u['failures']} · budget blocks {r['rejected']}",
             " · ".join(
                 f"{k} {roles.get(k, 0)}"
                 for k in (
+                    "semantic",
                     "chat",
                     "ask",
                     "coach",

@@ -33,6 +33,7 @@ def model_for(cfg, role):
         "semantic": cfg.classification_model or cfg.llm_model,
         "note": cfg.classification_model or cfg.llm_model,
         "ask": cfg.reasoning_model or chat,
+        "opportunity": cfg.reasoning_model or chat,
         "adviser": cfg.reasoning_model or chat,
         "board": cfg.review_model or cfg.reasoning_model or chat,
         "proactive": cfg.review_model or cfg.reasoning_model or chat,
@@ -388,9 +389,12 @@ async def coach_turn(conn, cfg):
                 (ref,),
             )
             return True
+        scope = reasoning.shared_scope(
+            c, cfg, turn["occurred"].astimezone(cfg.zone).date()
+        )
         if c.execute(
-            """UPDATE conversation_turns SET subject='{}',response=%s WHERE ref=%s AND subject @> '{"coach":true}'""",
-            (response[:500], ref),
+            """UPDATE conversation_turns SET subject=%s,response=%s WHERE ref=%s AND subject @> '{"coach":true}'""",
+            (Jsonb({"scope": scope, "coach_checked": True}), response[:500], ref),
         ).rowcount:
             c.execute(
                 "UPDATE reply_metrics SET reason='coaching',generated=true,fallback=false WHERE ref=%s",
@@ -493,6 +497,7 @@ async def interpret(conn, cfg):
                 a.model_dump(mode="json", include={"category", "kind", "status"}),
             )
             result["mapping_source"] = "ai"
+            result["participation"] = "unknown"
             update(c, a.id, dict(result, status="INFERRED", confidence="model"))
         c.execute("DELETE FROM interpretation_queue WHERE activity_id=%s", (a.id,))
 
@@ -546,12 +551,27 @@ class Advice(BaseModel):
 
 
 async def advise(conn, cfg, ref, text, now):
+    from . import authorisation, intelligence, reasoning
+
+    def current(c):
+        return (
+            cfg.coaching
+            and intelligence.mode(c, cfg) != "local"
+            and not reasoning.PRIVATE.search(text)
+            and memory.context(c, cfg, now, text) == context
+            and reasoning.shared_scope(c, cfg, authorisation.today(cfg)) == scope
+        )
+
     with transaction(conn, cfg) as c:
+        day = max(now.astimezone(cfg.zone).date(), authorisation.today(cfg))
         priorities = [
             f
-            for f in memory.facts(c, now.astimezone(cfg.zone).date(), ["priority"])
+            for f in memory.facts(c, day, ["priority"])
             if f["shareable"]
+            and f["confidence"] == "confirmed"
+            and not reasoning.PRIVATE.search(f["content"])
         ]
+        scope = reasoning.shared_scope(c, cfg, day)
         context = memory.context(c, cfg, now, text)
     try:
         result = await request(
@@ -562,7 +582,15 @@ async def advise(conn, cfg, ref, text, now):
             coach=prompts.PERSONALITY
             + " Choose one grounded next step. Select clarify if there is no useful evidence.",
             contract=Advice,
+            authorise=current,
         )
+        with transaction(conn, cfg) as c:
+            if not current(c):
+                raise Deferred("private")
+            c.execute(
+                "UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s",
+                (Jsonb({"scope": scope, "coach_checked": True}), str(ref)),
+            )
         decision = Advice.model_validate(result)
     except (httpx.HTTPError, ValueError, TypeError, KeyError, Deferred, TimeoutError):
         return (

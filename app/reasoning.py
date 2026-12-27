@@ -34,6 +34,14 @@ SIMPLE = re.compile(
 )
 
 
+class Conversation(BaseModel):
+    """AI First already interpreted this message. This role provides prose only."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    reply: str
+    references: list[str]
+
+
 class Answer(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     interpretation: Literal[
@@ -332,7 +340,7 @@ The question is the owner's current request. Other fields are incomplete evidenc
 Give original advice. Use references with exact supplied evidence keys (question for the current request).
 Separate observation from hypothesis. If evidence is missing say so. Never claim an action, achievement, saving,
 or behaviour without support. Never give numerical totals, digits, IDs, URLs or slash commands in reply.
-The app renders references and numbers. Use category "" unless classifying a note, then choose a supplied category.
+The app renders references and numbers. Only when the schema asks for category, use an empty string unless classifying a note, then choose a supplied category.
 Avoid generic praise, repetitive questions and productivity framing for rest. Plain text only."""
     )
 
@@ -444,6 +452,13 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
             return local, "deterministic", {}, None
         if role in ("review", "work") and len(data["evidence"]) <= 1:
             return local, "deterministic", {}, None
+        prose_only = role == "chat" and intelligence.mode(c, cfg) == "ai_first"
+
+        def normalise(out):
+            return (
+                dict(out, interpretation="question", category="") if prose_only else out
+            )
+
         context = digest(data)
         scope = shared_scope(c, cfg, now.astimezone(cfg.zone).date())
         if not c.execute(
@@ -471,11 +486,11 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
             coach=instruction(role)
             + (
                 "\nAllowed note categories " + str(list(categories(cfg)))
-                if role == "chat"
+                if role == "chat" and not prose_only
                 else ""
             ),
-            contract=Answer,
-            validate=lambda out: guard(out, data, cfg),
+            contract=Conversation if prose_only else Answer,
+            validate=lambda out: guard(normalise(out), data, cfg),
             authorise=lambda c: (
                 intelligence.mode(c, cfg) in ("smart", "ai_first")
                 and shared_scope(c, cfg, authorisation.today(cfg)) == scope
@@ -487,6 +502,7 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
                 and (role not in ("proactive", "review") or cfg.briefing_ai_enabled)
             ),
         )
+        output = normalise(output)
         guard(output, data, cfg)
         with db.transaction(conn, cfg) as c:
             if digest(
@@ -569,7 +585,7 @@ def persist(c, ref, body, reason, counts, role, elapsed, output):
         # An inferred label cannot confirm a duration, create a promise or execute a tool.
         c.execute(
             """UPDATE activities SET kind=%s,status='INFERRED',confidence='model',
-        mapping_source='ai',category=coalesce(nullif(%s,''),category)
+        mapping_source='ai',participation='unknown',category=coalesce(nullif(%s,''),category)
         WHERE source_type IN ('text','voice') AND source_ref=%s AND kind='note' AND NOT cancelled
         AND NOT EXISTS(SELECT FROM activity_events WHERE activity_id=activities.id AND action<>'create')""",
             (output["interpretation"], output["category"], f"{ref}:0"),
