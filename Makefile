@@ -121,7 +121,7 @@ time-demo:
 	@scripts/disposable.sh time_demo
 
 .PHONY: email-intelligence-demo chief-of-staff-demo
-email-intelligence-demo chief-of-staff-demo:
+email-intelligence-demo:
 	@scripts/disposable.sh chief_demo
 
 .PHONY: agents-demo board-demo fitness-demo ai-routing-demo mobile-access-check
@@ -151,3 +151,11 @@ ai-first-acceptance:
 	@scripts/disposable.sh tests/test_patch.py tests/test_semantic.py tests/test_ten.py tests/test_time_patch.py tests/test_chair.py && echo 'PASS · synthetic AI First acceptance' || { echo 'FAIL · see pytest details'; exit 1; }
 ai-first-check:
 	@$(PY) -m app.first_check
+
+.PHONY: chief-of-staff-check chief-of-staff-acceptance
+chief-of-staff-check: ai-first-check
+	@$(PY) -c 'from app.roles import CARDS; from app.specialists import REGISTRY; assert CARDS.keys()==REGISTRY.keys()'
+chief-of-staff-demo:
+	@scripts/disposable.sh -s tests/test_eleven.py::test_transcript
+chief-of-staff-acceptance:
+	@scripts/disposable.sh tests/test_eleven.py tests/test_adviser_ai.py tests/test_chair.py tests/test_semantic.py
