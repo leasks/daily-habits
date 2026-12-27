@@ -48,3 +48,9 @@ Keep the existing semantic request as the only First interpreter. Separate quote
 A receipt is local execution evidence. Generated prose has no write authority. Board approvers must identify visible proposal versions on the current meeting revision. An ambiguous singular reference confers no collective authority. Adviser goal confirmation writes private knowledge and leaves existing preference history available. Migration 018 separates review delivery from the underlying deadline.
 
 Choose specialist contributions and a separate Chair synthesis for an authorised new meeting. Reuse strict JSON, role pricing, usage reservations, calendar arithmetic, owner RLS and worker delivery. Anonymous occupancy and aggregate progress are additional disclosures gated by explicit configuration. The cost is more serial requests and potentially incomplete advice where details are private. The alternatives for recovery are factual local views, private commands and reopening the meeting. Review the [0.11.1 guide](../DAY_ELEVEN_ONE_HANDOVER.md) before activation.
+
+### 0.11.2 · Approval belongs to the displayed proposal
+
+The delivered conversation turn retains the offer, target, source revision, exact outcomes and evidence fingerprint. The accepted day remains independent so a failed amendment leaves it usable. Lock and revalidate before applying the offer, verify the new daily_plans revision, then resolve the turn within the same transaction. Weekly ordinals and day approvals have distinct subjects. A reconnect needs no model call to process an existing button.
+
+Use existing owner preferences for short-lived wording grants and bounded evidence associations. Do not broaden adviser grants when planning is enabled. Re-evaluate eligibility from current records. An edited record can invalidate a previous association. This favours a fresh review over preserving potentially incorrect attribution. No additional migration or copied activity ledger is needed.

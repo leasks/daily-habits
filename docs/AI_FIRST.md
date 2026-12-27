@@ -1,5 +1,7 @@
 # Using AI First in 0.10.2
 
+**0.11.2** · A validated plan for today or tomorrow can produce a dated internal offer. Review it before approving. Recheck /plan tomorrow after acceptance. Multi-day suggestions have no daily approval. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
+
 **0.11.1 review candidate.** Natural planning can invoke a second, independently metered synthesis role. Manual /board can request independent specialist contributions and Chair synthesis. Slash diary views remain local. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
 
 For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.

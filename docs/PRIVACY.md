@@ -1,5 +1,7 @@
 # Data and cost boundaries
 
+**0.11.2** · For recognised child and household wording, the text route blocks or rebuilds a limited request using constants. This is not universal name detection. Avoid sensitive names and addresses. Optional voice transcription still processes audio separately. /planning shows temporary grants. Use /private ID to revoke profile wording. Keep planning aggregates unless you deliberately choose otherwise. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
+
 **0.11.1 review candidate.** Only opt into planning if sending screened requests, calendar timing, occupancy, activity counts and goal and commitment metadata is acceptable. Raw event and message content from integrations stays local. Use /familycommit next week for an entirely local generic commitment. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
 
 For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.

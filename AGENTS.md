@@ -157,3 +157,9 @@ Base 5307843 contains PRs 28 and 29. Read DAY_ELEVEN_HANDOVER.md and docs/CHIEF_
 Read DAY_ELEVEN_ONE_HANDOVER.md and docs/CHIEF_OF_STAFF.md before changing the review path. Migration 018 is additive. Keep earlier migrations immutable. Preserve /board display digests, owner context, printed ordinals and separate whole-plan consent. Never promote questions into actions. Knowledge is authoritative for new confirmed objectives. Legacy objectives remain local hints. Do not remove the private local recovery command.
 
 Use app/council.py through semantic_dispatch, board and worker. Recheck the evidence digest at submission and delivery. Never send the local agenda to a provider. Keep every model request outside database transactions and inside ai.request reservations. Run make chief-of-staff-week-demo and make chief-of-staff-acceptance in addition to existing checks. Only ai-evaluation-preview is offline. Never run the operator-paid command in CI. Maintain app/version.py, scripts/release.py and sql/migrate.sql together.
+
+## 0.11.2 engineering memory
+
+Start with DAY_ELEVEN_TWO_HANDOVER.md. Keep schema 18. Run tests/test_patch112.py and make chief-of-staff-week-demo with disposable PostgreSQL. Keep family projection constant-only, check whole HTTP bodies and retest follow-ups. Test /ask after stripping the command prefix. Do not send audio to a real provider in tests.
+
+A council day offer lives in the delivered turn. Never regenerate accepted outcomes, infer the day from a later message, accept a range or treat a weekly approval as a daily one. Rebuild evidence and grant digests at the point of use. Preserve prior decisions during reconsideration. Link progress to activity and target versions without adding minutes or asserting completion. Test revocation after generation and before delivery. Preserve the zero live evaluation cap and use only the preview in automation.

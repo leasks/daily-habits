@@ -1,5 +1,7 @@
 # Memory
 
+**0.11.2** · A profile role grant can target planning. /profile allow ID planning replaces the existing role grant. /private ID revokes it. /planning family ID approves only a fixed general summary. /progress links existing records without making a new personal fact. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
+
 **0.11.1 review candidate.** Confirmed objectives from the board and adviser commands now use knowledge goals. Existing adviser preferences remain hints. Confirm explicitly. Edits change the revision and reset sharing. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
 
 For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.

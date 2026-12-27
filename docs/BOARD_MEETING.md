@@ -1,5 +1,7 @@
 # Weekly personal board · 0.10.1
 
+**0.11.2** · Use /board reconsider only when circumstances change. This can incur a fresh round of authorised calls. It retains existing decisions and revises pending proposals. Recheck ordinals before consenting. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
+
 **0.11.1 review candidate.** New authorised manual meetings use bounded specialist calls and a Chair. Existing meetings reopen their saved choices. Goal confirmation writes knowledge. If intelligent meetings are enabled, the scheduled slot invites the owner to open /board. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
 
 For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
