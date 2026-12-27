@@ -1,5 +1,7 @@
 # Recover an upgrade
 
+For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
+
 **0.10.2** · Use the [pinned upgrade and recovery guide](../DAY_TEN_TWO_HANDOVER.md) from managed 0.8.1, 0.9.1, 0.10.0 or 0.10.1. Migration 016 adds a nullable checked opportunity to activities under existing forced owner security. The migration ledger makes replay safe. Keep schema 16 during rollback and use the 0.10.2 driver. Stop timers cleanly and resolve pending turns first. Old code can ignore structured choices or apply previous opportunity rules. Preserve backups and permissions, keep AI local and review reports before relying on earlier code.
 
 **Working 0.7.1.1 or 0.8.0 → 0.8.1** Use the [complete Day 8 operator procedure](../DAY_EIGHT_HANDOVER.md) for upgrade and recovery. The Day 8 source driver understands schema 14. Pause active optional units before either rotation. Keep keys, binding, environment and enablement. Resume a fresh Ledger and only previously authorised supervised sockets after verification. Leave autonomous commissioning off. A rollback restores compatible files while retaining schema 14. Never rerun setup or bind.

@@ -1,5 +1,7 @@
 # A day you can change
 
+For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
+
 Use **Today → Today's plan** or “What's the best use of my time today?”. Suggestions draw from dated promises, confirmed priorities and goals and open outcomes from yesterday’s accepted plan. Up to three outcomes appear. Use “My main priority today is Aurora” or “Add priority exercise” to edit the draft. Accept only once it looks right. Adding or replacing an outcome needs fresh acceptance. Plans and scheduled commitments are independent.
 
 Review with “I finished the first one”, /plan partial 1, “Drop the second priority” or “Move that to tomorrow”. The last phrase moves the first outcome into tomorrow's draft. Numbered buttons let you choose others. “Replace that with football planning” also targets the first. Reopen the relevant plan after changing subjects or if a button expires. /review compares accepted statuses with possible word matches, without inferring completion or failure. No calendar write or automatic promise follows.

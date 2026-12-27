@@ -147,3 +147,7 @@ Read DAY_TEN_ONE_HANDOVER.md, docs/SEMANTIC_ROUTING.md and docs/AI_FIRST.md. Sch
 ### Day 10.2 · 0.10.2
 
 Schema 16 adds a checked activity opportunity. Next migration 017. Read DAY_TEN_TWO_HANDOVER.md and docs/SEMANTIC_ROUTING.md. Cover the complete duration source before applying a batch. Retain intended sport on the running row and only count completed participation. Preserve owner vetoes. Keep current-time checks before submission and commit release of denied holds before raising. Test the real callback worker and use make ai-first-check, make ai-first-acceptance and the remote pinned planner. No live model or scheduled builder checks.
+
+### Day 11 · 0.11.0 candidate
+
+Base 5307843 contains PRs 28 and 29. Read DAY_ELEVEN_HANDOVER.md and docs/CHIEF_OF_STAFF.md. Schema 17 extends existing RLS tables. Next migration 018. Use the 0.11 driver for health and rollback on 17. Keep app/roles.py and app/chief.py in the release manifest. Preserve application receipts, quoted owner inputs, stale checks, operation savepoints, limited family projection and separate profile and question grants. Do not use generated text as evidence of a write. Keep calendar planning local. Run make chief-of-staff-check chief-of-staff-demo chief-of-staff-acceptance, the previous First suite and the exact remote planner. Use email-intelligence-demo for the older inbox demo.

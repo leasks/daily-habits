@@ -38,3 +38,7 @@ Use schema 15 for classification source, taxonomy fingerprint, participation and
 ### 0.10.2 · One authority for opportunity choices
 
 Migration 016 keeps historical NULL distinct from NONE and UNKNOWN. Numeric evidence is indexed over the entire owner message. Failure leaves one short-lived pending turn. Use the durable activity row for intended sport and the existing event snapshot for a reversible compound edit. Resolve current authority before HTTP and commit any reservation release independently of signalling refusal.
+
+### 0.11.0 · Verified internal outcomes and local planning
+
+Keep the existing semantic request as the only First interpreter. Separate quoted, allowlisted owner instructions from specialist advice. Persist receipts inside the owner turn transaction and use the existing inbox for replay. Keep knowledge, commitments, board preferences and daily plans authoritative. Add metadata to existing owner tables under schema 17. A single scoped coordinator can reason across permitted roles. Use managed Python role cards so snapshots and rollback carry their exact prompts. Rebuild permissions on cache use and delivery. Retain calendar evidence locally and expose confidence separately from appointment counts. See [Chief of Staff](CHIEF_OF_STAFF.md).

@@ -1,5 +1,7 @@
 # Configuring conversational intelligence
 
+For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
+
 No new persistent setting in this patch. Run make ai-first-check in the source checkout for an offline environment and schema check. After upgrade use sudo -u aurora env AURORA_CHECK_OWNER=1 make -s -C /opt/aurora ai-first-check for a read-only installed check of effective mode, limits and pending count. This process-only switch is optional. Neither check contacts the provider. A positive result cannot prove account access, model compatibility or pricing. See the [owner trial](../DAY_TEN_TWO_HANDOVER.md).
 
 In 0.10.2 set ADVISER_QUESTION_CONTEXT to intent_only (default) or screened_personal. Restart the worker after edits. This controls a second adviser request, independently of the First classifier. Use [AI First](AI_FIRST.md) to check model choices and recover pending items.

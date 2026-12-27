@@ -89,3 +89,7 @@
 ## 0.1.0 · Week 1 baseline
 
 Native Ubuntu deployment, PostgreSQL, Telegram polling and voice, activity capture, ICS and iCloud plans, summaries, recovery and backups. Subsequent fixes added Telegram message splitting and private subscription support. Version labels here do not create Git tags.
+
+## 0.11.0 candidate · schema 17
+
+Verified internal operations, adviser role prompts and numerical programme proposals, local future-calendar planning, review metadata and board follow-ups. See [Day 11](DAY_ELEVEN_HANDOVER.md) for exact compatibility, testing and limits.

@@ -1,5 +1,7 @@
 # Operating Aurora
 
+For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
+
 Use [one-time migration](MIGRATE_TO_GIT.md), then [Git upgrades](GIT_DEPLOYMENT.md). Keep /etc/aurora/aurora.env owned by root:aurora with mode 0640. Use sudoedit and restart aurora.service for worker settings. Scheduled jobs read settings at next invocation. Never source the file into a shell.
 
 ## Routine checks

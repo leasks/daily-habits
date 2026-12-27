@@ -1,5 +1,7 @@
 # Semantic routing audit · 0.10.2
 
+For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
+
 ### Patch audit
 
 The v2 contract adds an opportunity enum, a list of edited fields, a timer quantity and contextual citations. Each activity quote must be ordered and disjoint. The verifier in app/quantity.py indexes complete recognised duration spans before processing item quotes. It consumes each once and checks local totals, approximation and clock endpoints. Context can mark planned, target, comparison, distance or other quantities. Unresolved evidence, invalid links, partial compound citations and leftover recognised times fail the whole observation. Shared time belongs on one mixed row. Included and overlapping rows use existing link and union rules. Unknown untimed omissions, unusual number grammar and incorrect semantic role assignments can escape numerical checks. Ask for clarification on ambiguous clocks or ranges.

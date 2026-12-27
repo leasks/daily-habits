@@ -1,5 +1,7 @@
 # Data and cost boundaries
 
+For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
+
 A provider name or general work question can still trip the privacy screen. No classifier is used to clear the message. Choose a workout manually or review local Workday evidence when offered. Private pending items have no Show original or Retry AI button. The explicit local and category routes can persist the original as an AI-excluded activity, which outlives the pending turn and can appear in local reports. Manual workout selection uses a generic title. Use Dismiss if no durable record is wanted. Review later does not extend retention.
 
 **0.10.2** · Review [AI First disclosure](AI_FIRST.md) before switching. Classification receives eligible current wording and configured choices separately from optional adviser wording. Sensitive matches go to local-only pending recovery. Use private controls for restricted sources. Neither screening nor qualitative output checks can establish semantic safety. Unresolved turns expire after min(RAW_DAYS, 7) days. The earlier statement about retained pending work refers to processing queues. The permission clock uses the current owner date at processing. Message time cannot prolong an expired grant. The usage cache is cleared for applied semantic results. Earlier provider submissions, chat copies and backups cannot be recalled.
