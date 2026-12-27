@@ -68,6 +68,22 @@ def save(c, cfg, ref, source, rows, state, private=False):
 def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
     from . import followthrough
 
+    if (
+        text.lower().strip(" .!") in ("yes", "no", "cancel")
+        and sum(
+            bool(old.get(k))
+            for k in (
+                "progress_offer",
+                "day_offer",
+                "goal_draft",
+                "semantic_draft",
+                "meeting",
+            )
+        )
+        > 1
+        and (old.get("day_offer") or old.get("progress_offer"))
+    ):
+        return "Which decision do you mean? Reopen the day, goal or /board. Nothing changed."
     if text == "/progress":
         return followthrough.review(c, cfg, day, state)
     if old.get("progress_offer") and text.lower().strip(" .!") in (
@@ -92,7 +108,7 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
     if text.startswith("/planning"):
         state["_reason"] = "private"
         return (
-            followthrough.manage(c, day, text)
+            followthrough.manage(c, cfg, day, text, old)
             or "Use /planning to review summary permissions."
         )
     if old.get("day_offer") and text.lower().strip(" .!") in ("yes", "no", "cancel"):

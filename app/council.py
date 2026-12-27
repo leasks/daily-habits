@@ -306,6 +306,8 @@ def context(c, cfg, brief):
     prefs = {}
     if not meeting and cfg.planning_context_mode == "approved_personal":
         prefs = profile.approved(c, day, ["planning"], revisions=identity)
+        if weekly := followthrough.weekly(c, cfg, day):
+            prefs["agreed_weekly"] = weekly
         for r in promises.opened(c):
             if r["adviser"] == "family" and followthrough.approved(c, r, day):
                 for ref_key, record in links.items():
@@ -624,7 +626,7 @@ async def complete(conn, cfg, ref, local):
                 filter(
                     None,
                     [
-                        title,
+                        title or "Suggestions only · no plan change",
                         plan.judgement,
                         *[
                             f"{i}. " + p["text"] + " · " + p["reason"]

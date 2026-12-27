@@ -257,3 +257,178 @@ def test_record_component():
     result["reasoning"][0]["text"] = "five runs"
     with pytest.raises(ValueError):
         adviser_ai.validate(result, data)
+
+
+async def test_different_scopes(conn, provider):
+    cfg = CFG.model_copy(update={"planning_context_mode": "approved_personal"})
+    provider.side_effect = [
+        *replies(),
+        pick("act", op("agree_board", subject="first")),
+        pick("plan", period="tomorrow"),
+        mock(plan("Keep some slack")),
+    ]
+    await tg.turn(conn, cfg, 1, "/board")
+    await tg.turn(conn, cfg, 2, "Accept the first proposal")
+    await tg.turn(conn, cfg, 3, "/board resume")
+    assert "Approved" in await tg.turn(conn, cfg, 4, "/planning weekly 1")
+    assert "Keep some slack" in await tg.turn(conn, cfg, 5, "Plan tomorrow")
+    data = json.loads(provider.call_args.kwargs["json"]["input"])
+    assert data["approved"]["agreed_weekly"] == "Arrange a family outing"
+    answer = await tg.turn(conn, cfg, 6, "Yes")
+    assert "Agreed outcomes" in answer
+    with db.transaction(conn, cfg) as c:
+        statuses = [p["status"] for p in board.history(c)[0]["choices"]]
+        assert statuses == ["accepted", "proposed"]
+        print(
+            "Scope check · weekly statuses before and after daily Yes",
+            statuses,
+            "· daily receipt",
+            answer,
+        )
+
+
+async def test_direct_reply_stale_and_current(conn, provider):
+    from app import activities
+
+    provider.side_effect = [
+        pick("plan", period="today"),
+        mock(plan("Take a walk")),
+        pick("plan", period="today"),
+        mock(plan("Try a game")),
+    ]
+    await tg.turn(conn, CFG, 1, "Plan today")
+    await tg.turn(conn, CFG, 2, "Give me another plan for today")
+    with db.transaction(conn, CFG) as c:
+        assert "No change" in activities.handle(c, "Yes", tg.NOW, CFG, 3, reply=101)
+        assert not planning.get(c, tg.DAY)
+        assert "Try a game" in activities.handle(c, "Yes", tg.NOW, CFG, 4, reply=102)
+        assert "No change" in activities.handle(c, "Yes", tg.NOW, CFG, 5, reply=102)
+        assert planning.get(c, tg.DAY)["revision"] == 1
+
+
+async def test_revoke_before_delivery(conn, provider):
+    from types import SimpleNamespace
+
+    from app import worker
+
+    cfg = CFG.model_copy(update={"planning_context_mode": "approved_personal"})
+    provider.side_effect = [
+        pick("act", op("goal", "Improve swimming", adviser="fitness")),
+        pick("plan", period="today"),
+        mock(plan("Try a swim")),
+    ]
+    await tg.turn(conn, cfg, 1, "Set Improve swimming as a goal")
+    await tg.turn(conn, cfg, 2, "/profile allow 1 planning")
+    await tg.turn(conn, cfg, 3, "Plan today", deliver=False)
+    with db.transaction(conn, cfg) as c:
+        c.execute("DELETE FROM user_preferences WHERE key=':context.1'")
+    bot = SimpleNamespace(cfg=cfg, call=AsyncMock())
+    await worker.deliver(conn, bot)
+    bot.call.assert_not_awaited()
+    with db.transaction(conn, cfg) as c:
+        assert not planning.get(c, tg.DAY)
+
+
+async def test_voice_projection(conn, provider):
+    from app import semantic
+
+    provider.side_effect = [pick("advice", advisers=["family"])]
+    out = await semantic.interpret(
+        conn,
+        CFG,
+        "Plan a picnic with jamie and my children, tomorrow!",
+        tg.NOW,
+        1,
+        "voice",
+        None,
+    )
+    assert (
+        out.minimised
+        and "jamie" not in json.dumps(provider.call_args.kwargs["json"]).lower()
+    )
+
+
+async def test_grant_expires_or_changes(conn, provider):
+    from app import council
+
+    cfg = CFG.model_copy(update={"planning_context_mode": "approved_personal"})
+    provider.side_effect = [
+        pick("act", op("goal", "Improve swimming", adviser="fitness"))
+    ]
+    await tg.turn(conn, cfg, 1, "Set Improve swimming as a goal")
+    await tg.turn(conn, cfg, 2, "/profile allow 1 planning")
+    with db.transaction(conn, cfg) as c:
+        state = {}
+        assert council.stage(c, cfg, tg.NOW, state, tg.DAY, tg.DAY, "Plan today")
+        assert council.context(c, cfg, state["brief"])[0]["approved"]
+        c.execute("UPDATE knowledge SET expires=%s", (tg.DAY - timedelta(days=1),))
+        assert not council.context(c, cfg, state["brief"])[0]["approved"]
+        c.execute(
+            "UPDATE knowledge SET expires=NULL,revision=revision+1,content='Changed goal'"
+        )
+        assert not council.context(c, cfg, state["brief"])[0]["approved"]
+
+
+def test_evaluation_contracts():
+    from app import model_trial
+
+    assert len(list(model_trial.cases("smoke"))) == 1
+    assert "jamie" not in str(list(model_trial.cases("privacy"))).lower()
+    plans = [
+        data for role, data, *_ in model_trial.cases("planning") if role == "planning"
+    ]
+    assert (
+        not plans[0]["approved"]
+        and plans[1]["approved"]
+        and plans[0]["evidence"]["day0"][-1] == 1
+    )
+
+
+@pytest.mark.parametrize("mutation", ["withdraw", "board", "ambiguous", "expired"])
+async def test_evidence_changes(conn, provider, mutation):
+    from app import semantic_dispatch
+
+    provider.side_effect = [
+        *replies(),
+        pick("act", op("commitment", "Family time", "today")),
+        pick("plan", period="today"),
+        mock(plan()),
+    ]
+    await tg.turn(conn, CFG, 1, "/board")
+    await tg.turn(conn, CFG, 2, "Make Family time a commitment today")
+    await tg.turn(conn, CFG, 3, "What is the plan today?")
+    with db.transaction(conn, CFG) as c:
+        old = memory.recent(c, tg.NOW)
+        assert old.get("day_offer")
+        stamp = tg.NOW
+        if mutation == "withdraw":
+            c.execute("UPDATE commitments SET done=true")
+        if mutation == "board":
+            m = board.history(c)[0]
+            m["revision"] += 1
+            board.save(c, m)
+        if mutation == "expired":
+            stamp += timedelta(hours=3)
+        if mutation == "ambiguous":
+            old["goal_draft"] = ["fitness", "", "Another goal"]
+        result = semantic_dispatch.controls(
+            c, CFG, "Yes", old, {}, tg.DAY, ref=4, now=stamp
+        )
+        assert "Agreed" not in result
+        assert not planning.get(c, tg.DAY)
+
+
+async def test_local_button_after_timeout(conn, provider):
+    provider.side_effect = [
+        pick("plan", period="today"),
+        mock(plan()),
+        httpx.ReadTimeout("fixture"),
+    ]
+    await tg.turn(conn, CFG, 1, "Plan today")
+    await tg.turn(conn, CFG, 2, "Sounds good. Let's go with that.")
+    with fixture() as fresh, db.transaction(fresh, CFG) as c:
+        snapshot = planning.active_offer(c, tg.DAY)
+        key = {"message_id": 101, "callback": "au:" + snapshot["ui"]["nonce"] + ":0"}
+        assert "Agreed" in menus.callback(c, key, tg.NOW, CFG, 3, {})
+        assert planning.get(c, tg.DAY)["outcomes"] == snapshot["plan_values"]
+    assert provider.await_count == 3

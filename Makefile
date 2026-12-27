@@ -167,4 +167,4 @@ ai-evaluation-preview:
 ai-evaluation:
 	@$(PY) -m app.model_trial live
 chief-of-staff-week-demo:
-	@scripts/disposable.sh -s tests/test_patch111.py::test_week
+	@scripts/disposable.sh -s tests/test_patch111.py::test_week tests/test_patch112.py::test_different_scopes

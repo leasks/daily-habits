@@ -368,7 +368,7 @@ def test_family():
     ):
         assert not semantic.restricted(semantic.minimise(text))
     assert semantic.restricted(semantic.minimise("Take my children to school"))
-    assert len(list(model_trial.cases("all"))) == 11
+    assert len(list(model_trial.cases("all"))) == 15
 
 
 def test_overdue_and_private_recovery(conn):

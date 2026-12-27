@@ -3,7 +3,7 @@
 import json
 import re
 
-from . import board, buttons, memory, promises, reasoning
+from . import board, buttons, memory, profile, promises, reasoning
 from .activities import remember
 from .capacity import DAY
 
@@ -20,22 +20,88 @@ def target(row):
     )
 
 
-def summaries(c, day):
+def summaries(c):
     return json.loads(memory.pref(c, "planning_summaries", "{}"))
 
 
-def manage(c, day, text):
+def weekly(c, cfg, day):
+    grant = json.loads(memory.pref(c, "planning_weekly", "{}"))
+    if not grant or grant["until"] < str(day):
+        return
+    meeting = board.current(c, cfg, day)
+    if not meeting or grant["meeting"] != [meeting["week"], meeting["revision"]]:
+        return
+    index = grant["number"] - 1
+    if not 0 <= index < len(meeting["choices"]):
+        return
+    p = meeting["choices"][index]
+    if (
+        p["key"] not in board.visible(c, cfg, day)
+        or p["key"] in ("work", "engineering")
+        or p["status"] not in ("accepted", "in progress")
+        or grant["stamp"] != reasoning.digest(p)
+    ):
+        return
+    if not profile.eligible(
+        {"content": p["text"], "kind": "priority", "confidence": "confirmed"}
+    ):
+        return
+    return p["text"]
+
+
+def manage(c, cfg, day, text, old):
+    if text == "/planning weekly off":
+        remember(c, ":planning_weekly", "{}")
+        return "Weekly planning wording revoked."
+    if m := re.fullmatch(r"/planning weekly ([123])", text):
+        meeting = board.current(c, cfg, day)
+        n = int(m[1])
+        if (
+            not meeting
+            or old.get("meeting") != [meeting["week"], meeting["revision"]]
+            or old.get("display") != board.display(meeting, board.visible(c, cfg, day))
+            or n > len(meeting["choices"])
+        ):
+            return "Open /board first and choose a current agreed outcome."
+        p = meeting["choices"][n - 1]
+        if (
+            p["key"] not in board.visible(c, cfg, day)
+            or p["key"] in ("work", "engineering")
+            or p["status"] not in ("accepted", "in progress")
+            or not profile.eligible(
+                {"content": p["text"], "kind": "priority", "confidence": "confirmed"}
+            )
+        ):
+            return "Choose an eligible agreed, non-sensitive outcome."
+        remember(
+            c,
+            ":planning_weekly",
+            json.dumps(
+                {
+                    "meeting": old["meeting"],
+                    "number": n,
+                    "stamp": reasoning.digest(p),
+                    "until": str(day + 6 * DAY),
+                }
+            ),
+        )
+        return (
+            "Approved only for planning until this meeting changes or expires · "
+            + p["text"]
+        )
     if text == "/planning":
         grants = [r["id"] for r in promises.opened(c) if approved(c, r, day)]
         return (
-            "Approved commitment summaries · "
+            "Weekly planning wording · "
+            + (weekly(c, cfg, day) or "none")
+            + "\nApproved commitment summaries · "
             + (", ".join(map(str, grants)) or "none")
             + ". /planning family ID approves only “Protect family time” for seven days. /planning revoke ID. See /profile for planning grants."
         )
     m = re.fullmatch(r"/planning (family|revoke) #?(\d{1,12})", text)
     if not m:
         return
-    items = summaries(c, day)
+    items = summaries(c)
     key = m[2]
     if m[1] == "family":
         row = next(
@@ -60,7 +126,7 @@ def manage(c, day, text):
 
 
 def approved(c, row, day):
-    value = summaries(c, day).get(str(row["id"]))
+    value = summaries(c).get(str(row["id"]))
     return bool(value and value[0] == target(row) and value[1] >= str(day))
 
 
