@@ -1,4 +1,10 @@
-# Using AI First in 0.10.1
+# Using AI First in 0.10.2
+
+Use the [installation and seven-day trial](../DAY_TEN_TWO_HANDOVER.md). The observation examples below are synthetic. Use the demos for those examples and enter only genuine, eligible observations on your server.
+
+For one message Aurora checks each recognised duration once across the whole source. It holds an inconsistent batch for review. An included activity keeps its own duration without adding it to the parent's elapsed time. Exercise timers retain intended sport. Only completion counts. A proposed compound edit shows the changed fields for confirmation and /undo reverses them together.
+
+Open /pending or the original keyboard. Buttons expire after two hours and are single use. Reopen the list for a fresh menu. Review later leaves the original expiry unchanged. Private entries allow a manual workout or a local Workday review where available. Category selection saves one observation with unknown time. Use Enter duration to add minutes. For a split message prefer a checked retry, or dismiss and log each part explicitly. Never save a single manual category and then re-enter the whole message.
 
 Keep the existing installation and limits. Read [configuration](AI_CONFIGURATION.md), [costs](AI_COSTS.md) and [privacy](PRIVACY.md) before opting in. Check /ai in the private owner chat. /ai first persists across restarts and overrides AI_PROCESSING_MODE. /ai smart restores hybrid processing. /ai local stops external text interpretation. VOICE_ENABLED remains independent. If First was already selected, its new behaviour takes effect on upgrade. Select /ai local before maintenance if you want to review disclosure first.
 
@@ -10,9 +16,9 @@ ADVISER_QUESTION_CONTEXT=intent_only is the default for the **additional adviser
 
 ## Inspect a real turn
 
-1. After checking budgets, send /ai first then “Spent 45 minutes running with my Apple Watch.” Check /why immediately, then /today and /fitness. Check the ID and participation separately.
-2. Try “Spent 45 minutes running tests on the server.” Check for a software category and no extra exercise. A valid model choice is authoritative even if it is wrong. /correct 42 Software development changes the category. /correct 42 sport none removes a false session. /correct 42 sport run confirms a run. /correct 42 35 minutes changes duration. Replace 42 with the actual ID. /undo reverses the latest eligible change. /skip 42 hides a mistaken log.
-3. Try “I walked with my family for 45 minutes.” One record can contribute to family and exercise, with effort counted once. Inspect /timeline for unplaced or included work. Compare /aiusage week and /why after a correction. The source counts are text and voice **rows by activity date**, including explicit logs. Unresolved **turns** and provider calls are separate measures. A multi-activity turn can add several rows. Counts are not an accuracy score.
+1. After checking budgets, send /ai first. If you have actually just run, log the true duration and any relevant context. Check /why immediately, then /today and /fitness. Check the ID and participation separately.
+2. When you next run software tests, log the actual duration. Check for a software category and no extra exercise. A valid model choice is authoritative even if it is wrong. /correct 42 Software development changes the category. /correct 42 sport none removes a false session. /correct 42 sport run confirms a run. /correct 42 35 minutes changes duration. Replace 42 with the actual ID. /undo reverses the latest eligible change. /skip 42 hides a mistaken log.
+3. For a real family walk, include the actual duration and both purposes. One record can contribute to family and exercise, with effort counted once. Inspect /timeline for unplaced or included work. Compare /aiusage week and /why after a correction. The source counts are text and voice **rows by activity date**, including explicit logs. Unresolved **turns** and provider calls are separate measures. A multi-activity turn can add several rows. Counts are not an accuracy score.
 4. With optional adviser permission, ask “How is my running going?” then “What would make that more realistic?” Check /why after the exchange. /board preview is free. /board saves the meeting. Try “Challenge the second one” after opening it. A fresh recommendation needs a current subject, available domain and compatible evidence.
 5. /profile review shows local facts and grants. A suggested preference needs yes or no. For a proposed replacement check the old wording and use replace. /remember 17 corrected wording edits an existing memory. /profile until 17 YYYY-MM-DD sets an inclusive last day. /profile allow 17 fitness grants one eligible current fact to enabled approved_personal contexts. /private 17 clears both specialist and chat sharing. /forget 17 asks for confirmation. No automatic preference follows a category edit on First rows.
 
@@ -32,4 +38,4 @@ When the model cannot decide or a request fails, the message is retained under t
 
 Budget denials require waiting for the UTC daily or monthly rollover or using the local controls. Check verified prices, key presence and mode for disabled or unpriced results. For invalid or uncertain answers, review the original and clarify. Private items cannot be externally retried. An explicit retry or a second Telegram message is a new request. Telegram redelivery of the same update is deduplicated.
 
-[Mapping audit and limitations](SEMANTIC_ROUTING.md) · [installation and rollback](../DAY_TEN_ONE_HANDOVER.md)
+[Mapping audit and limitations](SEMANTIC_ROUTING.md) · [installation and rollback](../DAY_TEN_TWO_HANDOVER.md)

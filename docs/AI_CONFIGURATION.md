@@ -1,6 +1,8 @@
 # Configuring conversational intelligence
 
-In 0.10.1 set ADVISER_QUESTION_CONTEXT to intent_only (default) or screened_personal. Restart the worker after edits. This controls a second adviser request, independently of the First classifier. Use [AI First](AI_FIRST.md) to check model choices and recover pending items.
+No new persistent setting in this patch. Run make ai-first-check in the source checkout for an offline environment and schema check. After upgrade use sudo -u aurora env AURORA_CHECK_OWNER=1 make -s -C /opt/aurora ai-first-check for a read-only installed check of effective mode, limits and pending count. This process-only switch is optional. Neither check contacts the provider. A positive result cannot prove account access, model compatibility or pricing. See the [owner trial](../DAY_TEN_TWO_HANDOVER.md).
+
+In 0.10.2 set ADVISER_QUESTION_CONTEXT to intent_only (default) or screened_personal. Restart the worker after edits. This controls a second adviser request, independently of the First classifier. Use [AI First](AI_FIRST.md) to check model choices and recover pending items.
 
 Keep settings in /etc/aurora/aurora.env via sudoedit. Restart aurora.service after edits. Never source this file. A new installation using .env.example starts local. Omitting AI_PROCESSING_MODE retains legacy Day 3 routing, including any previously enabled coaching, background labelling or transcription. No budget or key is added during upgrade.
 
@@ -41,4 +43,4 @@ See [Day 9 routing](AI_ROUTING.md) for strategic SMART questions and the revised
 
 ADVISER_AI_ENABLED=false and BOARD_AI_ENABLED=false are independent. Keep both off for the first preview. After checking models and rates, enable the first for opinions and the second only for first-time saved board analysis. Use /ai smart for balanced routing. Advisers use REASONING_MODEL, then CONVERSATIONAL_MODEL, then LLM_MODEL. Board tries REVIEW_MODEL first in this configuration chain. There is no second call to another model. Both require positive INPUT_USD_PER_MILLION and OUTPUT_USD_PER_MILLION, existing key and budget. Work aggregates additionally require WORKDAY_AI_ENABLED. Keep limits unchanged. [Operator sequence](../DAY_NINE_ONE_HANDOVER.md).
 
-In 0.10.0 ADVISER_CONTEXT_MODE and BOARD_CONTEXT_MODE accept aggregates (default) or approved_personal independently. The latter additionally requires /profile allow ID DOMAIN for each revision. See [operator table](../DAY_TEN_ONE_HANDOVER.md). /ai and /profile show context settings.
+In 0.10.0 ADVISER_CONTEXT_MODE and BOARD_CONTEXT_MODE accept aggregates (default) or approved_personal independently. The latter additionally requires /profile allow ID DOMAIN for each revision. See [operator table](../DAY_TEN_TWO_HANDOVER.md). /ai and /profile show context settings.

@@ -143,3 +143,7 @@ Read DAY_TEN_HANDOVER.md, docs/DAY_TEN.md, docs/AI_ROUTING.md and docs/WORKOUT_I
 ### Day 10.1 · 0.10.1
 
 Read DAY_TEN_ONE_HANDOVER.md, docs/SEMANTIC_ROUTING.md and docs/AI_FIRST.md. Schema 15 adds owner-scoped activity mappings and indexes. Next migration 016. The Telegram worker must await semantic.interpret outside the write transaction. Do not parse an accepted mapping again or queue a pending observation as a note. NULL participation preserves historical logic. Explicit none, unknown and sports bypass it. Use authorisation.today for current permissions even with old event times. Rebuild consent before reservations, cache reuse and sending. Test changed evidence, subject versions, midnight and expiry. Preserve separate adviser question, profile, aggregate, voice and builder gates. Run make ai-first-demo, tests/test_semantic.py and the complete pinned planner with synthetic transports. Update PR #29 on its existing base while #28 remains open.
+
+### Day 10.2 · 0.10.2
+
+Schema 16 adds a checked activity opportunity. Next migration 017. Read DAY_TEN_TWO_HANDOVER.md and docs/SEMANTIC_ROUTING.md. Cover the complete duration source before applying a batch. Retain intended sport on the running row and only count completed participation. Preserve owner vetoes. Keep current-time checks before submission and commit release of denied holds before raising. Test the real callback worker and use make ai-first-check, make ai-first-acceptance and the remote pinned planner. No live model or scheduled builder checks.

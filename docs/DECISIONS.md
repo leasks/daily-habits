@@ -34,3 +34,7 @@ Retain versioned knowledge and small owner preferences for adviser grants and lo
 ### Day 10.1 · durable semantic choices
 
 Use schema 15 for classification source, taxonomy fingerprint, participation and domains. Keep unresolved input in the existing short-lived owner turn and never book effort before acceptance. One strict interpretation precedes finite dispatch. Contextual prose has no execution authority. Separate the local reporting period from the live permission clock. Keep shared conservative pricing until each role has an independently verifiable tariff. See the [mapping audit](SEMANTIC_ROUTING.md) and [release evidence](../DAY_TEN_ONE_HANDOVER.md).
+
+### 0.10.2 · One authority for opportunity choices
+
+Migration 016 keeps historical NULL distinct from NONE and UNKNOWN. Numeric evidence is indexed over the entire owner message. Failure leaves one short-lived pending turn. Use the durable activity row for intended sport and the existing event snapshot for a reversible compound edit. Resolve current authority before HTTP and commit any reservation release independently of signalling refusal.
