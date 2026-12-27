@@ -1,5 +1,7 @@
 # Memory
 
+In [AI First](AI_FIRST.md), a natural profile suggestion is a local draft until confirmed. A replacement requires the referenced current revision. /private ID clears chat and adviser access. The profile list is bounded separately from approved retrieval. Unresolved observations can retain up to 4096 characters in owner turns until pruning. A dismissal clears pending status, with normal retention still applying.
+
 1. **Conversation** · conversation_turns retains message and response excerpts, subject IDs, pending answers and reply links. The latest turn expires for implicit follow-ups after two hours. A Telegram reply targets a specific turn for up to twelve hours. A subject switch cancels implicit targeting. Use explicit IDs for older edits.
 2. **Operational** · activities, plans, commitments, current sessions, correction events and outbox. Use /today, /commitments and /undo. IDs remain available for corrections.
 3. **Behavioural** · category corrections by topic, response mode and opportunity evidence. Fourteen-day comparisons and weekly review use observations. A repeated pattern does not create a confirmed preference.
@@ -10,3 +12,7 @@ Use /goals, /projects and /priorities alone to inspect or append text to add. Tr
 All new data is owner-scoped. Explicit facts take precedence over inferred labels. Week 1 legacy memories remain in place, separate from the new editable knowledge. The minute job prunes turns after the shorter of RAW_DAYS or seven days. Ordinary message and response excerpts are 500 characters each. A queued coaching prompt can retain the full input until pruning.
 
 Day 4 adds [the private interview](ONBOARDING.md) and [explicit sharing and revision controls](PERSONAL_KNOWLEDGE.md). Only eligible, delivered conversational excerpts can be reused. Controls, digests and work replies are excluded. Archived records and metrics have separate lifetimes.
+
+### 0.10.2 · Recovery lifetime
+
+Pending menu choices are scoped to the owner's short-lived turn and sent Telegram message. /pending reopens a fresh menu within the original lifetime. Resolving or dismissing removes the unresolved flag. Local manual recovery creates an AI-excluded activity with ordinary activity retention. Event history supports undo independently of pending retention.

@@ -242,6 +242,46 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "ask_minutes":
+        from . import sessions
+
+        row = reconcile.lookup(c, int(value))
+        if (
+            value not in old.get("versions", {})
+            or not row
+            or row.minutes is not None
+            or row.start_at
+        ):
+            return reconcile.STALE
+        sessions.ask(c, row, state)
+        return "How long? Choose a duration or reply in minutes."
+    if key == "pending":
+        from .semantic_dispatch import pending_action
+
+        return pending_action(c, cfg, state, value, stamp)
+    if key == "included":
+        aid, total, call = map(int, value.split())
+        if str(aid) not in old.get("versions", {}) or not 0 < call < total <= 1440:
+            return reconcile.STALE
+        a = activities.Activity.model_validate(
+            c.execute(
+                "SELECT * FROM activities WHERE id=%s AND NOT cancelled", (aid,)
+            ).fetchone()
+        )
+        activities.change(
+            c,
+            a,
+            "duration",
+            minutes=total,
+            confidence="estimated",
+            description=f"Includes a call in the final {call} minutes.",
+        )
+        state["ids"] = [aid]
+        return f"Updated #{aid} to approximately {total} minutes including the call. /undo to reverse."
+    if key == "board":
+        from . import board
+
+        return board.callback(c, cfg, day, old, state, value)
     if key == "mail":
         from . import correspondence
 

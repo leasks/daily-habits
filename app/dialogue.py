@@ -130,6 +130,8 @@ def answer(c, items, day, cfg, state):
     msg = "\n".join(map(acknowledgement, items))
     if len(items) != 1:
         return msg
+    if items[0].enjoyment and "learning" in items[0].title.lower():
+        msg += " You enjoyed the learning aspect."
     a = items[0]
     state.update(topic=a.topic, project=a.project)
     if (
@@ -316,6 +318,39 @@ def follow(c, text, now, cfg, old, state):
         if s == "no":
             return "I’ll leave it unconfirmed."
         return correct(c, f"/confirm {a.id}", cfg)
+    if included := re.fullmatch(
+        r"actually[,]? that was closer to (\d{1,4}) minutes and the last (\d{1,4}) minutes were a call",
+        s,
+    ):
+        from . import buttons
+
+        total, call = map(int, included.groups())
+        if not (
+            0 < call < total <= 1440
+            and a.minutes
+            and a.status == "CONFIRMED"
+            and a.source_type in ("voice", "text")
+            and not any(
+                (
+                    a.start_at,
+                    a.end_at,
+                    a.estimate_start,
+                    a.estimate_end,
+                    a.relation,
+                    a.description,
+                )
+            )
+        ):
+            return (
+                "Which duration should I correct? Use /correct with the entry number."
+            )
+        buttons.watch(c, state, a.id)
+        buttons.add(
+            state,
+            ("Confirm correction", f"included {a.id} {total} {call}"),
+            ("Cancel", "page home"),
+        )
+        return f"Change #{a.id} from {a.minutes} to approximately {total} minutes including the last {call} on a call?"
     if correction:
         allowed = {
             "actually",

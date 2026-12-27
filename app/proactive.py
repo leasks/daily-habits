@@ -148,6 +148,10 @@ def valid(c, cfg, row, now, *, rebuild=False):
         or (row["expires_at"] and row["expires_at"] <= now)
     ):
         return False
+    if name == "review":
+        from . import board
+
+        return ref.removeprefix("job:review:") in board.review_due(c, cfg, day)
     if name == "remind":
         return bool(
             c.execute(
@@ -187,6 +191,29 @@ def valid(c, cfg, row, now, *, rebuild=False):
             pair in current for pair in state["surface"]
         )
     cfg = holidays.effective(c, cfg, day)
+    if name == "board":
+        from . import adviser_ai, board
+
+        if state.get("adviser_checked") and not adviser_ai.valid(
+            c, cfg, state["analysis_scope"]
+        ):
+            return False
+
+        if not cfg.board_enabled or memory.mode(c, cfg, day) == "quiet":
+            return False
+        cfg = cfg.model_copy(
+            update={"weekly": cfg.board_time, "weekly_day": cfg.board_day}
+        )
+        meetings = board.history(c, 1)
+        return bool(
+            meetings
+            and "weekly" in due(cfg, now)
+            and meetings[0]["day"] == str(day)
+            and state.get("digest")
+            == briefings.fingerprint(board.render(c, cfg, day, meetings[0]))
+        )
+    if name == "weekly" and cfg.board_enabled:
+        return False
     if name not in due(cfg, now):
         return False
     if name == "workday_prompt":

@@ -1,6 +1,7 @@
 """Explicit, bounded second opinions. Models can select only local experiments."""
 
 import json
+import re
 from typing import Literal
 
 import httpx
@@ -37,6 +38,42 @@ class Choice(BaseModel):
     ]
     reference: str
     confidence: Literal["low", "medium"]
+
+
+class Experiment(Choice):
+    hypothesis: str
+    comparison: str
+
+    def detail(self):
+        # No new action, numerical claim or provider text in a reusable packet.
+        if not self.hypothesis.startswith(
+            (
+                "Repeated ",
+                "Reported ",
+                "Ongoing ",
+                "Enjoyment ",
+                "Preparation ",
+                "Maintenance ",
+            )
+        ) or not self.comparison.startswith(
+            ("Compare ", "Measure ", "Track ", "Count ")
+        ):
+            raise ValueError
+        for phrase in (self.hypothesis, self.comparison):
+            if not re.fullmatch(r"[A-Za-z ,’-]{8,140}\.?", phrase) or re.search(
+                r"automat|delegat|software|scripts?|bots?|save|saving|hours?|minutes?|send|share|book|approv|commission|build|execut|replace|outsource|must|guarantee|will |always|never|\bAI\b",
+                phrase,
+                re.IGNORECASE,
+            ):
+                raise ValueError
+        if not re.search(r"\b(may|might|could)\b", self.hypothesis):
+            raise ValueError
+        return (
+            "\nPossible explanation · "
+            + self.hypothesis
+            + "\nTest · "
+            + self.comparison
+        )
 
 
 def evidence(c, cfg, now, role):
@@ -127,6 +164,8 @@ def evidence(c, cfg, now, role):
         ):
             choices = []
     packet = {"summary": data, "allowed": choices}
+    if role == "opportunity":
+        packet["format"] = "experiment-v2"
     stamp = reasoning.digest([str(day), identity, packet, ai.model_for(cfg, role)])
     return local, packet, stamp, identity
 
@@ -150,6 +189,7 @@ def route(c, cfg, now, s, state):
     local, packet, stamp, identity = result
     if role == "opportunity":
         state["assessment_ids"] = identity[2][:50]
+        state["assessment_basis"] = stamp
     enabled = cfg.email_ai_enabled if role == "email" else cfg.opportunity_ai_enabled
     if (
         enabled
@@ -206,8 +246,12 @@ async def complete(conn, cfg, ref, now, local, role):
             ),
         )
 
+    contract = Experiment if role == "opportunity" else Choice
+
     def validate(out):
-        pick = Choice.model_validate(out)
+        pick = contract.model_validate(out)
+        if isinstance(pick, Experiment):
+            pick.detail()
         if pick.reference != "summary" or pick.trial not in packet["allowed"]:
             raise ValueError
 
@@ -217,9 +261,15 @@ async def complete(conn, cfg, ref, now, local, role):
             cfg,
             cache_key,
             text=json.dumps(packet),
-            coach="Select the smallest useful allowed trial. Reference summary. Prefer simplification to software. Respect enjoyment, risk, uncertain evidence and maintenance. Weekly is only a scenario.",
-            contract=Choice,
+            coach="Select the smallest useful allowed trial. Reference summary. Prefer simplification to software. Respect enjoyment, risk, uncertain evidence and maintenance. Weekly is only a scenario."
+            + (
+                " Write a cautious hypothesis starting Repeated, Reported, Ongoing, Enjoyment, Preparation or Maintenance with may, might or could. For the selected trial give a practical comparison starting Compare, Measure, Track or Count. Each is one plain English sentence under one hundred and forty letters. No numbers, promises, savings, tools, instructions to others or new actions."
+                if role == "opportunity"
+                else ""
+            ),
+            contract=contract,
             validate=validate,
+            authorise=lambda c: bool(current(c)),
         )
         validate(out)
     except ai.Deferred as exc:
@@ -240,6 +290,7 @@ async def complete(conn, cfg, ref, now, local, role):
         intro
         + "\nSuggested experiment · "
         + TRIALS[out["trial"]]
+        + (Experiment.model_validate(out).detail() if role == "opportunity" else "")
         + "\nConfidence "
         + out["confidence"]
         + ". Outcome unknown.",

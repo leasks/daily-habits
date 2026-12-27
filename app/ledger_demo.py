@@ -257,6 +257,23 @@ def seed(conn):
         )
 
 
+def synthetic_board(conn):
+    from . import board
+
+    with transaction(conn, CONFIG) as c:
+        m = board.create(c, CONFIG, NOW.date())
+        for i, action in enumerate(("accept", "defer"), 1):
+            if i <= len(m["choices"]):
+                board.callback(
+                    c,
+                    CONFIG,
+                    NOW.date(),
+                    {"meeting": [m["week"], i - 1]},
+                    {},
+                    f"{action} {i}",
+                )
+
+
 if __name__ == "__main__":
     import asyncio
 
@@ -266,6 +283,7 @@ if __name__ == "__main__":
     with fixture() as conn:
         seed(conn)
         asyncio.run(simulate(conn))
+        synthetic_board(conn)
         report = json.loads(encode(collect(conn, CFG, NOW)))
     print("Synthetic Ledger · http://127.0.0.1:8787 · Ctrl-C to stop", flush=True)
     serve(demo=report)

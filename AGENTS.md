@@ -127,3 +127,23 @@ Read DAY_EIGHT_HANDOVER.md and docs/EMAIL_{INTELLIGENCE,NOTIFICATIONS}.md, AI_IN
 Keep schema 14 and the existing 014 unchanged. Upgrade from 13 or 14 with the pinned Day 8 guide. Preserve activation cutoffs on enabled accounts. Classify local requests independently of privacy, negation and promotional context. Resolve dates from local receipt. A single date field cannot express conflicting deadlines.
 
 EMAIL_ALERTS_URGENT_MAX_PER_DAY defaults to zero extra slots. Only a positive opt-in can exceed ordinary capacity. Both shared and mail zero caps block all digests. Before sending recheck each original version, rebuild surviving ordinals and callbacks on the same outbox row, and acknowledge queued members only. Keep legacy policy hashes fail-closed. Run focused tests/test_day_eight.py, tests/test_mail.py and tests/test_release.py before the pinned planner.
+
+### Day 9 · 0.9.0
+
+Verified main a643773 merged PR #27. Schema 14, next migration 015. See DAY_NINE_HANDOVER.md, docs/BOARD_MEETING.md, docs/AI_ROUTING.md and docs/MOBILE_ACCESS.md. Keep the earlier capacity and priorities routes ahead of broad review requests. Maintain positive source lists, zero external specialist budget, fixed Ledger projection and versioned board decisions. The jobs and proactive delivery paths must agree. Preserve the separate web environment, strict host checks and release manifest icon allowlist. No live Strava route or production probes. Run make board-demo, make ai-routing-demo, make mobile-access-check and the pinned planner.
+
+### Day 9.1 · 0.9.1
+
+Read DAY_NINE_ONE_HANDOVER.md and docs/AI_ROUTING.md before changing these paths. Reviewed base 515934f, earlier executable 9715db8. Schema 14 unchanged. Keep participation rules shared between capture and specialist assessment. Retain historical owner decisions and corrections. Ignore PROTECT and dismissed opportunities when counting engineering cases. Only the coordinator in app/adviser_ai.py can request opt-in external advice. Rebuild filtered numeric evidence before sending, after completion and before delivering generated replies. Keep reservation lock 831209 separate from scheduling lock 817361. Never call providers inside a transaction. Keep stable proposal numbers and free previews. Run tests/test_advisers.py, tests/test_chair.py and tests/test_adviser_ai.py alongside Day 9 checks. Pin the executable before writing handover evidence.
+
+### Day 10 · 0.10.0
+
+Read DAY_TEN_HANDOVER.md, docs/DAY_TEN.md, docs/AI_ROUTING.md and docs/WORKOUT_IMPORT.md. Stacked on PR 28 at 77289e5, schema 14 unchanged. Keep new profile grants tied to the knowledge revision and one domain, separate from general chat. Never place profile text in metrics or Ledger. Rebuild coordinator permissions on reuse and delivery. Adviser prose has no execution authority. Keep dated reminders explicit and recheck eligibility under the scheduler lock and at delivery. Preserve local decision numbering, owner-reported completion and separate measurement verification. Offline workout files are outside all provider, Ledger and application database inputs. Optional manual comparisons are read-only. Use tests/test_ten.py, test_adviser_ai.py and test_workout_import.py before the full pinned planner. No production, live providers or engineering execution.
+
+### Day 10.1 · 0.10.1
+
+Read DAY_TEN_ONE_HANDOVER.md, docs/SEMANTIC_ROUTING.md and docs/AI_FIRST.md. Schema 15 adds owner-scoped activity mappings and indexes. Next migration 016. The Telegram worker must await semantic.interpret outside the write transaction. Do not parse an accepted mapping again or queue a pending observation as a note. NULL participation preserves historical logic. Explicit none, unknown and sports bypass it. Use authorisation.today for current permissions even with old event times. Rebuild consent before reservations, cache reuse and sending. Test changed evidence, subject versions, midnight and expiry. Preserve separate adviser question, profile, aggregate, voice and builder gates. Run make ai-first-demo, tests/test_semantic.py and the complete pinned planner with synthetic transports. Update PR #29 on its existing base while #28 remains open.
+
+### Day 10.2 · 0.10.2
+
+Schema 16 adds a checked activity opportunity. Next migration 017. Read DAY_TEN_TWO_HANDOVER.md and docs/SEMANTIC_ROUTING.md. Cover the complete duration source before applying a batch. Retain intended sport on the running row and only count completed participation. Preserve owner vetoes. Keep current-time checks before submission and commit release of denied holds before raising. Test the real callback worker and use make ai-first-check, make ai-first-acceptance and the remote pinned planner. No live model or scheduled builder checks.

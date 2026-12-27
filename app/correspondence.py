@@ -18,7 +18,7 @@ KINDS = {
     "football": "football|fixture|training",
     "travel": "travel|flight|\\btrain\\b|rail disruption|departure time|hotel|booking",
     "delivery": "delivery|parcel|dispatch|could not deliver|collection required",
-    "bill": "invoice|bill|payment (?:due|overdue)|receipt",
+    "bill": "invoice|bill|payment (?:is )?(?:due|overdue)|receipt",
     "family": "family|childcare",
     "household": "household|utilities|council",
     "project": "project|aurora",
@@ -74,6 +74,13 @@ def relevant_date(text, day, received=None):
         rf"\b(?:tomorrow|today|(?:next |last )?{WEEKDAY}|within 24 hours)\b",
         CALENDAR_DATE.sub(" ", text),
     )
+    if len(matches) == len(relative_dates) == 1:
+        explicit = relevant_date(matches[0][0], day, received)
+        return (
+            explicit
+            if explicit == relevant_date(relative_dates[0], day, received)
+            else None
+        )
     if len(matches) + len(relative_dates) != 1:
         return None
     if relative_dates:
@@ -212,7 +219,13 @@ def assess(msg, cfg, rule=""):
         active,
     )
     change = any(
-        CHANGE.search(part)
+        CHANGE.search(
+            re.sub(
+                r"\b(?:free cancellation|cancellation policy|no longer delayed)\b",
+                "",
+                part,
+            )
+        )
         and not re.search(
             r"\b(?:if|might|may (?:be|have)|could be|risk of|possible|not been|not (?:cancelled|delayed|changed)|in case|insurance|compensation for|general advice)\b",
             part,
@@ -332,7 +345,7 @@ def assess(msg, cfg, rule=""):
     ):
         evidence, action = "Acknowledgement", "Keep for reference"
     elif (kind in ("renewal", "bill") and not private) or re.search(
-        r"requested document|payment due|renewal due", text
+        r"requested document|payment (?:is )?(?:due|overdue)|renewal due", text
     ):
         evidence, action = (
             "Document or payment to review",

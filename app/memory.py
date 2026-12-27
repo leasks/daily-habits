@@ -19,7 +19,7 @@ def mode(c, cfg, day):
     return pref(c, "mode", cfg.response_mode)
 
 
-def recent(c, now, reply=None):
+def recent(c, now, reply=None, *, consume=True):
     row = c.execute(
         """SELECT ref,subject FROM conversation_turns WHERE occurred BETWEEN %s AND %s
     AND (NOT subject ? 'mail_ids' OR cardinality(sent_ids)>0 OR
@@ -30,7 +30,7 @@ def recent(c, now, reply=None):
     ).fetchone()
     if not row:
         return {}
-    if any(
+    if consume and any(
         k in row["subject"]
         for k in (
             "duration_for",
@@ -61,7 +61,9 @@ def record(c, ref, now, text, response, state, incoming=None, latency=None):
         (
             str(ref),
             now,
-            text[:4096] if state.get("coach") else text[:500],
+            text[:4096]
+            if state.get("coach") or state.get("unresolved")
+            else text[:500],
             response[:500],
             Jsonb(state),
             incoming,
@@ -82,7 +84,7 @@ def store(c, kind, value, day):
     expiry = day + timedelta(days=6 - day.weekday()) if kind == "priority" else None
     return c.execute(
         """INSERT INTO knowledge(user_id,kind,content,expires,verified_at) VALUES(aurora_uid(),%s,%s,%s,now())
-       ON CONFLICT(user_id,kind,content) DO UPDATE SET active=true, verified_at=now(),expires=excluded.expires RETURNING id""",
+       ON CONFLICT(user_id,kind,content) DO UPDATE SET active=true, verified_at=now(),expires=excluded.expires,revision=knowledge.revision+1,shareable=false RETURNING id""",
         (kind, value, expiry),
     ).fetchone()["id"]
 
@@ -124,6 +126,9 @@ def manage(c, cfg, day, text, old, state):
             (old["fact"], old.get("confirm_value")),
         ).rowcount:
             return "That memory has changed. Check /memory first."
+        c.execute(
+            "DELETE FROM user_preferences WHERE key=%s", (f":context.{old['fact']}",)
+        )
         c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
         c.execute(
             "UPDATE conversation_turns SET subject=subject-'confirm_value' WHERE subject ? 'confirm_value'"
@@ -269,14 +274,17 @@ def context(c, cfg, now, question):
     """Small, labelled evidence packet for explicit coaching only."""
     import json
 
+    from . import authorisation
+
     day = now.astimezone(cfg.zone).date()
     from .reasoning import PRIVATE
 
     terms = set(re.findall(r"\w{4,}", question.lower()))
     facts_allowed = [
         f["content"][:120]
-        for f in facts(c, day)
+        for f in facts(c, max(day, authorisation.today(cfg)))
         if f["shareable"]
+        and f["confidence"] == "confirmed"
         and f["kind"] not in ("person", "relationship", "privacy")
         and not PRIVATE.search(f["content"])
         and (

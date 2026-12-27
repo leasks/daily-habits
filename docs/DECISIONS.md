@@ -26,3 +26,15 @@
 21. Keep project execution separate from the networked official client. Pass bounded reviewed source through stdin, accept only scoped replacements and run checks offline without credentials. Never fall back to paid API usage. See [authentication review](BUILDER_AUTH_REVIEW.md).
 
 22. Avoid nested Bubblewrap for ChatGPT on Ubuntu 26.04. Use a systemd private client root with no project or result mounts, a native permission probe and a separate validation jail. Keep host AppArmor policy unchanged.
+
+### Day 10 · schema 14 and separate consent
+
+Retain versioned knowledge and small owner preferences for adviser grants and local feedback. No grants inferred from chat permission. Rebuild the eligible packet on each trust boundary. Constrain generated text to referenced advice and keep figures and button authority local. Store only bounded meeting history. A separate, locked private workout file avoids adding health records to the general activity, backup or AI paths. Reassess a dedicated RLS migration before any automated ingestion or durable linking. [Trade-offs and examples](DAY_TEN.md).
+
+### Day 10.1 · durable semantic choices
+
+Use schema 15 for classification source, taxonomy fingerprint, participation and domains. Keep unresolved input in the existing short-lived owner turn and never book effort before acceptance. One strict interpretation precedes finite dispatch. Contextual prose has no execution authority. Separate the local reporting period from the live permission clock. Keep shared conservative pricing until each role has an independently verifiable tariff. See the [mapping audit](SEMANTIC_ROUTING.md) and [release evidence](../DAY_TEN_ONE_HANDOVER.md).
+
+### 0.10.2 · One authority for opportunity choices
+
+Migration 016 keeps historical NULL distinct from NONE and UNKNOWN. Numeric evidence is indexed over the entire owner message. Failure leaves one short-lived pending turn. Use the durable activity row for intended sport and the existing event snapshot for a reversible compound edit. Resolve current authority before HTTP and commit any reservation release independently of signalling refusal.

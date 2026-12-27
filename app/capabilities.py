@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from . import correspondence
+from .specialists import REGISTRY as ADVISERS
 
 HOME = {
     "today": "☀️ Today",
@@ -383,6 +384,11 @@ add("holiday", "Holiday Mode", "settings work", "show my upcoming holidays")
 add("builder", "Engineering", "auto delegate settings", "open builder")
 add("assignments", "Assignments", "auto delegate", "show assignments")
 add("commission", "New assignment", "auto delegate", "prepare a brief")
+add("agents", "Specialist advisers", "insight")
+add("board", "Weekly board meeting", "insight")
+
+for identifier, spec in ADVISERS.items():
+    add(identifier, spec.name)
 ALIASES = {
     alias: cap.handler
     for cap in REGISTRY.values()
@@ -427,7 +433,7 @@ def route(text):
 
 def help_text(cfg):
     return (
-        "Try “Show me my options”, “Spent the last hour reading” or “Undo that”.\n"
+        "/pending · recover unclassified observations. Try “Show me my options”, “Spent the last hour reading” or “Undo that”.\n"
         + "\n".join(
             (cap.handler + " " + cap.parameters).strip() + " · " + cap.description
             for cap in REGISTRY.values()

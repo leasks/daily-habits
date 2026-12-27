@@ -181,12 +181,16 @@ def operational(c, cfg, day, now):
             "proactive",
             "legacy",
             "email",
+            "adviser",
+            "board",
             "opportunity",
         }:
             u["role"] = "other"
     diagnostics.update(
         c.execute(
             """SELECT count(*) FILTER(WHERE generated) assisted,
+       count(*) FILTER(WHERE reason='specialist') specialists,
+       count(*) FILTER(WHERE reason='board') boards,
        count(*) FILTER(WHERE NOT generated) local FROM reply_metrics WHERE delivered IS NOT NULL AND stamp>=%s AND stamp<%s""",
             (month, end),
         ).fetchone()
@@ -256,6 +260,43 @@ def proposals(c, rows, day, cfg):
     return ranked, history
 
 
+def board_projection(c, cfg, day):
+    from . import board
+
+    allowed = board.visible(c, cfg, day)
+    names = {k: v.name for k, v in board.REGISTRY.items() if k in allowed}
+    return [
+        {
+            "day": datetime.strptime(m["day"], "%Y-%m-%d").date(),
+            "assisted": m.get("assisted") is True,
+            "review_dates": {
+                names[p["key"]]: datetime.strptime(p["review"], "%Y-%m-%d").date()
+                for p in m["choices"]
+                if p["key"] in names and p.get("review")
+            },
+            "priorities": [
+                (names[p["key"]], p["status"], board.TOPICS[p["key"]])
+                for p in m["choices"]
+                if p["key"] in names
+                and p["status"] in ("proposed", *board.ACTIONS.values())
+            ],
+            "reviews": [
+                (
+                    names[r["specialist"]],
+                    "Unavailable"
+                    if r["completeness"] == "unavailable"
+                    else "Partial records"
+                    if r["references"] or r["suggestion"]
+                    else "Limited evidence",
+                )
+                for r in m["reports"]
+                if r["specialist"] in names
+            ],
+        }
+        for m in board.history(c)
+    ]
+
+
 def collect(conn, cfg, now):
     day = now.astimezone(cfg.zone).date()
     first = day - 55 * DAY
@@ -267,7 +308,7 @@ def collect(conn, cfg, now):
                 """SELECT id,day,title,category,source_type,
           status,kind,topic,start_at,end_at,minutes,timing_precision,time_window,estimate_start,estimate_end,relation,related_id,
           work_band,work_subset,work_format,useful_minutes,confidence,all_day,enjoyment,perceived_value,delegation,automation,
-          frequency,frustration FROM activities WHERE NOT cancelled AND topic!='coaching'
+          frequency,frustration,opportunity,taxonomy,mapping_source FROM activities WHERE NOT cancelled AND topic!='coaching'
           AND source_type IN ('text','voice','calendar','workday') AND (source_type!='workday' OR %s)
           AND (day BETWEEN %s AND %s OR (coalesce(end_at,estimate_end)>%s AND coalesce(start_at,estimate_start)<%s)) ORDER BY day,id""",
                 (
@@ -351,6 +392,7 @@ def collect(conn, cfg, now):
             )
         return {
             "stamp": now,
+            "board": board_projection(c, cfg, day),
             "zone": cfg.timezone,
             "name": label(cfg.preferred_name),
             "away": away,

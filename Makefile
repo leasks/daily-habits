@@ -123,3 +123,31 @@ time-demo:
 .PHONY: email-intelligence-demo chief-of-staff-demo
 email-intelligence-demo chief-of-staff-demo:
 	@scripts/disposable.sh chief_demo
+
+.PHONY: agents-demo board-demo fitness-demo ai-routing-demo mobile-access-check
+agents-demo board-demo:
+	@scripts/disposable.sh -s tests/test_board.py tests/test_advisers.py tests/test_chair.py
+ai-routing-demo:
+	@scripts/disposable.sh tests/test_intelligence.py tests/test_nine.py tests/test_adviser_ai.py
+mobile-access-check:
+	@$(PY) -m pytest -q tests/test_mobile.py
+
+.PHONY: profile-demo insights-demo fitness-import-demo
+profile-demo:
+	@scripts/disposable.sh -s tests/test_ten.py::test_profile tests/test_adviser_ai.py::test_perspective
+insights-demo:
+	@scripts/disposable.sh -s tests/test_ten.py::test_insights tests/test_ten.py::test_numbered tests/test_ten.py::test_synthetic_month
+fitness-demo:
+	@scripts/disposable.sh -s tests/test_ten.py::test_motion tests/test_ten.py::test_workouts
+fitness-import-demo:
+	@$(PY) -m pytest -qs tests/test_workout_import.py::test_transfer
+
+.PHONY: ai-first-demo
+ai-first-demo:
+	scripts/disposable.sh -s tests/test_semantic.py -k test_demo
+
+.PHONY: ai-first-acceptance ai-first-check
+ai-first-acceptance:
+	@scripts/disposable.sh tests/test_patch.py tests/test_semantic.py tests/test_ten.py tests/test_time_patch.py tests/test_chair.py && echo 'PASS · synthetic AI First acceptance' || { echo 'FAIL · see pytest details'; exit 1; }
+ai-first-check:
+	@$(PY) -m app.first_check
