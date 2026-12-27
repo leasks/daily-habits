@@ -1,5 +1,7 @@
 # Memory
 
+In [AI First](AI_FIRST.md), a natural profile suggestion is a local draft until confirmed. A replacement requires the referenced current revision. /private ID clears chat and adviser access. The profile list is bounded separately from approved retrieval. Unresolved observations can retain up to 4096 characters in owner turns until pruning. A dismissal clears pending status, with normal retention still applying.
+
 1. **Conversation** · conversation_turns retains message and response excerpts, subject IDs, pending answers and reply links. The latest turn expires for implicit follow-ups after two hours. A Telegram reply targets a specific turn for up to twelve hours. A subject switch cancels implicit targeting. Use explicit IDs for older edits.
 2. **Operational** · activities, plans, commitments, current sessions, correction events and outbox. Use /today, /commitments and /undo. IDs remain available for corrections.
 3. **Behavioural** · category corrections by topic, response mode and opportunity evidence. Fourteen-day comparisons and weekly review use observations. A repeated pattern does not create a confirmed preference.

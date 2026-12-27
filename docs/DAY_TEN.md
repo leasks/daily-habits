@@ -1,5 +1,7 @@
 # Personal intelligence in Aurora 0.10.0
 
+For 0.10.1 use [AI First](AI_FIRST.md). Natural input in that mode now incurs interpretation, including simple observations and questions. Profile suggestions require confirmation. Earlier behaviour below describes Day 10.
+
 Start with [Stephen’s upgrade guide](../DAY_TEN_HANDOVER.md). No new service or database migration is needed. New adviser permissions default to aggregate context. The following examples use fictional data.
 
 ## Operating profile

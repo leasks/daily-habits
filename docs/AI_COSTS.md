@@ -1,5 +1,7 @@
 # Controlling cost
 
+**0.10.1** · Each eligible First observation can reserve one semantic request against daily, monthly and conversation limits. It uses RESPONSE_TOKENS and the full schema. Chat, advice and opportunity analysis can add a separate request. Voice is independent. Pending entries do not auto-retry. /interpret ID retry can spend again. Missing positive price inputs block semantic and coordinator requests. Keep the shared rate pair at verified upper bounds for all enabled models. Different rates make estimates conservative. No price, cap or project entitlement is inferred.
+
 The previous UTC spending query summed reserved_usd even for completed priced calls. A USD 0.50 daily cap could therefore admit only ten USD 0.05 reservations, possibly fewer for larger estimated requests. That arithmetic is independent of the provider price.
 
 Today the owner transaction takes advisory lock 831209, checks the reference and both UTC windows, then inserts a reservation before network I/O. Positive MONTHLY_BUDGET adds a monthly cap. Positive CONVERSATION_DAILY_CAP limits chat, work, advice, coaching, /ask and review within the global limits. Zero means no extra cap. DAILY_BUDGET=0 blocks Aurora conversational and voice calls.

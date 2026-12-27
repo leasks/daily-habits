@@ -2,7 +2,7 @@
 
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
-**Start with [Day 10 handover](DAY_TEN_HANDOVER.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
+**Start with [Day 10.1 handover](DAY_TEN_ONE_HANDOVER.md) and [AI First controls](docs/AI_FIRST.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
 
 Explore [conversation examples](docs/CONVERSATION_EXAMPLES.md), [memory](docs/MEMORY.md), [modes](docs/RESPONSE_MODES.md) and [intelligence](docs/CONVERSATIONAL_INTELLIGENCE.md). For engineering guidance read [AGENTS.md](AGENTS.md).
 

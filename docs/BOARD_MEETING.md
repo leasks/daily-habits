@@ -1,4 +1,6 @@
-# Weekly personal board · 0.10.0
+# Weekly personal board · 0.10.1
+
+With AI First, a natural request for a meeting opens a preview after classification. Use /board to save. Numbered challenges recheck the week, revision and selected domain. Approved personal synthesis can include eligible priority domains and status without owner-edited proposal text. Reopening saved advice checks evidence and current authorisation. Separate adviser follow-ups can use ADVISER_QUESTION_CONTEXT under [these controls](AI_FIRST.md). No new automatic reminders or acceptance.
 
 Send **/board preview** for a fresh local read. It records an ordinary private turn and route counter. It creates no meeting, uses no inference and leaves scheduled capacity intact.
 

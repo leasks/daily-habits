@@ -1,5 +1,7 @@
 # Recover an upgrade
 
+**0.10.1** · Use the [pinned driver and recovery procedure](../DAY_TEN_ONE_HANDOVER.md) for managed 0.8.1, 0.9.1 or 0.10.0. Migration 015 is additive and transactional. It reuses forced owner RLS on activities and turns. No historical relabelling. Back up and verify an isolated restore first. Code rollback keeps schema 15 and its data. Old binaries do not understand participation or pending recovery and may reapply their older reporting rules. Set /ai local, drain pending items, disable expanded context, retain authentication and compare optional units. Keep the 0.10.1 source driver available for health checks.
+
 **Working 0.7.1.1 or 0.8.0 → 0.8.1** Use the [complete Day 8 operator procedure](../DAY_EIGHT_HANDOVER.md) for upgrade and recovery. The Day 8 source driver understands schema 14. Pause active optional units before either rotation. Keep keys, binding, environment and enablement. Resume a fresh Ledger and only previously authorised supervised sockets after verification. Leave autonomous commissioning off. A rollback restores compatible files while retaining schema 14. Never rerun setup or bind.
 
 ## Earlier paths only

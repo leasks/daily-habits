@@ -1,5 +1,7 @@
 # Local specialist advisers
 
+**0.10.1** · [Structured choices](SEMANTIC_ROUTING.md) persist with the activity. Fitness reads completed sport, learning reads the explicit learning domain and family can count confirmed family-domain entries. No title reconstruction when structured participation is present. /correct ID sport none removes a session independently of category. Historical rows retain participation rules. In First a natural question incurs classification even for local statistics. Use slash commands for an explicit report.
+
 Use /agents or ask a question. Each consultation ends with the reply. /menu returns to the normal bot menu. The single authenticated owner transaction supplies evidence, with no new process or credentials. SPECIALISTS_DISABLED takes comma-separated registry identifiers. Work also requires WORKDAY_ENABLED and pauses during leave.
 
 | Command | Positive evidence list | Limits |

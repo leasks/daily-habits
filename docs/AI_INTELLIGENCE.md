@@ -1,3 +1,5 @@
+**0.10.1** · [Semantic dispatch](SEMANTIC_ROUTING.md) handles eligible natural input before local parsing, including short durations. [Pending recovery](AI_FIRST.md) is explicit. The table below describes earlier routing.
+
 **0.9.1** See [adviser and board permissions](AI_ROUTING.md) for the separate coordinator roles.
 
 **0.9.0 update** Read [current routing](AI_ROUTING.md). Opportunity assessments can now include a constrained hypothesis and comparison. The original Day 8 contract below still applies to aggregate mail choices.

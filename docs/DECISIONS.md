@@ -30,3 +30,7 @@
 ### Day 10 · schema 14 and separate consent
 
 Retain versioned knowledge and small owner preferences for adviser grants and local feedback. No grants inferred from chat permission. Rebuild the eligible packet on each trust boundary. Constrain generated text to referenced advice and keep figures and button authority local. Store only bounded meeting history. A separate, locked private workout file avoids adding health records to the general activity, backup or AI paths. Reassess a dedicated RLS migration before any automated ingestion or durable linking. [Trade-offs and examples](DAY_TEN.md).
+
+### Day 10.1 · durable semantic choices
+
+Use schema 15 for classification source, taxonomy fingerprint, participation and domains. Keep unresolved input in the existing short-lived owner turn and never book effort before acceptance. One strict interpretation precedes finite dispatch. Contextual prose has no execution authority. Separate the local reporting period from the live permission clock. Keep shared conservative pricing until each role has an independently verifiable tariff. See the [mapping audit](SEMANTIC_ROUTING.md) and [release evidence](../DAY_TEN_ONE_HANDOVER.md).
