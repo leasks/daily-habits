@@ -74,6 +74,11 @@ def label(r, cfg, now):
     return (
         ("Overdue · " if overdue else "")
         + ("Waiting · " if r["waiting"] else "")
+        + (
+            f"{r['adviser']} review {r['review_on']:%d %b} · "
+            if r.get("review_on")
+            else ""
+        )
         + f"#{r['id']} {title(r)[:90]} · {due}"
         + (
             f" · reminder {r['reminder_at'].astimezone(cfg.zone):%d %b %H:%M}"
@@ -113,6 +118,9 @@ def respond(c, cfg, now, s, old, state):
             and fits(r["due"])
             and (not overdue or label(r, cfg, now).startswith("Overdue"))
         ]
+        from .chief import bind
+
+        bind(c, state, rows)
         if len(rows) == 1:
             state.update(promise=rows[0]["id"], promise_rev=rows[0]["rev"])
             buttons.watch(c, state, rows[0]["id"])
@@ -166,7 +174,7 @@ def respond(c, cfg, now, s, old, state):
         return
     aid = int(m[1]) if m else old.get("promise")
     row = c.execute(
-        """SELECT a.*,k.xmin::text AS rev,k.waiting,k.muted,k.due,k.due_at FROM activities a JOIN commitments k ON k.activity_id=a.id
+        """SELECT a.*,k.xmin::text AS rev,k.waiting,k.muted,k.due,k.due_at,k.window_start,k.review_on FROM activities a JOIN commitments k ON k.activity_id=a.id
         WHERE a.id=%s AND NOT k.done AND NOT a.cancelled FOR UPDATE""",
         (aid,),
     ).fetchone()
@@ -206,8 +214,8 @@ def respond(c, cfg, now, s, old, state):
         except (ValueError, OverflowError):
             return "Check the date and use an unambiguous 24-hour time."
         c.execute(
-            "UPDATE commitments SET due=%s,due_at=%s WHERE activity_id=%s",
-            (due, exact, aid),
+            "UPDATE commitments SET due=%s,due_at=%s,window_start=least(window_start,%s),review_on=CASE WHEN review_on IS NULL THEN NULL ELSE %s END WHERE activity_id=%s",
+            (due, exact, due, due, aid),
         )
     else:
         mute = s.startswith("don't")
@@ -224,7 +232,16 @@ def respond(c, cfg, now, s, old, state):
         {
             k: v.isoformat() if hasattr(v, "isoformat") else v
             for k, v in row.items()
-            if k in ("waiting", "muted", "due", "due_at", "reminder_at")
+            if k
+            in (
+                "waiting",
+                "muted",
+                "due",
+                "due_at",
+                "reminder_at",
+                "window_start",
+                "review_on",
+            )
         },
     )
     return f"Updated commitment #{aid}. /undo to reverse."

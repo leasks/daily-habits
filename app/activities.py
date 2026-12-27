@@ -245,6 +245,11 @@ def undo(c):
                 aid,
             ),
         )
+        if "window_start" in changes:
+            c.execute(
+                "UPDATE commitments SET window_start=%s,review_on=%s WHERE activity_id=%s",
+                (changes["window_start"], changes["review_on"], aid),
+            )
         update(c, aid, {"reminder_at": changes["reminder_at"]})
     elif e["action"] == "done":
         c.execute("UPDATE commitments SET done=false WHERE activity_id=%s", (aid,))

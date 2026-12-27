@@ -9,6 +9,7 @@ from . import (
     authorisation,
     board,
     buttons,
+    chief,
     memory,
     parsing,
     reasoning,
@@ -237,14 +238,20 @@ def advise(c, cfg, day, out, old, state):
     if pick.intent == "statistics":
         return local
     adviser_ai.stage(
-        c, cfg, day, state, "adviser", pick.intent, question=out.message, old=old
+        c,
+        cfg,
+        day,
+        state,
+        "adviser",
+        pick.intent,
+        question=out.message,
+        old=old if pick.subject != "none" else None,
     )
-    return (
-        local
-        + "\n"
-        + board.synthesis(reports)
-        + ("" if state.get("_role") else "\nLocal review only · AI unavailable.")
-    )
+    if state.get("_role"):
+        return "Advice unavailable. Please retry or check /why."
+    if cfg.adviser_question_context != "screened_personal" and cfg.adviser_ai_enabled:
+        return "Question wording is withheld. Review ADVISER_QUESTION_CONTEXT=screened_personal for tailored advice."
+    return "Local review only. Advice unavailable. Check adviser permissions and budget with /ai and /why."
 
 
 def apply(c, cfg, out, ref, now, reply, state):
@@ -285,7 +292,7 @@ def apply(c, cfg, out, ref, now, reply, state):
         return (
             info
             + "\n"
-            + f"Observation pending #{out.retry or ref} · {out.reason.replace('_', ' ')}. No classification or advice applied. /pending"
+            + f"Observation pending #{out.retry or ref} · {out.reason.replace('_', ' ')}. No classification or advice applied. Nothing saved. /pending"
         )
     # Keep the crash-recovery result only until the owner's turn is committed.
     c.execute(
@@ -295,6 +302,19 @@ def apply(c, cfg, out, ref, now, reply, state):
     pick = out.decision
     state["secondary"] = pick.secondary
     intent = pick.intent
+    if intent in ("act", "commitment"):
+        receipt = chief.execute(c, cfg, now, out, ref, old, state)
+        if "advice" in pick.secondary and pick.advisers:
+            return receipt + "\n" + advise(c, cfg, day, out, old, state)
+        return receipt
+    if intent == "plan":
+        try:
+            first, last = chief.window(pick.period, day, out.message)
+        except (ValueError, OverflowError):
+            return "Which day or week should I plan? Try /tomorrow."
+        return chief.agenda(c, cfg, now, first, last, state)
+    if intent == "goals":
+        return memory.manage(c, cfg, day, "/goals", old, state)
     if intent in ("log", "start"):
         if (
             intent == "start"
@@ -482,11 +502,12 @@ def apply(c, cfg, out, ref, now, reply, state):
         buttons.watch(c, state, a.id)
         return f"Finished #{a.id} · {span['minutes']} minutes. /undo to reverse."
     if intent == "commitments":
-        return (
-            "\n".join(f"#{a.id} · {a.title}" for a in activities.promises(c))
-            or "No open commitments."
-        )
+        return chief.promises.respond(c, cfg, now, "/commitments", old, state)
     if intent == "chat":
+        if pick.secondary or out.minimised:
+            return (
+                "Nothing saved. Please specify one action or ask a separate question."
+            )
         state["_role"] = "chat"
         return "I couldn't answer that here."
     if intent == "feedback":

@@ -13,7 +13,7 @@ def navigate(c, cfg, state, page="home"):
         add(
             state, *[(label, "page " + key) for key, label in capabilities.HOME.items()]
         )
-        return "Aurora · What would you like to do?"
+        return "Aurora · What would you like to do?\nTry /goals, /tomorrow or /board review."
     options = []
     for cap in capabilities.REGISTRY.values():
         if page in cap.location and cap.available(cfg):

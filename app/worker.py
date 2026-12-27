@@ -260,7 +260,7 @@ async def process(conn, bot):
             )
         with db.transaction(conn, cfg) as c:
             if (
-                role in ("adviser", "board", "opportunity")
+                role in ("board", "opportunity")
                 and reason not in ("generated", "cache")
                 and intelligence.mode(c, cfg) == "ai_first"
             ):

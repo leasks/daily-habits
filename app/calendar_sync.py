@@ -73,7 +73,8 @@ def expand(data, name, first, last, cfg):
         return Activity(
             source_type="calendar",
             source_ref=ref,
-            title=title or "Untitled",
+            title=("Tentative · " if e.get("STATUS") == "TENTATIVE" else "")
+            + (title or "Untitled"),
             day=start.astimezone(zone).date(),
             start_at=start,
             end_at=end,
@@ -220,7 +221,12 @@ def icloud(cfg, first, last):
             len(names - matched),
             len(names),
         )
+        return Partial(items)
     return items
+
+
+class Partial(list):
+    """Usable entries with missing requested sources."""
 
 
 def subscription(cfg, first, last):

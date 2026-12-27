@@ -59,7 +59,10 @@ def proposed(c, day):
             exact=str(r["due_at"]),
         )
         for r in promises.opened(c)
-        if r["due"] and r["due"] <= day and not r["waiting"] and not r["muted"]
+        if r["due"]
+        and (r["due"] <= day or (r["window_start"] and r["window_start"] <= day))
+        and not r["waiting"]
+        and not r["muted"]
     ]
     values.extend(
         outcome(f["content"], fact=f["id"])
@@ -133,6 +136,9 @@ def show(c, cfg, now, day, state, short=False):
     if note:
         lines.append(note)
     if not short:
+        from .chief import coverage
+
+        lines.append(coverage(c, cfg, now, day, day))
         meetings = capacity.events(c, cfg, day)
         lines.extend(
             f"Scheduled · {'All day' if a.all_day else a.start_at.astimezone(cfg.zone).strftime('%H:%M')} {a.title[:60]}"
@@ -163,6 +169,15 @@ def show(c, cfg, now, day, state, short=False):
 def respond(c, cfg, now, text, s, old, state):
     today = now.astimezone(cfg.zone).date()
     tomorrow = today + DAY
+    if s in (
+        "/plan next week",
+        "/plan weekend",
+        "/plan this week",
+        "/plan coming week",
+    ):
+        from . import chief
+
+        return chief.agenda(c, cfg, now, *chief.window(s[6:], today), state)
     if s in ("/plan", "/plan today", "/plan tomorrow"):
         return show(c, cfg, now, tomorrow if "tomorrow" in s else today, state)
     priority = re.fullmatch(

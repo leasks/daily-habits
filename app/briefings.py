@@ -57,6 +57,21 @@ def render(c, cfg, now, name, state, save=False):
         from . import board
 
         day = now.astimezone(cfg.zone).date()
+        if memory.mode(c, cfg, day) != "quiet" and attention.mode(c, cfg) != "off":
+            from . import holidays
+
+            if not holidays.active(c, day)["away"]:
+                for r in promises.opened(c):
+                    if (
+                        r["review_on"] == day
+                        and not r["muted"]
+                        and not r["waiting"]
+                        and not r["reminder_at"]
+                        and r["adviser"] in board.visible(c, cfg, day)
+                        and name == "evening"
+                    ):
+                        body += f"\nReview · {r['title'][:90]} — complete, adjust or leave open? /commitments"
+                        break
         meetings = board.history(c, 1)
         if meetings and meetings[0]["week"] == str(
             day - ((day.weekday() - cfg.board_day) % 7) * board.DAY

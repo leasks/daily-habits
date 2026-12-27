@@ -243,10 +243,11 @@ def project(c, key, source, day, zone=None):
         r["id"]
         for r in c.execute(
             """SELECT id FROM knowledge WHERE kind=ANY(%s) AND active
-        AND confidence='confirmed' AND (expires IS NULL OR expires>=%s) AND content ~* %s ORDER BY id DESC LIMIT 30""",
+        AND confidence='confirmed' AND (expires IS NULL OR expires>=%s) AND (CASE WHEN adviser IS NULL OR %s='strategy' THEN content ~* %s ELSE adviser='fitness' END) ORDER BY id DESC LIMIT 30""",
             (
                 ["goal", "priority"] if key == "strategy" else ["goal"],
                 day,
+                key,
                 ".*" if key == "strategy" else r"\m(fitness|running|exercise|run)\M",
             ),
         )

@@ -18,6 +18,7 @@ from . import (
     memory,
     profile,
     reasoning,
+    roles,
     specialists,
 )
 
@@ -26,6 +27,10 @@ class Perspective(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal[
         "assessment",
+        "programme",
+        "recommendation",
+        "knowledge",
+        "option",
         "hypothesis",
         "alternative",
         "action",
@@ -41,7 +46,7 @@ class Opinion(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     order: list[str]
     approach: Literal[
-        "protect", "compare", "simplify", "check", "consistency", "purpose"
+        "original", "protect", "compare", "simplify", "check", "consistency", "purpose"
     ]
     question: str
     reasoning: list[Perspective]
@@ -172,7 +177,18 @@ def prepare(c, cfg, day, scope):
     mode = getattr(cfg, role + "_context_mode")
     if scope.get("previous_approach") in ACTIONS:
         data["previous_approach"] = scope["previous_approach"]
-    data["contract"] = "perspectives-v2"
+    data["contract"] = "perspectives-v3"
+    data["roles"] = [
+        k
+        for k in scope["keys"]
+        if specialists.enabled(cfg, k)
+        and (
+            k != "work"
+            or (cfg.workday_ai_enabled and not holidays.active(c, day)["away"])
+        )
+    ]
+    if role == "board" and scope.get("discovery"):
+        data["discovery"] = scope["discovery"]
     if role == "adviser" and cfg.adviser_question_context == "screened_personal":
         if scope.get("question") and not semantic.restricted(scope["question"]):
             data["question"] = scope["question"]
@@ -219,6 +235,11 @@ def prepare(c, cfg, day, scope):
                 if p["key"] in data["evidence"]
                 and (not scope.get("proposal") or scope["proposal"] == i)
             ]
+    if data.get("question") and data["roles"]:
+        for key in data["roles"]:
+            data["evidence"].setdefault(
+                key, {"allowed": [], "context": "general knowledge only"}
+            )
     if not data["evidence"]:
         return "insufficient", None
     stamp = reasoning.digest(
@@ -228,6 +249,8 @@ def prepare(c, cfg, day, scope):
             mode,
             data,
             identity,
+            roles.coach(data["roles"], role == "board"),
+            cfg.adviser_question_context,
             reasoning.shared_scope(c, cfg, day),
             cfg.specialists_disabled,
             ai.model_for(cfg, role),
@@ -270,6 +293,7 @@ def stage(c, cfg, day, state, role, intent, *, question="", old=None):
         scope["previous_approach"] = state["previous_approach"]
     if role == "board":
         scope["week"] = state["meeting"][0]
+        scope["discovery"] = state.get("discovery")
     stamp, data = prepare(c, cfg, day, scope)
     if not data:
         state["_reason"] = stamp
@@ -298,9 +322,19 @@ def validate(out, data):
     pick = Opinion.model_validate(out)
     evidence = data["evidence"]
     if (
-        sorted(pick.order) != sorted(evidence)
+        (
+            sorted(pick.order) != sorted(evidence)
+            and not (
+                data.get("question")
+                and len(set(pick.order)) == len(pick.order)
+                and set(pick.order) <= evidence.keys()
+            )
+        )
         or not pick.order
-        or pick.approach not in evidence[pick.order[0]]["allowed"]
+        or (
+            pick.approach != "original"
+            and pick.approach not in evidence[pick.order[0]]["allowed"]
+        )
     ):
         raise ValueError
     if len(pick.reasoning) > 5 or (not pick.reasoning and not pick.question):
@@ -308,12 +342,14 @@ def validate(out, data):
     for item in pick.reasoning:
         if (
             not item.references
+            and item.kind not in ("programme", "recommendation", "knowledge", "option")
             or len(set(item.references)) != len(item.references)
             or not set(item.references) <= evidence.keys()
         ):
             raise ValueError
         if (
-            re.search(
+            data.get("contract") != "perspectives-v3"
+            and re.search(
                 r"\b(?:runs?|running|exercise|workout|training)\b",
                 item.text,
                 re.IGNORECASE,
@@ -325,8 +361,30 @@ def validate(out, data):
             raise ValueError
     if pick.question and (not pick.question.endswith("?") or len(pick.question) > 200):
         raise ValueError
-    for value in [pick.question, *(p.text for p in pick.reasoning)]:
-        if reasoning.PRIVATE.search(value) or UNSAFE.search(value):
+    for kind, value in [
+        ("question", pick.question),
+        *((p.kind, p.text) for p in pick.reasoning),
+    ]:
+        # Only proposals may contain quantities. No personal measurements or history.
+        checked = value
+        if kind in ("programme", "recommendation", "option"):
+            if re.search(
+                r"\b(?:last week|yesterday|previously|completed|recorded|weighed|measured|diagnosed|mg|dose|you (?:did|ran|trained|lifted))\b",
+                value,
+                re.IGNORECASE,
+            ):
+                raise ValueError
+            checked = re.sub(
+                r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|an?) (?=minutes?|hours?|seconds?)",
+                "",
+                re.sub(r"\d", "", value),
+                flags=re.IGNORECASE,
+            )
+        if (
+            reasoning.PRIVATE.search(value)
+            or reasoning.operational(value)
+            or UNSAFE.search(checked)
+        ):
             raise ValueError
     return pick
 
@@ -351,20 +409,49 @@ async def complete(conn, cfg, ref, local):
         if role == "board":
             cache_key = "board:" + scope["week"] + ":" + stamp
         cached = c.execute(
-            "SELECT validated FROM ai_usage WHERE ref=%s", (cache_key + "/0",)
+            "SELECT validated,failure FROM ai_usage WHERE ref=%s", (cache_key + "/0",)
         ).fetchone()
+        repaired = bool(
+            cached and cached["failure"] == "invalid_output" and data.get("question")
+        )
+        if repaired:
+            cached = c.execute(
+                "SELECT validated FROM ai_usage WHERE ref=%s",
+                (cache_key + ":repair/0",),
+            ).fetchone()
     counts = dict.fromkeys(data["evidence"], 1)
     try:
-        out = await ai.request(
-            conn,
-            cfg,
-            cache_key,
-            text=json.dumps(data),
-            coach=INSTRUCTION,
-            contract=Opinion,
-            validate=lambda answer: validate(answer, data),
-            authorise=lambda c: valid(c, cfg, scope),
-        )
+
+        async def ask(repair=False):
+            return await ai.request(
+                conn,
+                cfg,
+                cache_key + (":repair" if repair else ""),
+                text=json.dumps(data),
+                coach=roles.coach(data["roles"], role == "board")
+                + "\n"
+                + INSTRUCTION
+                + """
+For a direct question use approach original. Write the answer in reasoning. For proposed quantities
+use programme, option or recommendation, not action. Use knowledge for general explanation.
+Never report personal statistics. General advice can have empty references. With discovery,
+aim the question at that domain. Omit irrelevant history. No technical labels in prose."""
+                + (
+                    " Retry with exact schema, short safe proposals only."
+                    if repair
+                    else ""
+                ),
+                contract=Opinion,
+                validate=lambda answer: validate(answer, data),
+                authorise=lambda c: valid(c, cfg, scope),
+            )
+
+        try:
+            out = await ask(repaired)
+        except (ValueError, TypeError, KeyError):
+            if repaired or not data.get("question"):
+                raise
+            out = await ask(True)
         pick = validate(out, data)
     except ai.Deferred as exc:
         return local, str(exc), counts, None
@@ -397,15 +484,32 @@ async def complete(conn, cfg, ref, local):
                     {
                         "adviser_checked": True,
                         "approach": pick.approach,
-                        "prior_action": next(
-                            (p.text for p in pick.reasoning if p.kind == "action"), ""
-                        ),
+                        "prior_action": " ".join(
+                            p.text
+                            for p in pick.reasoning
+                            if p.kind
+                            in ("action", "programme", "recommendation", "option")
+                        )[:900],
                     }
                 ),
                 str(ref),
             ),
         )
         depth = memory.pref(c, "advice_depth", "balanced")
+        if role == "adviser" and subject.get("semantic_intent"):
+            note = "\n".join(
+                [
+                    *(p.text for p in pick.reasoning),
+                    *([pick.question] if pick.question else []),
+                ]
+            )
+            return (
+                local.removesuffix("Advice unavailable. Please retry or check /why.")
+                + note,
+                "cache" if cached else "generated",
+                counts,
+                None,
+            )
         note = render(pick, data, m if role == "board" else None, depth)
         if role == "board":
             m["perspective"] = {"note": note, "scope": scope, "revision": m["revision"]}
@@ -422,7 +526,7 @@ def render(pick, data, m, depth):
         "learning": f"Learning entries marked enjoyable in the last seven days · {lead.get('enjoyed')}.",
         "family": f"Upcoming dated promises in this review · {lead.get('upcoming_manual_promises')}.",
         "strategy": f"Confirmed objectives available for review · {lead.get('shared_objectives')}.",
-    }[pick.order[0]]
+    }.get(pick.order[0], "")
     if m is not None:
         by_key = {
             p["key"]: f"{i} ({p.get('reason', 'review')})"
@@ -437,7 +541,7 @@ def render(pick, data, m, depth):
             f"{item.kind.title()} ({', '.join(item.references)}) · {item.text}"
         )
     if not any(p.kind == "action" for p in pick.reasoning):
-        lines.append(ACTIONS[pick.approach])
+        lines.append(ACTIONS.get(pick.approach, ""))
     if pick.question:
         lines.append(pick.question)
     return "\n".join(lines)

@@ -151,7 +151,18 @@ def main():
                 items = fetch(cfg, first, last)
                 with db.connect() as conn, db.transaction(conn, cfg) as c:
                     calendar_sync.store(c, items)
+                    from .chief import selection
+
                     jobs.heartbeat(c, "calendar:" + label, datetime.now(UTC))
+                    c.execute(
+                        "UPDATE integration_sync_state SET coverage_from=%s,coverage_until=%s,selection_hash=%s WHERE name=%s",
+                        (
+                            None if isinstance(items, calendar_sync.Partial) else first,
+                            last,
+                            selection(cfg, label),
+                            "calendar:" + label,
+                        ),
+                    )
                 print(f"{label} processed {len(items)} calendar entries")
             except Exception as exc:
                 # Provider exceptions can contain private feed URLs.

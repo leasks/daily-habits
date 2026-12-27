@@ -84,6 +84,10 @@ def explain(c):
             (subject.get("ids", []),),
         ):
             detail += f"\n#{row['id']} · {row['category']} · {', '.join(row['domains']) or 'no additional domains'} · participation {row['participation'] or 'unspecified'} · {row['minutes'] or 'unknown'} min · {row['timing_precision']} · {row['confidence']} · source {row['mapping_source']} · opportunity {row['opportunity'] or 'unspecified'}"
+    for op in subject.get("operations", []):
+        detail += f"\n{op['kind']} · {op['outcome']} · {op['record'] or 'no record'}"
+    if subject.get("calendar_refs"):
+        detail += "\nDiary records · " + ", ".join(map(str, subject["calendar_refs"]))
     evidence = ", ".join(f"{n} {kind}" for kind, n in r["evidence"].items())
     return (
         f"{r['route']} · {r['reason']} · {reason}"
@@ -208,6 +212,10 @@ def report(c, cfg, now, period="today"):
         f"{key} {mapping.get(key, 0)}/{total}"
         for key in ("ai", "owner", "local", "historical")
     )
+    repairs = c.execute(
+        "SELECT count(*) n FROM ai_usage WHERE ref LIKE 'adviser:%%:repair/%%' AND created_at>=%s AND created_at<%s",
+        span,
+    ).fetchone()["n"]
     costs = ai.spending(c, as_of=now)
     monthly = (
         max(0, cfg.monthly_budget - costs["month"])
@@ -242,6 +250,7 @@ def report(c, cfg, now, period="today"):
                 if k in reasons
             ),
             f"{period} · {r['received']} messages · {r['eligible']} eligible",
+            f"Adviser repair attempts {repairs}",
             f"Classification requests {roles.get('semantic', 0)} · validated {semantic['valid']} · invalid {semantic['invalid']}",
             f"Retained AI First turns {turns['interpreted']} · private {turns['restricted']} · retry commands {turns['retries']} · local selections {turns['manual']}",
             f"Text/voice rows by activity day · {breakdown} · unresolved turns (all) {unresolved}",

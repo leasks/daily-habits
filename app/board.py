@@ -193,6 +193,17 @@ def create(c, cfg, day, preview=False):
         "revision": 0,
     }
     if not preview:
+        for key in ["strategy", "family", "fitness", "learning", "engineering", "work"]:
+            if (
+                key in visible(c, cfg, day)
+                and not objective(c, key)
+                and not memory.pref(c, "discovery:" + key)
+                and not any(
+                    f.get("adviser") == key for f in memory.facts(c, day, ["goal"])
+                )
+            ):
+                m["discovery"] = key
+                break
         save(c, m)
     return m
 
@@ -257,6 +268,9 @@ def render(c, cfg, day, m, state=None, *, review=False):
             )
         elif r["completeness"] == "unavailable":
             lines.append(REGISTRY[r["specialist"]].name + " · evidence unavailable")
+    from .chief import review as monitor
+
+    lines.extend(monitor(c, cfg, day))
     items = decisions(m, allowed)
     if items:
         lines += ["Priorities · acceptance records intent only", *items]
@@ -271,6 +285,13 @@ def render(c, cfg, day, m, state=None, *, review=False):
     previous = next((x for x in history(c) if x["week"] < m["week"]), None)
     if not review and previous and (prior := decisions(previous, allowed)):
         lines += ["Previous decisions · owner reports", *prior]
+    if not review and m.get("discovery") in allowed and not m.get("resolved"):
+        key = m["discovery"]
+        if state is not None:
+            state["discovery"] = key
+        lines.append(
+            f"What would you like to achieve in {key} this week? Reply, dismiss or ask later."
+        )
     if state is not None:
         state["meeting"] = [m["week"], m["revision"]]
         state["advisers"] = [p["key"] for p in m["choices"] if p["key"] in allowed]

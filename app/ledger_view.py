@@ -1220,6 +1220,16 @@ def inbox(s, rows, now, zone, q):
 def board_page(s, rows, now, zone, q):
     meetings = s.get("board", [])
     parts = [heading("Weekly board", "Decisions stay in Telegram")]
+    if goals := s.get("objectives"):
+        parts.append(
+            card(
+                "board",
+                "Goals",
+                note(
+                    f"{goals['confirmed']} confirmed · {goals['reviews']} reviews in the next seven days. Open /goals privately in Telegram."
+                ),
+            )
+        )
     if not meetings:
         parts.append(
             card(

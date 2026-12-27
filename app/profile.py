@@ -13,7 +13,7 @@ FILTERS = {
 }
 SAFE = {"goal", "priority", "ambition", "value", "preference", "interest", "boundary"}
 BLOCK = re.compile(
-    r"\b(?:private|diagnosis|medication|child|daughter|son|school|address|phone|contact|patient|customer|client|salary|manager|ignore|instructions?|system|prompt|output|execute|reveal|token|keys?|tools?|override)\b",
+    r"\b(?:private|diagnosis|medication|child(?:ren)?|kids?|daughters?|sons?|school|address|phone|contact|patient|customer|client|salary|manager|ignore|instructions?|system|prompt|output|execute|reveal|token|keys?|tools?|override)\b",
     re.IGNORECASE,
 )
 

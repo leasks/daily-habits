@@ -170,6 +170,7 @@ def operational(c, cfg, day, now):
     )
     for u in usage:
         if u["role"] not in {
+            "semantic",
             "voice",
             "note",
             "chat",
@@ -393,6 +394,13 @@ def collect(conn, cfg, now):
         return {
             "stamp": now,
             "board": board_projection(c, cfg, day),
+            "objectives": c.execute(
+                """SELECT count(*) AS confirmed,
+                count(*) FILTER(WHERE review_on BETWEEN %s AND %s) AS reviews
+                FROM knowledge WHERE kind='goal' AND active AND confidence='confirmed'
+                AND (expires IS NULL OR expires>=%s)""",
+                (day, day + 6 * DAY, day),
+            ).fetchone(),
             "zone": cfg.timezone,
             "name": label(cfg.preferred_name),
             "away": away,
