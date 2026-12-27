@@ -46,7 +46,8 @@ def test_review(conn):
             (DAY + timedelta(days=5),),
         )
         m = board.create(c, CFG, DAY)
-        assert "elsewhere" in m["choices"][0]["text"]
+        assert "elsewhere" in board.details(m, board.visible(c, CFG, DAY))
+        assert all(board.actionable(p) for p in m["choices"])
         for p in m["choices"]:
             p.update(status="accepted", review=str(DAY))
         board.save(c, m)
@@ -166,6 +167,7 @@ def test_numbered(conn):
             return activities.handle(c, text, NOW, CFG, n)
 
         say(1, "I want to learn Spanish")
+        say(90, "Spent 45 minutes learning Python and enjoyed it")
         say(2, "Spent 30 minutes running")
         body = say(3, "/board")
         print(body)
@@ -215,7 +217,15 @@ def test_synthetic_month(conn):
             i for i, p in enumerate(earlier["choices"], 1) if p["key"] == "family"
         )
         board.callback(
-            c, cfg, prior, {"meeting": [earlier["week"], 0]}, {}, f"accept {number}"
+            c,
+            cfg,
+            prior,
+            {
+                "meeting": [earlier["week"], 0],
+                "display": board.display(earlier, board.visible(c, cfg, prior)),
+            },
+            {},
+            f"accept {number}",
         )
         plan(5001, day + timedelta(days=1), True)
         plan(5002, day + timedelta(days=1))

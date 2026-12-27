@@ -268,7 +268,12 @@ def synthetic_board(conn):
                     c,
                     CONFIG,
                     NOW.date(),
-                    {"meeting": [m["week"], i - 1]},
+                    {
+                        "meeting": [m["week"], i - 1],
+                        "display": board.display(
+                            m, board.visible(c, CONFIG, NOW.date())
+                        ),
+                    },
                     {},
                     f"{action} {i}",
                 )

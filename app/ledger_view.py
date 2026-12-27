@@ -1220,6 +1220,19 @@ def inbox(s, rows, now, zone, q):
 def board_page(s, rows, now, zone, q):
     meetings = s.get("board", [])
     parts = [heading("Weekly board", "Decisions stay in Telegram")]
+    if duties := s.get("responsibilities"):
+        parts.append(
+            card(
+                "board",
+                "Goal reviews",
+                join(
+                    note(
+                        f"{r['adviser'].title()} · {r['total']} confirmed · next review {r['next_review'] or 'unscheduled'}"
+                    )
+                    for r in duties
+                ),
+            )
+        )
     if goals := s.get("objectives"):
         parts.append(
             card(

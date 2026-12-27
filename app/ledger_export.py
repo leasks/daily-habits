@@ -171,6 +171,8 @@ def operational(c, cfg, day, now):
     for u in usage:
         if u["role"] not in {
             "semantic",
+            "chair",
+            "planning",
             "voice",
             "note",
             "chat",
@@ -391,9 +393,16 @@ def collect(conn, cfg, now):
                     "late": exact < now if exact else bool(due and due < day),
                 }
             )
+        from . import board
+
         return {
             "stamp": now,
             "board": board_projection(c, cfg, day),
+            "responsibilities": c.execute(
+                """SELECT adviser,count(*) AS total,min(review_on) AS next_review FROM knowledge
+            WHERE kind='goal' AND active AND confidence='confirmed' AND (expires IS NULL OR expires>=%s) AND adviser=ANY(%s) GROUP BY adviser ORDER BY adviser""",
+                (day, list(board.visible(c, cfg, day))),
+            ).fetchall(),
             "objectives": c.execute(
                 """SELECT count(*) AS confirmed,
                 count(*) FILTER(WHERE review_on BETWEEN %s AND %s) AS reviews

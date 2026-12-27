@@ -152,7 +152,7 @@ def pin(target):
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
         'VERSION = "0.11.1"' in metadata and "SCHEMA = 18" in metadata,
-        "Expected a compatible Day 10 release",
+        "Expected an Aurora 0.11.1 release",
     )
     return sha
 

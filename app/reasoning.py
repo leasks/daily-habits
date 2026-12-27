@@ -545,8 +545,6 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
         refs = list(dict.fromkeys(output["references"]))
         counts = dict(Counter(re.sub(r"\d+$", "", x) for x in refs))
         body = output["reply"].strip()
-        if prose_only:
-            body += "\nAdvice only · no changes made."
         citations = [x for x in refs if x != "question"]
         if role == "chat" and local.startswith(
             (

@@ -143,6 +143,17 @@ def tick(c, cfg, now):
             ref = f"job:{name}:{day}"
             if name == "weekly" and cfg.board_enabled:
                 state = {}
+                from . import council
+
+                if council.stage(
+                    c, cfg, now, {}, day, day + timedelta(days=6), "Weekly review", True
+                ):
+                    # Never lock in a local plan before the owner opens the intelligent meeting.
+                    ref = f"job:board:{day}"
+                    response = "Ready for the weekly review? Open /board for adviser contributions and a proposed plan."
+                    memory.record(c, ref, now, "", response, {"invitation": True})
+                    queue(c, response, expires, ref)
+                    continue
                 meeting = board.create(c, cfg, day)
 
                 response = board.render(c, cfg, day, meeting, state)

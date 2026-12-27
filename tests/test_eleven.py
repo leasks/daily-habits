@@ -95,7 +95,7 @@ async def test_transcript(conn, post):
                 subject="first",
             ),
         ),
-        pick("act", op("agree_board",subject="first")),
+        pick("act", op("agree_board", subject="first")),
         pick("plan", period="this week"),
     ]
 

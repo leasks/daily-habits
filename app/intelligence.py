@@ -15,6 +15,7 @@ def settings(c, cfg, day):
     return (
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
+        f"Planning {cfg.planning_ai_enabled} · independent council {cfg.council_ai_enabled}\n"
         f"Adviser AI {'permitted' if cfg.adviser_ai_enabled else 'off'} · board AI {'permitted' if cfg.board_ai_enabled else 'off'}\n"
         f"Question sharing · {cfg.adviser_question_context} · /pending\nContext · adviser {cfg.adviser_context_mode} · board {cfg.board_context_mode} · /profile review\n"
         f"Key and daily budget {'set' if enabled else 'missing'} · external voice {'enabled' if cfg.voice_enabled and enabled else 'off'}\n"
@@ -71,12 +72,26 @@ def explain(c):
     ).fetchone()
     subject = turn["subject"] if turn else {}
     detail = ""
+    if subject.get("brief"):
+        detail += f"\nDiary checked locally · synthesis {bool(subject.get('synthesis'))} · {r['route']}"
+    if subject.get("calls"):
+        for call in c.execute(
+            "SELECT role,model,validated,failure FROM ai_usage WHERE split_part(ref,'/',1)=ANY(%s) ORDER BY created_at",
+            (subject["calls"],),
+        ):
+            detail += f"\n{call['role']} · {call['model']} · {call['failure'] or ('validated' if call['validated'] else 'pending')}"
+    if subject.get("contributors"):
+        detail += "\nContributors · " + ", ".join(subject["contributors"])
+    if subject.get("analysis_scope"):
+        detail += "\nQuestion shared · " + str(
+            bool(subject["analysis_scope"].get("question"))
+        )
     if subject.get("semantic_intent"):
         usage = c.execute(
             "SELECT count(*) n,count(*) FILTER(WHERE validated) valid,sum(coalesce(estimated_usd,reserved_usd)) cost FROM ai_usage WHERE split_part(ref,'/',1)=%s",
             ("semantic:" + r["ref"],),
         ).fetchone()
-        detail = f"\nAI First · {subject['semantic_intent']} · classification calls {usage['n']} · validated {usage['valid']} · USD {usage['cost'] or 0} estimated or held"
+        detail += f"\nAI First · {subject['semantic_intent']} · classification calls {usage['n']} · validated {usage['valid']} · USD {usage['cost'] or 0} estimated or held"
         if subject.get("unresolved"):
             detail += " · pending /pending"
         for row in c.execute(
@@ -261,6 +276,8 @@ def report(c, cfg, now, period="today"):
                 f"{k} {roles.get(k, 0)}"
                 for k in (
                     "semantic",
+                    "chair",
+                    "planning",
                     "chat",
                     "ask",
                     "coach",

@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import signal
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import monotonic, time
 
 import httpx
@@ -11,6 +11,7 @@ from . import (
     ai,
     buttons,
     correspondence,
+    council,
     db,
     engineering,
     intelligence,
@@ -223,6 +224,8 @@ async def process(conn, bot):
             ).fetchone()
             role = metric["route"] if metric else "local"
             if role not in (
+                "chair",
+                "planning",
                 "adviser",
                 "board",
                 "chat",
@@ -240,7 +243,11 @@ async def process(conn, bot):
                 )
                 finish_message(c, ref, reply, cfg)
                 return True
-        if role in ("adviser", "board"):
+        if role in ("chair", "planning"):
+            reply, reason, counts, output = await council.complete(
+                conn, cfg, ref, reply
+            )
+        elif role in ("adviser", "board"):
             reply, reason, counts, output = await adviser_ai.complete(
                 conn, cfg, ref, reply
             )
@@ -357,9 +364,33 @@ async def synthesise(conn, cfg, row):
         intelligence.mark(c, ref, now, role, "pending", True)
     start = monotonic()
     # Never send the local digest, which may contain email or calendar material.
-    body, reason, counts, output = await reasoning.complete(
-        conn, cfg, ref, now, name + " briefing", row["body"], role
-    )
+    with db.transaction(conn, cfg) as c:
+        state = {}
+        day = now.astimezone(cfg.zone).date()
+        rich = name in ("morning", "evening") and council.stage(
+            c,
+            cfg,
+            now,
+            state,
+            day,
+            day + timedelta(days=int(name == "evening")),
+            name + " briefing",
+        )
+        if rich:
+            from psycopg.types.json import Jsonb
+
+            c.execute(
+                "UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s",
+                (Jsonb({"brief": state["brief"]}), ref),
+            )
+    if rich:
+        body, reason, counts, output = await council.complete(
+            conn, cfg, ref, row["body"]
+        )
+    else:
+        body, reason, counts, output = await reasoning.complete(
+            conn, cfg, ref, now, name + " briefing", row["body"], role
+        )
     with db.transaction(conn, cfg) as c:
         reasoning.persist(
             c,
@@ -423,7 +454,13 @@ async def deliver(conn, bot, stats=None):
                 original = turn["original"]
                 subject = turn["subject"]
                 if (
-                    (subject.get("coach_checked") and not bot.cfg.coaching)
+                    (
+                        subject.get("synthesis")
+                        and not council.current(
+                            c, bot.cfg, subject["brief"], subject["synthesis"]
+                        )
+                    )
+                    or (subject.get("coach_checked") and not bot.cfg.coaching)
                     or (
                         subject.get("adviser_checked")
                         and (

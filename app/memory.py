@@ -171,8 +171,17 @@ def manage(c, cfg, day, text, old, state):
                 "SELECT * FROM knowledge ORDER BY id DESC LIMIT 60"
             ).fetchall()
         )
+        if s == "/goals":
+            rows.extend(
+                c.execute(
+                    """SELECT * FROM knowledge WHERE kind='goal' AND NOT active AND goal_outcome='paused'
+            AND (expires IS NULL OR expires>=%s) ORDER BY id DESC LIMIT 10""",
+                    (day,),
+                ).fetchall()
+            )
         lines = [
             f"{r['id']} · {r['kind']} · {r['content']}"
+            + (" (paused)" if not r["active"] else "")
             + (
                 f" · {r['adviser']} review {r['review_on']:%d %b}"
                 if r.get("review_on")

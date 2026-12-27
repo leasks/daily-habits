@@ -191,6 +191,8 @@ def create(c, cfg, day, preview=False):
     goals = {r.specialist: objective(c, r.specialist) for r in reports}
     ranked = []
     for candidate in rank(reports, previous, goals):
+        if not actionable(candidate):
+            continue
         feedback = memory.pref(c, "advice." + candidate["action"])
         if candidate["band"] < 4:
             if feedback == "dismiss":
@@ -253,6 +255,9 @@ def decisions(m, allowed):
 
 def details(m, allowed):
     lines = ["Evidence and competing priorities · " + m["day"]]
+    for p in m["choices"]:
+        if p["key"] in allowed and p.get("success"):
+            lines.append(p["text"] + " · success looks like " + p["success"])
     for r in m["reports"]:
         if r["specialist"] in allowed:
             lines.append(
@@ -274,6 +279,8 @@ def render(c, cfg, day, m, state=None, *, review=False):
     allowed = visible(c, cfg, day)
     reports = [r for r in m["reports"] if r["specialist"] in allowed]
     lines = ["Weekly board meeting · " + m["day"] + " · local"]
+    if m.get("council"):
+        lines[0] = "Weekly board meeting · " + m["day"]
     if len(reports) == len(m["reports"]):
         lines.append("Chair · " + m["summary"])
     for r in reports:
@@ -293,7 +300,9 @@ def render(c, cfg, day, m, state=None, *, review=False):
 
     lines.extend(monitor(c, cfg, day))
     items = decisions(m, allowed)
-    if items:
+    if items and m.get("council"):
+        lines += items
+    elif items:
         lines += ["Priorities · acceptance records intent only", *items]
         if any(r["specialist"] == "learning" and r["suggestion"] for r in reports):
             lines.append(
@@ -311,7 +320,8 @@ def render(c, cfg, day, m, state=None, *, review=False):
         if state is not None:
             state["discovery"] = key
         lines.append(
-            f"What would you like to achieve in {key} this week? Reply, dismiss or ask later."
+            m.get("question")
+            or f"What would you like to achieve in {key} this week? Reply, dismiss or ask later."
         )
     if state is not None:
         state["display"] = display(m, allowed)
@@ -392,8 +402,14 @@ def callback(c, cfg, day, old, state, value):
                 "UPDATE knowledge SET active=false,shareable=false,goal_outcome='paused',revision=revision+1 WHERE kind='goal' AND adviser=%s AND content=%s",
                 (key, prior),
             )
-        remember(c, ":adviser:" + key, "")
-        return "Saved locally." if value else "Objective removed."
+        if not value:
+            remember(c, ":adviser:" + key, "")
+        if value:
+            state["operations"] = [
+                {"kind": "goal", "record": gid, "outcome": "completed"}
+            ]
+            return "Saved locally. Check /goals."
+        return "Objective removed."
     if value in ("previous", "preview", "details", "review"):
         return respond(c, cfg, day, "/board " + value, state)
     meetings = history(c)
@@ -429,6 +445,8 @@ def callback(c, cfg, day, old, state, value):
         p.pop("link", None)
         p.pop("review", None)
         p.pop("notify", None)
+        for field in ("goal", "success", "reason", "related_commitment", "evidence"):
+            p.pop(field, None)
     if action == "link":
         aid = old["link_id"]
         if (
@@ -448,6 +466,8 @@ def callback(c, cfg, day, old, state, value):
         p["status"] = "proposed"
         p.setdefault("changes", []).append([str(day), p["text"], p["review"]])
     elif action == "modify":
+        if m.get("council"):
+            return "Use /board revise with the number and revised outcome."
         original = next(
             r["suggestion"] for r in m["reports"] if r["specialist"] == p["key"]
         )
@@ -472,7 +492,7 @@ def proposal(c, key, value, state):
     state["_reason"] = "private"
     buttons.add(state, ("Confirm", "board goal"), ("Cancel", "page home"))
     return (
-        f"{REGISTRY[key].name} · replace the local objective with {value}?"
+        f"{REGISTRY[key].name} · save this goal · {value}?"
         if value.lower() != "remove"
         else "Remove this local objective?"
     )
@@ -681,6 +701,23 @@ def respond(c, cfg, day, text, state, old=None):
             return "Use /board, /board preview, /board previous or /board history."
         preview = s.endswith("preview")
         existing = current(c, cfg, day)
+        from . import authorisation, council
+
+        if (
+            not preview
+            and not existing
+            and council.stage(
+                c,
+                cfg,
+                authorisation.now(),
+                state,
+                day,
+                day + 6 * DAY,
+                "Weekly review and proposals",
+                True,
+            )
+        ):
+            return "No meeting saved. Use /board preview for a local review."
         m = create(c, cfg, day, preview)
         body = render(c, cfg, day, m, None if preview else state)
         if preview:

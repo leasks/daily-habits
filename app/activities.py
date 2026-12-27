@@ -450,7 +450,14 @@ def handle(
             )
         else:
             response = semantic_dispatch.controls(
-                c, cfg, text.strip(), old, state, now.astimezone(cfg.zone).date()
+                c,
+                cfg,
+                text.strip(),
+                old,
+                state,
+                now.astimezone(cfg.zone).date(),
+                ref=ref,
+                now=now,
             )
             if response is None:
                 durations.normalise(text)

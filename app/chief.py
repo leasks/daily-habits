@@ -92,7 +92,7 @@ def coverage(c, cfg, now, first, last):
     return ", ".join(labels) or "calendar coverage unknown"
 
 
-def agenda(c, cfg, now, first, last, state):
+def agenda(c, cfg, now, first, last, state, factual=False):
     lines = [
         f"{first:%a %d %b}"
         + (f" – {last:%a %d %b}" if first != last else "")
@@ -168,6 +168,13 @@ def agenda(c, cfg, now, first, last, state):
                 for v in plan["outcomes"]
                 if v["status"] in ("open", "partial")
             )
+    if factual:
+        lines.extend(
+            "Goal · " + r["content"][:100]
+            for r in memory.facts(c, first, ["goal"])[:3]
+            if r["confidence"] == "confirmed"
+        )
+        return "\n".join(lines)
     goals = [
         r
         for r in memory.facts(c, first, ["goal", "priority"])
@@ -223,6 +230,24 @@ def write(c, cfg, now, out, op, key, old, state):
     kind = op.kind
     if title and (title not in out.message or len(title) > 450):
         raise ValueError
+    if kind == "amend_goal":
+        targets = old.get("goal_targets", [])
+        idx = INDEX.get(
+            op.subject, 0 if op.subject == "previous" and len(targets) == 1 else -1
+        )
+        if not title or op.period or not 0 <= idx < len(targets) or not targets[idx]:
+            raise ValueError
+        gid, rev = targets[idx]
+        row = c.execute(
+            """UPDATE knowledge SET content=%s,verified_at=now(),shareable=false,revision=revision+1
+        WHERE id=%s AND revision=%s AND kind='goal' AND confidence='confirmed' AND active
+        AND (expires IS NULL OR expires>=%s) RETURNING content,revision""",
+            (title, gid, rev, day),
+        ).fetchone()
+        if not row or row["content"] != title:
+            raise ValueError
+        state["goal_targets"] = [[gid, row["revision"]]]
+        return gid, "Goal revised · " + row["content"], "completed"
     if kind == "resume_goal":
         targets = old.get("goal_targets", [])
         idx = INDEX.get(op.subject, -1)
@@ -544,6 +569,8 @@ def meeting(c, cfg, day, op, old, state, title):
         shown = board.display(m, allowed)
         if not shown or old.get("display") != shown:
             raise ValueError
+        if op.selection and op.subject != "none" and op.selection != [op.subject]:
+            raise ValueError
         requested = op.selection or [op.subject]
         if requested == ["whole"] and op.subject == "none":
             indices = [
@@ -554,9 +581,9 @@ def meeting(c, cfg, day, op, old, state, title):
                 old.get("selected") or (shown[0][0] if len(shown) == 1 else None)
             ]
         else:
-            if any(k not in INDEX or INDEX[k] >= len(shown) for k in requested):
+            if any(k not in INDEX for k in requested):
                 raise ValueError
-            indices = [shown[INDEX[k]][0] for k in requested]
+            indices = [INDEX[k] + 1 for k in requested]
         if len(set(indices)) != len(indices) or any(
             i not in dict(shown) for i in indices
         ):
@@ -571,7 +598,16 @@ def meeting(c, cfg, day, op, old, state, title):
             if op.kind == "amend_board":
                 if not title or len(title) > 160 or op.subject not in INDEX:
                     raise ValueError
-                for field in ("link", "review", "notify"):
+                for field in (
+                    "link",
+                    "review",
+                    "notify",
+                    "goal",
+                    "success",
+                    "reason",
+                    "related_commitment",
+                    "evidence",
+                ):
                     p.pop(field, None)
                 p["text"] = title
                 p.setdefault("changes", []).append([str(day), title, None])

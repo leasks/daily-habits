@@ -65,7 +65,26 @@ def save(c, cfg, ref, source, rows, state, private=False):
     ) + "\n".join(lines)
 
 
-def controls(c, cfg, text, old, state, day):
+def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
+    if text == "/familycommit next week" and ref is not None:
+        title = "Family time"
+        operation = semantic.Operation(
+            kind="commitment",
+            subject="none",
+            quote=title,
+            period="next week",
+            adviser="family",
+            selection=[],
+        )
+        out = semantic.Outcome(
+            title,
+            now,
+            "text",
+            decision=semantic.Decision.model_construct(
+                operations=[operation], advisers=["family"]
+            ),
+        )
+        return chief.execute(c, cfg, now, out, ref, {}, state)
     if old.get("goal_draft") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
         return (
             board.callback(c, cfg, day, old, state, "goal")
@@ -315,6 +334,11 @@ def apply(c, cfg, out, ref, now, reply, state):
         return (
             info
             + "\n"
+            + (
+                "To keep details private and save only Family time for next week, send /familycommit next week.\n"
+                if out.reason == "private"
+                else ""
+            )
             + f"Observation pending #{out.retry or ref} · {out.reason.replace('_', ' ')}. No classification or advice applied. Nothing saved. /pending"
         )
     # Keep the crash-recovery result only until the owner's turn is committed.
@@ -335,7 +359,12 @@ def apply(c, cfg, out, ref, now, reply, state):
             first, last = chief.window(pick.period, day, out.message)
         except (ValueError, OverflowError):
             return "Which day or week should I plan? Try /tomorrow."
-        return chief.agenda(c, cfg, now, first, last, state)
+        from . import council
+
+        enabled = council.stage(c, cfg, now, state, first, last, out.message)
+        return (
+            "" if enabled else "Local agenda · AI planning unavailable.\n"
+        ) + chief.agenda(c, cfg, now, first, last, state, factual=True)
     if intent == "goals":
         return memory.manage(c, cfg, day, "/goals", old, state)
     if intent in ("log", "start"):
