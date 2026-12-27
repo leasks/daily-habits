@@ -141,3 +141,7 @@ fitness-demo:
 	@scripts/disposable.sh -s tests/test_ten.py::test_motion tests/test_ten.py::test_workouts
 fitness-import-demo:
 	@$(PY) -m pytest -qs tests/test_workout_import.py::test_transfer
+
+.PHONY: ai-first-demo
+ai-first-demo:
+	scripts/disposable.sh -s tests/test_semantic.py -k test_demo

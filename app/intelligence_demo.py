@@ -13,7 +13,7 @@ from .config import Settings
 from .demo import fixture
 
 DIALOGUE = [
-    ("/ai first", None),
+    ("/ai smart", None),
     ("/mode chief", None),
     ("/priorities Ship the Aurora prototype", None),
     ("/share 1", None),
@@ -49,7 +49,7 @@ DIALOGUE = [
 
 
 def comparison():
-    for mode in ("local", "smart", "first"):
+    for mode in ("local", "smart"):  # AI First has a dedicated strict-contract demo.
         yield "/ai " + mode, None
         yield (
             "Spent 20 minutes walking.",

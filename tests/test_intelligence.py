@@ -33,7 +33,7 @@ def config(**changes):
                 "telegram_user_id": 1001,
                 "daily_budget": "2",
                 "openai_api_key": "fixture",
-                "ai_processing_mode": "ai_first",
+                "ai_processing_mode": "smart",
                 "conversation_daily_cap": "1.50",
                 "reasoning_model": "deep-test",
                 "input_usd_per_million": "1",
@@ -138,10 +138,30 @@ async def test_deep_context(conn, post):
 )
 async def test_routing(conn, post, mode, text, n):
     cfg = config(ai_processing_mode=mode)
+    if mode == "ai_first" and n:
+        from test_semantic import decision, mock, observation
+
+        post.return_value = mock(
+            decision(
+                observation(
+                    text,
+                    category="Health and energy",
+                    sport="walk",
+                    domains=["fitness"],
+                )
+            )
+            if text.startswith("Walked")
+            else decision(intent="advice", advisers=["strategy"])
+        )
     msg = await turn(conn, cfg, 1, text)
     assert post.await_count == n
     if n:
-        assert ORIGINAL in msg
+        if mode == "ai_first":
+            assert (
+                "Logged" in msg or "Local review only" in msg
+            ) and "pending" not in msg
+        else:
+            assert ORIGINAL in msg
         with db.transaction(conn, cfg) as c:
             assert not c.execute("SELECT * FROM interpretation_queue").fetchall()
 
@@ -345,7 +365,22 @@ def test_work_correction(conn):
 async def test_synthetic_cases(conn, post, route, text, criterion):
     import re
 
-    cfg = config(workday_enabled=True)
+    from app import semantic
+
+    # Local aliases and the restricted professional fixture exercise Smart.
+    # Eligible conversations exercise structured interpretation followed by prose.
+    first = route == "chat" and not semantic.restricted(text)
+    cfg = config(
+        workday_enabled=True,
+        ai_processing_mode="ai_first" if first or route == "control" else "smart",
+    )
+    if first:
+        from test_semantic import decision, mock
+
+        post.side_effect = [
+            mock(decision(intent="chat")),
+            mock({"reply": ORIGINAL, "references": ["question"]}),
+        ]
     body = await turn(conn, cfg, 1, ("/ask " if route == "ask" else "") + text)
     with db.transaction(conn, cfg) as c:
         actual = c.execute("SELECT route FROM reply_metrics WHERE ref='1'").fetchone()[
@@ -353,10 +388,12 @@ async def test_synthetic_cases(conn, post, route, text, criterion):
         ]
     assert actual == route
     if route in ("ask", "chat"):
-        assert post.await_count == 1 and ORIGINAL in body
+        assert post.await_count == 1 + int(first) and ORIGINAL in body
         # Inspect the generated text separately from any deterministic time receipt.
         with db.transaction(conn, cfg) as c:
-            result = c.execute("SELECT result FROM ai_usage").fetchone()["result"]
+            result = c.execute(
+                "SELECT result FROM ai_usage WHERE role IN ('chat','ask')"
+            ).fetchone()["result"]
         report = assess(result["reply"], criterion, result["references"])
         if text.startswith("I worry"):
             assert "minute" not in body
@@ -407,7 +444,9 @@ async def test_duplicate_reservation(conn, post):
 async def test_note_inference(conn, post):
     post.return_value = response(interpretation="reflection", category="Strategic work")
     cfg = config()
-    await turn(conn, cfg, 1, "Thinking back to the product launch")
+    await turn(
+        conn, cfg, 1, "Thinking back to the product launch and feeling unsure about it"
+    )
     with db.transaction(conn, cfg) as c:
         r = c.execute("SELECT kind,category,status,minutes FROM activities").fetchone()
         assert r == {
