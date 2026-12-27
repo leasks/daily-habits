@@ -218,43 +218,47 @@ def restricted(text):
     return bool(reasoning.PRIVATE.search(text) or SENSITIVE.search(text))
 
 
+KIN = re.compile(
+    r"\b(?:child(?:ren)?|kids?|daughters?|sons?|my wife|my husband)\b", re.IGNORECASE
+)
+PERIODS = ("today", "tomorrow", "this weekend", "next week", "this week", "coming week")
+
+
 def minimise(text):
-    # Replace relationship spans, never pass a name or free suffix after an identity.
-    if reasoning.PRIVATE.search(
-        re.sub(
-            r"\b(?:children|child|kids|my wife|my husband)\b",
-            "",
-            text,
-            flags=re.IGNORECASE,
-        )
+    """Restricted input is either blocked intact or replaced in its entirety.
+
+    Never interpolate a matched span. Only constants can leave this projection.
+    The classifier still chooses the intent. A projection cannot authorise edits.
+    """
+    if not KIN.search(text):
+        return text
+    normal = " ".join(re.findall(r"[a-z]+", text.casefold()))
+    if restricted(KIN.sub("", text)) or re.search(
+        r"\b(?:not|don|never|cancel|instead|except|if|without|school|medical|private|change|move|stop|avoid|already)\b",
+        normal,
     ):
         return text
-    if not re.search(r"\b(?:children|child|kids)\b", text, re.IGNORECASE):
+    periods = [p for p in PERIODS if " " + p + " " in " " + normal + " "]
+    if len(periods) > 1:
         return text
-    result = re.sub(
-        r"\b(?:as|while|because) my (?:wife|husband) is away\b",
-        "",
-        text,
-        flags=re.IGNORECASE,
-    )
-    result = re.sub(
-        r"\b(?:my |the )?(?:children|child|kids)\b(?=\s*(?:next week|tomorrow)?\s*[.?!]?\s*(?:Mark that as a commitment to monitor[.!]?)?\s*$)",
-        "family",
-        result,
-        flags=re.IGNORECASE,
-    )
-    if result != text and (
-        re.search(
-            r"\b(?:school|nursery|address|clinic|hospital|named|street|road|diagnosis|allerg\w*|medicin\w*|at|near|from)\b",
-            result,
-            re.IGNORECASE,
+    period = periods[0] if periods else ""
+    if re.search(r"\b(?:commitment|commit|monitor)\b", normal):
+        if (
+            not period
+            or "?" in text
+            or not re.search(
+                r"\b(?:mark|save|make|create|add|record|set|monitor|commit)\b", normal
+            )
+        ):
+            return text
+        return (
+            "Make activities that are fun for family a commitment to monitor " + period
+            if re.search(r"\b(?:fun|enjoyable)\b", normal)
+            else "Make family time a commitment to monitor " + period
         )
-        or re.search(
-            r"\b[A-Z][a-z]+\b", result[1:].replace("Mark ", "").replace("Please ", "")
-        )
-    ):
-        return text
-    return result
+    if re.search(r"\b(?:suggest|ideas|plan|recommend|activities|picnic)\b", normal):
+        return ("Suggest family activity ideas " + period).strip()
+    return text
 
 
 def options(cfg):
@@ -297,7 +301,9 @@ def automatic(c, cfg, text, old):
     ):
         return False
     if (
-        old.get("goal_draft")
+        old.get("day_offer")
+        or old.get("progress_offer")
+        or old.get("goal_draft")
         or old.get("semantic_draft")
         or old.get("category_draft")
         or old.get("mapping_edit")
@@ -551,6 +557,8 @@ def previous(c, cfg, stamp, reply):
                 "goal_targets",
                 "display",
                 "discovery",
+                "day_offer",
+                "progress_offer",
                 "plan_day",
                 "plan_revision",
                 "prior_action",
@@ -642,6 +650,7 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
                 "goals": len(old.get("goal_targets", [])),
                 "recommendation": bool(old.get("prior_action")),
                 "daily_plan": bool(old.get("plan_day")),
+                "progress_offer": bool(old.get("progress_offer")),
                 "goal_question_domain": old.get("discovery"),
                 "displayed_numbers": [item[0] for item in old.get("display", [])],
             },
@@ -660,6 +669,20 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
 
     def validate(raw):
         pick = schema.model_validate(raw)
+        if result.minimised:
+            if pick.operations:
+                if (
+                    not text.startswith("Make ")
+                    or len(pick.operations) != 1
+                    or pick.operations[0].kind != "commitment"
+                    or pick.operations[0].subject != "none"
+                    or pick.operations[0].adviser != "family"
+                    or not pick.operations[0].period
+                    or not text.endswith(" " + pick.operations[0].period)
+                ):
+                    raise Insufficient
+            elif pick.intent not in ("advice", "plan", "statistics", "chat"):
+                raise Insufficient
         if retry and pick.intent != "log":
             raise Insufficient
         if pick.intent == "clarify":

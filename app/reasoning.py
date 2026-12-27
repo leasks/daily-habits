@@ -254,6 +254,8 @@ def packet(c, cfg, now, text, role, ref, reply=None):
             ),
         ).fetchall()
         for i, t in enumerate(turns):
+            if PRIVATE.search(t["message"]) or PRIVATE.search(t["response"]):
+                continue
             add(
                 f"exchange{i}",
                 [t["message"].removeprefix("/ask ")[:180], t["response"][:240]],
