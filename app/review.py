@@ -307,6 +307,9 @@ def daily(rows, day, cfg, mode="today", promises=(), hidden=()):
 
 
 SOLUTIONS = {
+    "BATCH": "Group related work into a single review.",
+    "STANDARDISE": "Try a reusable template.",
+    "REDUCE_FREQUENCY": "Check whether a longer interval would work.",
     "AUTOMATE": "Prototype one reusable collection form and reminder. Compare with one manual run.",
     "SIMPLIFY": "Try one shared checklist. Measure the next run.",
     "ELIMINATE": "Check who needs this. Agree a trial pause first.",
@@ -359,8 +362,30 @@ def opportunities(rows, day, cfg):
         friction = sum(bool(a.frustration) for a in group)
         auto = signals.supported(group, "automation")
         delegate = signals.supported(group, "delegation")
-        if protected:
+        mapped = [
+            a for a in group if a.opportunity or a.taxonomy or a.mapping_source == "ai"
+        ]
+        if mapped:
+            auto = auto and not any(a.automation is False for a in past)
+            delegate = delegate and not any(a.delegation is False for a in past)
+        choice = (
+            max(mapped, key=lambda a: (a.day, a.id)).opportunity if mapped else None
+        )
+        if choice == "NONE" and not protected:
+            continue
+        if protected or choice == "PROTECT":
+            protected = True
             action = "PROTECT"
+        elif mapped:
+            action = choice if choice in SOLUTIONS else "INVESTIGATE"
+            if action in ("AUTOMATE", "DELEGATE") and not (
+                auto if action == "AUTOMATE" else delegate
+            ):
+                action = "INVESTIGATE"
+            if action == "INVESTIGATE" and not (
+                friction or auto or delegate or len(past) > 1 or choice == "INVESTIGATE"
+            ):
+                continue
         elif delegate:
             action = "DELEGATE"
         elif auto:
@@ -375,7 +400,7 @@ def opportunities(rows, day, cfg):
         signalled = bool(
             friction or auto or delegate or action in ("ELIMINATE", "PROTECT")
         )
-        if not signalled:
+        if not signalled and not mapped:
             action = "INVESTIGATE"
         known = conservative(samples, first, day, cfg.zone)
         recurring = sum(1 for _ in evidence(past)) > 1

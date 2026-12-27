@@ -64,6 +64,7 @@ class Activity(BaseModel):
     modified: AwareDatetime | None = None
     mapping_source: str = "local"
     taxonomy: str | None = None
+    opportunity: str | None = None
     participation: str | None = None
     domains: list[str] = Field(default_factory=list)
 

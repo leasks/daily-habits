@@ -51,7 +51,7 @@ def extract(text):
 
 
 def protected(a):
-    return a.enjoyment or a.perceived_value == "protected"
+    return a.enjoyment or a.perceived_value == "protected" or a.opportunity == "PROTECT"
 
 
 def supported(rows, key):

@@ -249,7 +249,7 @@ def patterns(c, day, arg):
         return "Use /insights week or month, or /insights helpful|dismiss|reset ID."
     start = day - timedelta(days=29 if arg == "month" else 6)
     rows = c.execute(
-        """SELECT id,topic,day,title,frustration,delegation,enjoyment FROM activities
+        """SELECT id,topic,day,title,frustration,delegation,enjoyment,perceived_value,opportunity,taxonomy FROM activities
      WHERE source_type IN ('text','voice','workday') AND NOT cancelled AND status IN ('CONFIRMED','OBSERVED')
      AND day BETWEEN %s AND %s ORDER BY day DESC,id DESC LIMIT 500""",
         (start, day),
@@ -266,8 +266,19 @@ def patterns(c, day, arg):
         if feedback == "dismiss":
             continue
         friction = sum(bool(a["frustration"]) for a in items)
-        if not any(a["delegation"] is False or a["enjoyment"] for a in items) and (
-            any(a["delegation"] for a in items) or topic == "reporting" or friction >= 2
+        mapped = [a for a in items if a["taxonomy"]]
+        if not any(
+            a["delegation"] is False
+            or a["enjoyment"]
+            or a["perceived_value"] == "protected"
+            or a["opportunity"] == "PROTECT"
+            for a in items
+        ) and (
+            (mapped[0]["opportunity"] == "DELEGATE" and mapped[0]["delegation"])
+            if mapped
+            else any(a["delegation"] for a in items)
+            or topic == "reporting"
+            or friction >= 2
         ):
             thought = "Perhaps preparation can be shared. Trial a handover and measure review effort."
         elif sum(bool(a["enjoyment"]) for a in items) >= 2:
@@ -296,7 +307,12 @@ def patterns(c, day, arg):
         matches = [
             r
             for r in rows
-            if words.intersection(re.findall(r"\b\w{5,}\b", r["title"].casefold()))
+            if words.intersection(
+                re.findall(
+                    r"\b\w{5,}\b",
+                    (r["topic"] if r["taxonomy"] else r["title"]).casefold(),
+                )
+            )
         ]
         if words and len({a["day"] for a in rows}) >= 2:
             detail = (

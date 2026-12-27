@@ -1,7 +1,7 @@
 from pathlib import Path
 
-VERSION = "0.10.1"
-SCHEMA = 15
+VERSION = "0.10.2"
+SCHEMA = 16
 
 
 def version():
