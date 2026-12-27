@@ -145,3 +145,9 @@ fitness-import-demo:
 .PHONY: ai-first-demo
 ai-first-demo:
 	scripts/disposable.sh -s tests/test_semantic.py -k test_demo
+
+.PHONY: ai-first-acceptance ai-first-check
+ai-first-acceptance:
+	@scripts/disposable.sh tests/test_patch.py tests/test_semantic.py tests/test_ten.py tests/test_time_patch.py tests/test_chair.py && echo 'PASS · synthetic AI First acceptance' || { echo 'FAIL · see pytest details'; exit 1; }
+ai-first-check:
+	@$(PY) -m app.first_check

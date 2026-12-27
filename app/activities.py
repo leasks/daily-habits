@@ -710,6 +710,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         )
     if cmd == "/status":
         row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue)+(SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}'::jsonb) AS waiting,
+         (SELECT count(*) FROM conversation_turns WHERE subject ? 'unresolved') AS pending,
             (SELECT sum(estimated_usd) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS estimate,
             (SELECT coalesce(sum(CASE WHEN completed AND estimated_usd>0 THEN estimated_usd ELSE reserved_usd END),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
         metrics = c.execute(
@@ -721,7 +722,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         latency = c.execute(
             "SELECT round(avg(latency_ms)) ms FROM conversation_turns WHERE occurred>now()-interval '24 hours'"
         ).fetchone()["ms"]
-        return f"{polling.status(c, cfg)}\n{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'} · workday {'on' if cfg.workday_enabled else 'off'}\n{correspondence.status(c, cfg, day)}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · USD {row['cost']} held or priced today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
+        return f"{polling.status(c, cfg)}\n{version()} · {memory.mode(c, cfg, day)} · AI {'configured' if cfg.openai_api_key and cfg.daily_budget else 'disabled'} · calendar {'configured' if cfg.calendar_include or cfg.ics_subscription_url else 'off'} · workday {'on' if cfg.workday_enabled else 'off'}\n{correspondence.status(c, cfg, day)}\n{metrics['calls']} calls · {metrics['incomplete']} incomplete · {fallbacks} fallbacks · handling {latency or 0} ms\n{cfg.transport} · {row['waiting']} awaiting interpretation · {row['pending']} /pending · USD {row['cost']} held or priced today (UTC) · priced requests estimate USD {row['estimate'] if row['estimate'] is not None else 'unknown'}"
     if cmd == "/remind":
         if not re.fullmatch(r"#?[0-9]{1,18}", arg):
             return "Which commitment? Try “remind me about #12”."
