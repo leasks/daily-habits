@@ -64,6 +64,13 @@ def payload(cfg, role, text, coach, contract):
                 "schema": (contract or Interpretation).model_json_schema(),
             }
         }
+    if role == "semantic" and contract:
+        # Single-option Literal schemas use const. Keep the same enum shape as larger taxonomies.
+        for node in body["text"]["format"]["schema"]["$defs"].values():
+            for prop in node["properties"].values():
+                for option in prop.get("anyOf", [prop]):
+                    if "const" in option:
+                        option["enum"] = [option.pop("const")]
     return body
 
 
@@ -231,12 +238,14 @@ async def request(
         ):
             if authorise:
                 with transaction(conn, cfg) as c:
-                    if not authorise(c):
+                    permitted = authorise(c)
+                    if not permitted:
                         c.execute(
                             "DELETE FROM ai_usage WHERE ref=%s AND NOT completed",
                             (key,),
                         )
-                        raise Deferred("private")
+                if not permitted:
+                    raise Deferred("private")
             if audio:
                 response = await client.post(
                     "audio/transcriptions",

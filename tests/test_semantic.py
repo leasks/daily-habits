@@ -34,6 +34,7 @@ def config(**options):
 def observation(text=TEXT, **kw):
     return {
         "quote": text,
+        "opportunity": "UNKNOWN",
         "category": SOFT,
         "kind": "activity",
         "topic": "development",
@@ -61,6 +62,9 @@ def observation(text=TEXT, **kw):
 def decision(*rows, intent="log", **kw):
     return {
         "intent": intent,
+        "context": [],
+        "edit": [],
+        "timer_quote": None,
         "secondary": [],
         "advisers": [],
         "subject": "none",

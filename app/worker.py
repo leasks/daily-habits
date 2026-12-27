@@ -136,7 +136,13 @@ async def process(conn, bot):
                     )
                 else:
                     result = menus.callback(c, payload, stamp, cfg, ref, state)
-                if result:
+                if retry := state.pop("_retry", None):
+                    # Consume the owner callback once. Reuse its update ID through the ordinary async worker.
+                    c.execute(
+                        "UPDATE personal_logs SET payload=jsonb_build_object('text',%s::text),received=%s WHERE update_id=%s",
+                        (f"/interpret {retry} retry", stamp, ref),
+                    )
+                elif result:
                     buttons.build(state)
                     intelligence.mark(c, ref, stamp, "control", "deterministic")
                     memory.record(c, ref, stamp, "", result, state)

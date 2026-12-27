@@ -1,6 +1,7 @@
 """Finite dispatch for validated interpretations. Never route generated text as a command."""
 
 import re
+from datetime import timedelta
 
 from . import (
     adviser_ai,
@@ -43,8 +44,17 @@ def save(c, cfg, ref, source, rows, state, private=False):
         ids.append(a.id)
         buttons.watch(c, state, a.id)
         length = f" · {a.minutes} minutes" if a.minutes else ""
+        detail = ""
+        if a.participation not in (None, "none", "unknown"):
+            detail += " · " + a.participation
+        if memory.mode(c, cfg, a.day) != "quiet":
+            detail += (
+                (" · " + ", ".join(a.domains) if a.domains else "")
+                + (" · enjoyed" if a.enjoyment else "")
+                + (" · included" if a.relation == "inside" else "")
+            )
         lines.append(
-            f"#{a.id} · {a.category}{length} · {a.timing_precision or 'unknown'}"
+            f"#{a.id} · {a.category}{length}{detail} · {a.timing_precision or 'unknown'}"
             + (" · estimated" if a.confidence == "estimated" else "")
             + (" · planned" if a.status == "PLANNED" else "")
         )
@@ -57,10 +67,14 @@ def save(c, cfg, ref, source, rows, state, private=False):
 def controls(c, cfg, text, old, state, day):
     if text == "/pending":
         rows = c.execute(
-            """SELECT ref,subject FROM conversation_turns WHERE subject ? 'unresolved' ORDER BY serial LIMIT 20"""
+            """SELECT ref,subject,count(*) over() n FROM conversation_turns WHERE subject ? 'unresolved' AND occurred>%s ORDER BY serial LIMIT 20""",
+            (authorisation.now() - timedelta(days=min(cfg.raw_days, 7)),),
         ).fetchall()
+        for r in rows:
+            buttons.add(state, ("Review #" + r["ref"], "pending " + r["ref"] + " menu"))
         return (
-            "\n".join(
+            f"{rows[0]['n']} pending · retained up to {min(cfg.raw_days, 7)} days\n"
+            + "\n".join(
                 [f"#{r['ref']} · {r['subject']['failure']}" for r in rows]
                 + ["/interpret ID show · retry · local · category LABEL · dismiss"]
             )
@@ -71,7 +85,7 @@ def controls(c, cfg, text, old, state, day):
         m = re.fullmatch(
             r"/interpret (\d{1,18}) (show|local|dismiss|category (.+))", text
         )
-        if not m or not (turn := semantic.pending(c, m[1])):
+        if not m or not (turn := semantic.pending(c, m[1], cfg)):
             return "Review /pending. Retry needs AI First and an eligible item."
         if m[2] == "show":
             if turn["subject"]["restricted"]:
@@ -97,6 +111,7 @@ def controls(c, cfg, text, old, state, day):
                 )
             ]
         else:
+            state["manual_local"] = True
             try:
                 rows = parsing.parse(turn["message"], turn["occurred"], cfg)
             except ValueError:
@@ -109,6 +124,20 @@ def controls(c, cfg, text, old, state, day):
                 return "Choose a manual category or dismiss. No action taken."
         resolve(c, m[1])
         return save(c, cfg, m[1], turn["subject"]["source"], rows, state, True)
+    if old.get("mapping_edit") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
+        from .activities import change
+
+        if text.lower().strip(" .!") != "yes":
+            return "Left unchanged."
+        if not buttons.current(c, old) or not (a := reconcile.lookup(c, old["ids"][0])):
+            return reconcile.STALE
+        values = old["mapping_edit"]
+        if "category" in values and values["category"] not in parsing.categories(cfg):
+            return reconcile.STALE
+        change(c, a, "mapping", **values)
+        state["ids"] = [a.id]
+        buttons.watch(c, state, a.id)
+        return f"Updated #{a.id}. /undo to reverse."
     if old.get("category_draft") and text.lower().strip(" .!") in (
         "yes",
         "no",
@@ -223,7 +252,7 @@ def apply(c, cfg, out, ref, now, reply, state):
 
     old, subject_hash = semantic.previous(c, cfg, now, reply)
     day = now.astimezone(cfg.zone).date()
-    if out.retry and not semantic.pending(c, out.retry):
+    if out.retry and not semantic.pending(c, out.retry, cfg):
         return "Already resolved or expired."
     if out.scope and (
         subject_hash != out.subject_hash
@@ -237,8 +266,9 @@ def apply(c, cfg, out, ref, now, reply, state):
     if out.reason != "generated":
         if out.retry:
             c.execute(
-                """UPDATE conversation_turns SET subject=jsonb_set(subject,'{failure}',to_jsonb(%s::text)) WHERE ref=%s""",
-                (out.reason, out.retry),
+                """UPDATE conversation_turns SET subject=jsonb_set(subject,'{failure}',to_jsonb(%s::text)) ||
+                CASE WHEN %s THEN '{"restricted":true}'::jsonb ELSE '{}'::jsonb END WHERE ref=%s""",
+                (out.reason, out.reason == "private", out.retry),
             )
         else:
             state.update(
@@ -247,7 +277,16 @@ def apply(c, cfg, out, ref, now, reply, state):
                 source=out.source,
                 failure=out.reason,
             )
-        return f"Observation pending #{out.retry or ref} · {out.reason.replace('_', ' ')}. No classification or advice applied. /pending"
+        info = pending_options(c, cfg, state, out.retry) if out.retry else ""
+        if not out.retry:
+            info = pending_options(
+                c, cfg, state, str(ref), {"occurred": out.occurred, "subject": state}
+            )
+        return (
+            info
+            + "\n"
+            + f"Observation pending #{out.retry or ref} · {out.reason.replace('_', ' ')}. No classification or advice applied. /pending"
+        )
     # Keep the crash-recovery result only until the owner's turn is committed.
     c.execute(
         "UPDATE ai_usage SET result=NULL WHERE role='semantic' AND split_part(ref,'/',1)=%s",
@@ -275,8 +314,6 @@ def apply(c, cfg, out, ref, now, reply, state):
             )
         return receipt
     if intent in ("today", "week", "yesterday"):
-        from datetime import timedelta
-
         return activities.report(
             c,
             day - timedelta(days=int(intent == "yesterday")),
@@ -322,6 +359,39 @@ def apply(c, cfg, out, ref, now, reply, state):
         ):
             return reconcile.UNKNOWN
         row = out.rows[0]
+        if pick.edit and len(out.rows) == 1 and set(pick.edit) != {"minutes"}:
+            changes = {}
+            if "category" in pick.edit and row.category:
+                changes["category"] = row.category
+            if "domains" in pick.edit:
+                changes["domains"] = row.domains
+            if "sport" in pick.edit:
+                changes["participation"] = row.participation
+                domains = [
+                    k for k in changes.get("domains", a.domains) if k != "fitness"
+                ]
+                changes["domains"] = domains + (
+                    [] if row.participation in ("none", "unknown") else ["fitness"]
+                )
+            if (
+                "domains" in pick.edit
+                and "sport" not in pick.edit
+                and a.participation not in (None, "none", "unknown")
+                and "fitness" not in changes["domains"]
+            ):
+                return "Confirm the sport as well before removing fitness."
+            if "completion" in pick.edit:
+                changes["status"] = row.status
+            if "minutes" in pick.edit:
+                if not row.minutes or a.start_at or a.estimate_start or a.relation:
+                    return "Review linked or placed times with /edit."
+                changes.update(minutes=row.minutes, confidence=row.confidence)
+            if not changes or not reconcile.compatible(c, a.model_copy(update=changes)):
+                return "Review with /edit."
+            detail = " · ".join(f"{k} {v}" for k, v in changes.items())
+            state.update(mapping_edit=dict(changes, mapping_source="owner"), ids=[a.id])
+            buttons.watch(c, state, a.id)
+            return f"Change #{a.id} · {detail}? Reply yes or no."
         if not row.minutes and row.category:
             state.update(ids=[a.id], category_draft=[a.id, row.category])
             buttons.watch(c, state, a.id)
@@ -355,21 +425,56 @@ def apply(c, cfg, out, ref, now, reply, state):
             cfg,
             question=f"Change #{a.id} to {row.minutes} minutes?",
         )
-    if intent == "finish":
+    if intent in (
+        "finish",
+        "finish_ago",
+        "finish_after",
+        "cancel_timer",
+        "change_timer",
+    ):
         rows = c.execute(
             "SELECT * FROM activities WHERE kind='running' AND NOT cancelled AND source_type IN ('voice','text') FOR UPDATE"
         ).fetchall()
         if (
             len(rows) != 1
             or not rows[0]["start_at"]
-            or not 60 <= (now - rows[0]["start_at"]).total_seconds() <= 43200
+            or (
+                intent != "cancel_timer"
+                and not 0 <= (now - rows[0]["start_at"]).total_seconds() <= 43200
+            )
             or old.get("promise")
             or (old.get("ids") and old["ids"] != [rows[0]["id"]])
             or not buttons.current(c, old)
         ):
             return "Which timer? Check /today."
         a = parsing.Activity.model_validate(rows[0])
-        span = timing.interval(a.start_at, now, cfg.zone, "relative")
+        if intent == "cancel_timer":
+            activities.change(c, a, "cancel timer", cancelled=True)
+            return f"Cancelled timer #{a.id}. /undo to reverse."
+        if intent == "change_timer":
+            row = out.rows[0]
+            if row.participation in ("none", "unknown"):
+                return "Which sport? No change made."
+            activities.change(
+                c,
+                a,
+                "change sport",
+                participation=row.participation,
+                domains=list(dict.fromkeys([*a.domains, "fitness"])),
+                mapping_source="owner",
+            )
+            state["ids"] = [a.id]
+            buttons.watch(c, state, a.id)
+            return f"Timer #{a.id} · {row.participation}. /undo to reverse."
+        end = now
+        if pick.timer_quote:
+            from .quantity import quantity
+
+            delta = timedelta(minutes=quantity(pick.timer_quote))
+            end = a.start_at + delta if intent == "finish_after" else now - delta
+        if end > now or end - a.start_at < timedelta(minutes=1):
+            return "Check the finish time. Timer unchanged."
+        span = timing.interval(a.start_at, end, cfg.zone, "relative")
         if not reconcile.compatible(c, a.model_copy(update=span)):
             return "Check the linked times first with /edit."
         activities.change(c, a, "finish", kind="activity", **span)
@@ -398,3 +503,111 @@ def apply(c, cfg, out, ref, now, reply, state):
     if intent == "reminder":
         return "Check /commitments and use /remind with the commitment number and time. Nothing scheduled."
     return "Please confirm the details with an explicit /log command. No commitment created."
+
+
+def pending_options(c, cfg, state, ref, turn=None):
+    from .intelligence import mode
+
+    turn = turn or semantic.pending(c, ref, cfg)
+    if not turn:
+        return "Already resolved or expired."
+
+    def add(label, action):
+        buttons.add(state, (label, f"pending {ref} {action}"))
+
+    if not turn["subject"]["restricted"]:
+        from .ai import spending
+
+        costs = spending(c)
+        if (
+            costs["today"] + cfg.request_reserve <= cfg.daily_budget
+            and (
+                not cfg.monthly_budget
+                or costs["month"] + cfg.request_reserve <= cfg.monthly_budget
+            )
+            and (
+                not cfg.conversation_daily_cap
+                or costs["conversation"] + cfg.request_reserve
+                <= cfg.conversation_daily_cap
+            )
+            and mode(c, cfg) == "ai_first"
+            and cfg.openai_api_key
+            and cfg.daily_budget
+            and cfg.input_usd_per_million
+            and cfg.output_usd_per_million
+        ):
+            add("Retry AI · paid", "retry")
+        add("Review original", "show")
+    else:
+        add("Record workout", "workout")
+        if cfg.workday_enabled and specialists.enabled(cfg, "work"):
+            add("Review Workday locally", "work")
+    add("Choose category", "categories")
+    add("Interpret locally", "local")
+    add("Review later", "later")
+    add("Dismiss", "dismiss")
+    expiry = turn["occurred"] + timedelta(days=min(cfg.raw_days, 7))
+    return f"#{ref} · {turn['subject']['failure']} · expires {expiry.astimezone(cfg.zone):%d %b %H:%M}"
+
+
+def pending_action(c, cfg, state, value, now):
+    ref, _, action = value.partition(" ")
+    turn = semantic.pending(c, ref, cfg)
+    if not turn:
+        return "Already resolved or expired."
+    day = now.astimezone(cfg.zone).date()
+    if action == "menu":
+        return pending_options(c, cfg, state, ref)
+    if action == "later":
+        return "Kept in /pending until expiry."
+    if action == "retry":
+        if turn["subject"]["restricted"]:
+            return "Private item."
+        state["_retry"] = ref
+        return "Retry requested."
+    if action == "work":
+        if not (cfg.workday_enabled and specialists.enabled(cfg, "work")):
+            return "Workday review unavailable."
+        reports = specialists.consult(c, cfg, day, ["work"])
+        if not reports:
+            return "Workday review unavailable."
+        resolve(c, ref)
+        return reports[0].observation
+    if action == "categories":
+        for label in parsing.categories(cfg)[:90]:
+            buttons.add(state, (label, f"pending {ref} category {label}"))
+        return "Choose the primary category for one local observation."
+    if action == "workout":
+        for sport in ("run", "walk", "ride", "swim", "football", "gym"):
+            buttons.add(state, (sport.title(), f"pending {ref} sport {sport}"))
+        return "Choose the completed workout. No provider data will be fetched."
+    if action.startswith("sport "):
+        sport = action.split()[1]
+        labels = parsing.categories(cfg)
+        if "Health and energy" not in labels:
+            return "Select your custom category first, then /correct ID sport " + sport
+        row = parsing.Activity(
+            day=turn["occurred"].astimezone(cfg.zone).date(),
+            title="Manual " + sport,
+            category="Health and energy",
+            mapping_source="owner",
+            participation=sport,
+            domains=["fitness"],
+            taxonomy=semantic.fingerprint(cfg),
+        )
+        resolve(c, ref)
+        result = save(c, cfg, ref, turn["subject"]["source"], [row], state, True)
+    else:
+        result = controls(c, cfg, f"/interpret {ref} {action}", {}, state, day)
+    if action == "show":
+        pending_options(c, cfg, state, ref)
+    if state.get("ids"):
+        aid = state["ids"][0]
+        if len(state["ids"]) == 1:
+            row = reconcile.lookup(c, aid)
+            if row and row.minutes is None and not row.start_at:
+                buttons.add(state, ("Enter duration", f"ask_minutes {aid}"))
+        buttons.add(state, ("Edit details", f"edit {aid}"))
+        buttons.offer_undo(c, state, aid)
+        result += f"\nSet duration with /correct {aid} followed by minutes."
+    return result
