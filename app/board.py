@@ -63,7 +63,28 @@ def current(c, cfg, day):
 
 
 def objective(c, key):
-    return memory.pref(c, "adviser:" + key)
+    row = c.execute(
+        "SELECT content FROM knowledge WHERE kind='goal' AND adviser=%s AND active AND confidence='confirmed' AND (expires IS NULL OR expires>=current_date) ORDER BY verified_at DESC,id DESC LIMIT 1",
+        (key,),
+    ).fetchone()
+    return row["content"] if row else memory.pref(c, "adviser:" + key)
+
+
+def display(m, allowed):
+    return [
+        [i, reasoning.digest(p)]
+        for i, p in enumerate(m["choices"], 1)
+        if p["key"] in allowed
+    ]
+
+
+def actionable(p):
+    return (
+        bool(p["text"].strip())
+        and "?" not in p["text"]
+        and p["text"] != "Choose one goal to protect."
+        and p.get("type", "action") == "action"
+    )
 
 
 def rank(reports, previous, goals):
@@ -293,6 +314,7 @@ def render(c, cfg, day, m, state=None, *, review=False):
             f"What would you like to achieve in {key} this week? Reply, dismiss or ask later."
         )
     if state is not None:
+        state["display"] = display(m, allowed)
         state["meeting"] = [m["week"], m["revision"]]
         state["advisers"] = [p["key"] for p in m["choices"] if p["key"] in allowed]
         if review:
@@ -350,7 +372,27 @@ def callback(c, cfg, day, old, state, value):
         key, prior, value = old["goal_draft"]
         if not enabled(cfg, key) or objective(c, key) != prior:
             return "Preference changed. Please review it again."
-        remember(c, ":adviser:" + key, value)
+        if value:
+            gid = memory.store(c, "goal", value, day)
+            if not c.execute(
+                "UPDATE knowledge SET adviser=%s,review_on=%s,confidence='confirmed' WHERE id=%s AND active AND NOT shareable RETURNING id",
+                (key, day + 7 * DAY, gid),
+            ).fetchone():
+                raise ValueError
+            state["goal_targets"] = [
+                [
+                    gid,
+                    c.execute(
+                        "SELECT revision FROM knowledge WHERE id=%s", (gid,)
+                    ).fetchone()["revision"],
+                ]
+            ]
+        elif prior:
+            c.execute(
+                "UPDATE knowledge SET active=false,shareable=false,goal_outcome='paused',revision=revision+1 WHERE kind='goal' AND adviser=%s AND content=%s",
+                (key, prior),
+            )
+        remember(c, ":adviser:" + key, "")
         return "Saved locally." if value else "Objective removed."
     if value in ("previous", "preview", "details", "review"):
         return respond(c, cfg, day, "/board " + value, state)
@@ -370,6 +412,12 @@ def callback(c, cfg, day, old, state, value):
         return "Meeting changed or expired. Open /board."
     action, i = value.split()
     p = m["choices"][int(i) - 1]
+    if action == "accept" and (
+        not actionable(p)
+        or p["status"] not in ("proposed", "deferred")
+        or old.get("display") != display(m, visible(c, cfg, day))
+    ):
+        return "Please reopen /board and select a current action."
     if review and (
         action not in ("start", "complete", "withdraw", "remind", "cancel")
         or p["status"] not in ("accepted", "in progress")

@@ -63,7 +63,9 @@ def render(c, cfg, now, name, state, save=False):
             if not holidays.active(c, day)["away"]:
                 for r in promises.opened(c):
                     if (
-                        r["review_on"] == day
+                        r["review_on"]
+                        and r["review_on"] <= day
+                        and (not r["last_review"] or r["last_review"] < r["review_on"])
                         and not r["muted"]
                         and not r["waiting"]
                         and not r["reminder_at"]
@@ -71,7 +73,11 @@ def render(c, cfg, now, name, state, save=False):
                         and name == "evening"
                     ):
                         body += f"\nReview · {r['title'][:90]} — complete, adjust or leave open? /commitments"
-                        break
+                        state.setdefault("checks", []).append(
+                            [r["id"], str(r["review_on"])]
+                        )
+                        if len(state["checks"]) >= 3:
+                            break
         meetings = board.history(c, 1)
         if meetings and meetings[0]["week"] == str(
             day - ((day.weekday() - cfg.board_day) % 7) * board.DAY

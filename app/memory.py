@@ -180,7 +180,7 @@ def manage(c, cfg, day, text, old, state):
             )
             for r in rows
         ]
-        if s == "/goals":
+        if s in ("/goals", "/memory"):
             state["goal_targets"] = [
                 [r["id"], r["revision"]] if r["kind"] == "goal" else None
                 for r in rows[:3]

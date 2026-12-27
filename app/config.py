@@ -69,6 +69,10 @@ class Settings(BaseModel):
     adviser_question_context: Literal["intent_only", "screened_personal"] = (
         "intent_only"
     )
+    planning_ai_enabled: bool = False
+    council_ai_enabled: bool = False
+    professional_questions: bool = False
+    evaluation_max_usd: Decimal = Field(default=0, ge=0)
     board_ai_enabled: bool = False
     adviser_context_mode: Literal["aggregates", "approved_personal"] = "aggregates"
     board_context_mode: Literal["aggregates", "approved_personal"] = "aggregates"

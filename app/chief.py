@@ -223,6 +223,18 @@ def write(c, cfg, now, out, op, key, old, state):
     kind = op.kind
     if title and (title not in out.message or len(title) > 450):
         raise ValueError
+    if kind == "resume_goal":
+        targets = old.get("goal_targets", [])
+        idx = INDEX.get(op.subject, -1)
+        if not 0 <= idx < len(targets) or not targets[idx]:
+            raise ValueError
+        gid, rev = targets[idx]
+        if not c.execute(
+            "UPDATE knowledge SET active=true,goal_outcome=NULL,revision=revision+1,shareable=false WHERE id=%s AND revision=%s AND goal_outcome='paused' AND (expires IS NULL OR expires>=%s) RETURNING id",
+            (gid, rev, day),
+        ).fetchone():
+            raise ValueError
+        return gid, "Goal resumed. Check /goals.", "completed"
     if kind in ("pause_goal", "abandon_goal", "achieve_goal"):
         targets = old.get("goal_targets", [])
         idx = INDEX.get(
@@ -459,6 +471,10 @@ def execute(c, cfg, now, out, ref, old, state):
     lines = []
     ids = []
     state["operations"] = []
+    if len(out.decision.operations) > 1 and any(
+        op.kind.endswith("_board") for op in out.decision.operations
+    ):
+        return "No changes. Select the exact priorities in /board first."
     for i, op in enumerate(out.decision.operations):
         key = f"{ref}:chief:{i}"
         draft = {}
@@ -525,12 +541,33 @@ def meeting(c, cfg, day, op, old, state, title):
         if op.kind != "later":
             remember(c, ":discovery:" + domain, op.kind)
     else:
+        shown = board.display(m, allowed)
+        if not shown or old.get("display") != shown:
+            raise ValueError
+        requested = op.selection or [op.subject]
+        if requested == ["whole"] and op.subject == "none":
+            indices = [
+                i for i, _ in shown if m["choices"][i - 1]["status"] == "proposed"
+            ]
+        elif requested == ["previous"]:
+            indices = [
+                old.get("selected") or (shown[0][0] if len(shown) == 1 else None)
+            ]
+        else:
+            if any(k not in INDEX or INDEX[k] >= len(shown) for k in requested):
+                raise ValueError
+            indices = [shown[INDEX[k]][0] for k in requested]
+        if len(set(indices)) != len(indices) or any(
+            i not in dict(shown) for i in indices
+        ):
+            raise ValueError
         selected = []
-        for i, p in enumerate(m["choices"]):
-            if p["key"] not in allowed or p["status"] != "proposed":
-                continue
-            if op.subject in INDEX and INDEX[op.subject] != i:
-                continue
+        for i in indices:
+            p = m["choices"][i - 1]
+            if p["status"] != "proposed" and not (
+                op.kind == "defer_board" and p["status"] == "accepted"
+            ):
+                raise ValueError
             if op.kind == "amend_board":
                 if not title or len(title) > 160 or op.subject not in INDEX:
                     raise ValueError
@@ -539,17 +576,33 @@ def meeting(c, cfg, day, op, old, state, title):
                 p["text"] = title
                 p.setdefault("changes", []).append([str(day), title, None])
             elif op.kind == "agree_board":
+                if not board.actionable(p):
+                    raise ValueError
                 p["status"] = "accepted"
                 p["review"] = p.get("review") or str(day + 7 * DAY)
+            elif op.kind == "defer_board":
+                p["status"] = "deferred"
             else:
                 raise ValueError
             p["events"].append([str(day), op.kind])
             selected.append(p["text"])
         if not selected:
             raise ValueError
+        state["display"] = board.display(m, allowed)
+        if len(indices) == 1:
+            state["selected"] = indices[0]
         reply = (
-            "Agreed · " if op.kind == "agree_board" else "Revised proposal · "
-        ) + " / ".join(selected)
+            (
+                "Deferred · "
+                if op.kind == "defer_board"
+                else "Agreed · "
+                if op.kind == "agree_board"
+                else "Revised proposal · "
+            )
+            + " / ".join(selected)
+            + "\n"
+            + "\n".join(board.decisions(m, allowed))
+        )
     m["revision"] += 1
     board.save(c, m)
     if board.current(c, cfg, day) != m:

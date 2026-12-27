@@ -540,6 +540,16 @@ async def deliver(conn, bot, stats=None):
             else:
                 if (row["turn_ref"] or "").startswith("job:"):
                     proactive.delivered(c, row["turn_ref"], datetime.now(UTC))
+                    turn = c.execute(
+                        "SELECT subject FROM conversation_turns WHERE ref=%s",
+                        (row["turn_ref"],),
+                    ).fetchone()
+                    for aid, due in turn["subject"].get("checks", []) if turn else []:
+                        day = datetime.now(UTC).astimezone(bot.cfg.zone).date()
+                        c.execute(
+                            "UPDATE commitments SET last_review=%s,review_on=CASE WHEN review_interval IS NULL THEN review_on ELSE %s::date+review_interval END WHERE activity_id=%s AND review_on=%s AND NOT done",
+                            (day, day, aid, due),
+                        )
                 c.execute(
                     "UPDATE reply_metrics SET delivered=now() WHERE ref=%s",
                     (row["turn_ref"],),

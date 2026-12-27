@@ -189,6 +189,13 @@ def prepare(c, cfg, day, scope):
     ]
     if role == "board" and scope.get("discovery") in data["roles"]:
         data["discovery"] = scope["discovery"]
+    if (
+        role == "adviser"
+        and scope.get("question")
+        and set(scope["keys"]) & {"work", "engineering"}
+        and not cfg.professional_questions
+    ):
+        return "permission", None
     if role == "adviser" and cfg.adviser_question_context == "screened_personal":
         if scope.get("question") and not semantic.restricted(scope["question"]):
             data["question"] = scope["question"]
@@ -270,9 +277,9 @@ def stage(c, cfg, day, state, role, intent, *, question="", old=None):
     if role == "adviser" and cfg.adviser_question_context == "screened_personal":
         if (
             question
-            and len(question) <= 360
+            and len(question) <= 1800
             and not semantic.restricted(question)
-            and not set(keys) & {"work", "engineering"}
+            and (not set(keys) & {"work", "engineering"} or cfg.professional_questions)
         ):
             scope["question"] = question
         if (
@@ -340,7 +347,11 @@ def validate(out, data):
         )
     ):
         raise ValueError
-    if len(pick.reasoning) > 5 or (not pick.reasoning and not pick.question):
+    if (
+        sum(len(x.text) for x in pick.reasoning) > 3200
+        or len(pick.reasoning) > 8
+        or (not pick.reasoning and not pick.question)
+    ):
         raise ValueError
     for item in pick.reasoning:
         if (
@@ -360,7 +371,7 @@ def validate(out, data):
             and "fitness" not in item.references
         ):
             raise ValueError
-        if not item.text.strip() or len(item.text) > 350:
+        if not item.text.strip() or len(item.text) > 1600:
             raise ValueError
     if pick.question and (not pick.question.endswith("?") or len(pick.question) > 200):
         raise ValueError
@@ -369,7 +380,10 @@ def validate(out, data):
         *((p.kind, p.text) for p in pick.reasoning),
     ]:
         # Only proposals may contain quantities. No personal measurements or history.
-        checked = value
+        from .claims import proposed
+
+        proposed(value)
+        checked = value.replace("\n", " ")
         if kind in ("programme", "recommendation", "option"):
             if re.search(
                 r"\b(?:last week|yesterday|previously|completed|recorded|weighed|measured|diagnosed|mg|dose|you (?:did|ran|trained|lifted))\b",
@@ -380,7 +394,7 @@ def validate(out, data):
             checked = re.sub(
                 r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|an?) (?=minutes?|hours?|seconds?)",
                 "",
-                re.sub(r"\d", "", value),
+                re.sub(r"\d", "", checked),
                 flags=re.IGNORECASE,
             )
         if (

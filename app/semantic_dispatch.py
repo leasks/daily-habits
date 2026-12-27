@@ -66,6 +66,29 @@ def save(c, cfg, ref, source, rows, state, private=False):
 
 
 def controls(c, cfg, text, old, state, day):
+    if old.get("goal_draft") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
+        return (
+            board.callback(c, cfg, day, old, state, "goal")
+            if text.lower().strip(" .!") == "yes"
+            else "No goal saved."
+        )
+    if m := re.fullmatch(
+        r"/monitor (\d{1,18}) (stop|snooze|every)(?: ([1-9]\d?))?", text
+    ):
+        n = int(m[3] or 7)
+        if (
+            n <= 90
+            and c.execute(
+                "UPDATE commitments SET review_on=%s,review_interval=%s,last_review=NULL WHERE activity_id=%s AND NOT done RETURNING review_on",
+                (
+                    None if m[2] == "stop" else day + timedelta(days=n),
+                    n if m[2] == "every" else None,
+                    int(m[1]),
+                ),
+            ).fetchone()
+        ):
+            return "Review updated. Check /commitments."
+        return "Check the commitment and use 1–90 days."
     if text == "/pending":
         rows = c.execute(
             """SELECT ref,subject,count(*) over() n FROM conversation_turns WHERE subject ? 'unresolved' AND occurred>%s ORDER BY serial LIMIT 20""",
@@ -207,7 +230,7 @@ def advise(c, cfg, day, out, old, state):
             keys = [item["key"]]
             if keys[0] not in board.visible(c, cfg, day):
                 return "This priority is unavailable."
-            state.update(meeting=old["meeting"], selected=i)
+            state.update(meeting=old["meeting"], selected=i, display=old.get("display"))
             intro = f"Priority {i} · {item['text']} · {item['reason']}\n"
         elif (
             pick.subject in ("first", "second", "third")

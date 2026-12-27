@@ -74,7 +74,10 @@ def operational(text):
 
 
 def guard(output, packet, cfg):
+    from .claims import proposed
+
     a = Answer.model_validate(output)
+    proposed(a.reply)
     # A refusal in the selected evidence vetoes actionable suggestions even on follow-up.
     for key, value in packet["evidence"].items():
         if (
