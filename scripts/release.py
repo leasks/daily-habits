@@ -151,7 +151,7 @@ def pin(target):
     sha = output("git", "rev-parse", "FETCH_HEAD^{commit}")
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
-        'VERSION = "0.10.2"' in metadata and "SCHEMA = 16" in metadata,
+        'VERSION = "0.11.0"' in metadata and "SCHEMA = 17" in metadata,
         "Expected a compatible Day 10 release",
     )
     return sha
@@ -165,7 +165,7 @@ def plan(command, target):
     )
     sha = pin(target)
     installed = version()
-    print("Installed", installed, "\nProposed", sha, "0.10.2 · schema 16")
+    print("Installed", installed, "\nProposed", sha, "0.11.0 · schema 17")
     previous = installed.split()[0]
     if re.fullmatch("[a-f0-9]{40}", previous):
         run("git", "diff", "--stat", previous, sha)
@@ -213,6 +213,9 @@ def plan(command, target):
                 "app/semantic.py",
                 "app/quantity.py",
                 "sql/migrations/016_opportunity.sql",
+                "app/chief.py",
+                "app/roles.py",
+                "sql/migrations/017_chief.sql",
                 "app/semantic_dispatch.py",
                 "app/authorisation.py",
                 "app/time_demo.py",
@@ -329,13 +332,13 @@ def checks(root, required_schema=None):
     require(int(psql("SHOW server_version_num")) >= 140000, "PostgreSQL 14+ required")
     schema = int(psql("SELECT max(version) FROM aurora_versions"))
     require(
-        schema in (8, 9, 10, 11, 12, 13, 14, 15, 16)
+        schema in (8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
         and (
             required_schema is None
             or schema == required_schema
             or (
-                required_schema in (10, 11, 12, 13, 14, 15)
-                and required_schema < schema <= 16
+                required_schema in (10, 11, 12, 13, 14, 15, 16)
+                and required_schema < schema <= 17
             )
         ),
         "Incompatible schema. Stop and review migrations.",
@@ -397,12 +400,15 @@ def health(expected):
         or "SCHEMA = 13" in metadata
         or "SCHEMA = 14" in metadata
         or "SCHEMA = 15" in metadata
-        or "SCHEMA = 16" in metadata,
+        or "SCHEMA = 16" in metadata
+        or "SCHEMA = 17" in metadata,
         "Unknown installed code",
     )
     checks(
         LIVE,
-        16
+        17
+        if "SCHEMA = 17" in metadata
+        else 16
         if "SCHEMA = 16" in metadata
         else 15
         if "SCHEMA = 15" in metadata
@@ -459,7 +465,13 @@ def install(root):
 
 
 def rollback_compatible():
-    return psql("SELECT max(version) FROM aurora_versions") in ("13", "14", "15", "16")
+    return psql("SELECT max(version) FROM aurora_versions") in (
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+    )
 
 
 def rotate(candidate, previous, enabled, migrate):
@@ -577,13 +589,13 @@ def apply(args):
             files(candidate)["requirements.txt"] == before["requirements.txt"],
             "Dependencies changed",
         )
-        label = sha + " 0.10.2"
+        label = sha + " 0.11.0"
     else:
         candidate = STORE / (STORE / "previous").read_text().strip()
         require(
             candidate.parent == STORE
             and candidate.name.endswith("-previous")
-            and schema == 16
+            and schema == 17
             and (candidate / "app/version.py").is_file(),
             "Review rollback compatibility",
         )
@@ -610,7 +622,7 @@ def apply(args):
     print("Snapshot", previous, "· previously active", enabled, flush=True)
     rotate(candidate, previous, enabled, bool(args))
     (LIVE / "DEPLOYED").write_text(
-        f"{label} deployed={stamp} schema=16 previous={previous.name}\n"
+        f"{label} deployed={stamp} schema=17 previous={previous.name}\n"
     )
     (STORE / "previous").write_text(previous.name + "\n")
     print("Verified", version())
@@ -621,7 +633,7 @@ if __name__ == "__main__":
         action = sys.argv[1]
         if action == "version":
             print(
-                "Aurora 0.10.2 · source",
+                "Aurora 0.11.0 · source",
                 output("git", "rev-parse", "--short", "HEAD")
                 if Path(".git").exists()
                 else "installed files",
