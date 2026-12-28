@@ -433,12 +433,15 @@ def advise(c, cfg, day, out, old, state):
     if pick.tool in ("productivity", "diagnostics"):
         state["tool"] = pick.tool
         if cfg.adviser_question_context != "screened_personal":
+            state["_reason"] = "permission"
             return "Question sharing is off. Check ADVISER_QUESTION_CONTEXT."
         if pick.tool == "diagnostics":
             if keys != ["engineering"] or not cfg.professional_questions:
+                state["_reason"] = "permission"
                 return "Engineering diagnostics require Engineering alone and PROFESSIONAL_QUESTIONS."
             if not cfg.engineering_diagnostics or not cfg.ai_diagnostics_enabled:
-                return "Diagnostic sharing is off. Check ENGINEERING_DIAGNOSTICS and AI_DIAGNOSTICS_ENABLED."
+                state["_reason"] = "permission"
+                return "Diagnostic sharing is off. Check ENGINEERING_DIAGNOSTICS and AI_DIAGNOSTICS_ENABLED. General advice only. Compare first attempts and repairs on the same synthetic questions before changing models."
             if pick.period not in ("", "48 hours", "7 days"):
                 return "Should I check 48 hours or 7 days?"
             state["tool_args"] = {
@@ -447,6 +450,7 @@ def advise(c, cfg, day, out, old, state):
             }
         else:
             if keys != ["strategy"] or not cfg.productivity_context:
+                state["_reason"] = "permission"
                 return "The Strategy time review needs PRODUCTIVITY_CONTEXT. Your activity breakdown remains local."
             try:
                 state["tool_args"] = {
@@ -461,6 +465,7 @@ def advise(c, cfg, day, out, old, state):
         and not cfg.professional_questions
         and cfg.adviser_question_context == "screened_personal"
     ):
+        state["_reason"] = "permission"
         return "Professional advice unavailable. PROFESSIONAL_QUESTIONS is disabled."
     adviser_ai.stage(
         c,

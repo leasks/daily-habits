@@ -1,6 +1,6 @@
 """Bounded read tools. No model strings enter the local command parser."""
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from . import capabilities, diagnostics, holidays, review, specialists, version
 
@@ -153,41 +153,157 @@ def domain_time(c, cfg, day, pick):
 
 
 def diagnostic_summary(c, end, hours):
-    # Never project refs, journal data or arbitrary JSON fields.
+    """Aggregate every attempt. Keep the model-facing breakdown bounded."""
+    from collections import Counter, defaultdict
+    from decimal import Decimal
+
+    end = end.astimezone(UTC)
     start = end - timedelta(hours=hours)
+    totals, reasons, attempts = Counter(), Counter(), Counter()
+    roles = defaultdict(Counter)
+    groups = []
+    cost = Decimal(0)
     rows = c.execute(
-        """SELECT role,model,diagnostic->>'reason' reason,
-        diagnostic->>'repair' repair,count(*) requests,count(*) FILTER(WHERE validated) valid,
+        """SELECT role, model, diagnostic->>'reason' reason, diagnostic->>'repair' repair,
+        count(*) requests,
+        count(*) FILTER(WHERE provider_completed OR completed OR failure='invalid_output') completed,
+        count(*) FILTER(WHERE validated) valid,
         count(*) FILTER(WHERE failure='invalid_output') invalid,
+        count(*) FILTER(WHERE failure='timeout') timeout,
+        count(*) FILTER(WHERE failure='provider_error') provider_error,
+        count(*) FILTER(WHERE failure IS NOT NULL) failed,
+        count(*) FILTER(WHERE NOT provider_completed AND NOT completed AND failure IS NULL) pending,
         sum(input_tokens) inputs,sum(output_tokens) outputs,round(avg(latency_ms)) latency,
         sum(estimated_usd) cost,count(*) FILTER(WHERE estimated_usd IS NULL) unknown_cost
-        FROM ai_usage WHERE created_at>=%s AND created_at<%s AND completed
-        GROUP BY 1,2,3,4 ORDER BY requests DESC,1,2,3,4 LIMIT 41""",
+        FROM ai_usage WHERE created_at>=%s AND created_at<%s
+        GROUP BY 1,2,3,4 ORDER BY requests DESC,1,2,3,4""",
         (start, end),
-    ).fetchall()
-    result = []
-    for row in rows[:40]:
-        row["role"] = row["role"] if row["role"] in diagnostics.ROLES else "other"
-        row["model"] = diagnostics.model(row["model"] or "")
-        row["reason"] = row["reason"] if row["reason"] in diagnostics.CODES else None
-        row["repair"] = {"true": True, "false": False}.get(row["repair"])
-        row["cost"] = str(row["cost"]) if row["cost"] is not None else None
-        row["latency"] = int(row["latency"]) if row["latency"] is not None else None
-        result.append(row)
-    repairs = [r for r in result if r["repair"]]
-    n = sum(r["requests"] for r in repairs)
+    )
+    for row in rows:
+        role = row["role"] if row["role"] in diagnostics.ROLES else "other"
+        reason = row["reason"] if row["reason"] in diagnostics.REASONS else "other"
+        attempt = {"true": "repair", "false": "initial"}.get(row["repair"], "unknown")
+        attempts[attempt] += row["requests"]
+        if row["failed"]:
+            reasons[reason] += row["failed"]
+        for key in (
+            "requests",
+            "completed",
+            "valid",
+            "invalid",
+            "timeout",
+            "provider_error",
+            "failed",
+            "unknown_cost",
+            "pending",
+            "inputs",
+            "outputs",
+        ):
+            totals[key] += int(row[key] or 0)
+        if attempt == "repair":
+            totals["successful_repairs"] += row["valid"]
+            totals["failed_repairs"] += row["failed"]
+        for key in ("requests", "completed", "valid", "invalid"):
+            roles[role][key] += row[key]
+        cost += row["cost"] or 0
+        if len(groups) < 10:
+            groups.append(
+                {
+                    "role": role,
+                    "model": diagnostics.model(row["model"] or ""),
+                    "reason": reason if row["failed"] else None,
+                    "repair": {"true": True, "false": False}.get(row["repair"]),
+                    "requests": row["requests"],
+                    "valid": row["valid"],
+                    "invalid": row["invalid"],
+                    "latency": int(row["latency"])
+                    if row["latency"] is not None
+                    else None,
+                    "cost": str(row["cost"]) if row["cost"] is not None else None,
+                }
+            )
+    for counts in roles.values():
+        counts["validated_percent_of_completed"] = (
+            round(100 * counts["valid"] / counts["completed"], 1)
+            if counts["completed"]
+            else None
+        )
+    n = totals["successful_repairs"] + totals["failed_repairs"]
     return {
         "version": version.VERSION,
         "hours": hours,
+        "from": start.isoformat(),
         "until": end.isoformat(),
-        "units": "model requests, not interactions; mean latency ms, estimated USD",
-        "truncated": len(rows) > 40,
-        "groups": result,
-        "repairs": n,
-        "repair_valid_percent": round(100 * sum(r["valid"] for r in repairs) / n, 1)
+        "units": "model requests, not interactions. Group mean latency ms. USD excludes unknown costs.",
+        "truncated": totals["requests"] > sum(r["requests"] for r in groups),
+        "groups": groups,
+        "roles": dict(roles),
+        "failure_reasons": dict(reasons.most_common(8)),
+        "totals": {
+            k: totals[k]
+            for k in (
+                "requests",
+                "completed",
+                "valid",
+                "invalid",
+                "timeout",
+                "provider_error",
+                "failed",
+                "unknown_cost",
+                "pending",
+                "inputs",
+                "outputs",
+                "successful_repairs",
+                "failed_repairs",
+            )
+        },
+        "estimated_usd": str(cost),
+        "initial": attempts["initial"],
+        "unknown_attempt": attempts["unknown"],
+        "repairs": attempts["repair"],
+        "repair_valid_percent": round(100 * totals["successful_repairs"] / n, 1)
         if n
         else None,
     }
+
+
+def render_diagnostics(report):
+    t = report["totals"]
+    rate = report["repair_valid_percent"]
+    other = t["failed"] - t["invalid"] - t["timeout"] - t["provider_error"]
+    lines = [
+        f"Aurora {report['version']} · {report['hours']} hours ending {report['until'][:16].replace('T', ' ')} UTC",
+        f"{t['requests']} model attempts (including {t['pending']} unresolved). These counts cannot establish user interaction success.",
+        f"{t['completed']} responses · {t['valid']} validated · {t['invalid']} invalid · {t['timeout']} timeouts · {t['provider_error']} provider errors · {other} other failures.",
+        f"{report['initial']} initial · {report['repairs']} repairs · {report['unknown_attempt']} unlabelled.",
+        f"Repairs · {t['successful_repairs']} validated · {t['failed_repairs']} failed"
+        + (
+            f" · {rate}% validated among resolved repairs." if rate is not None else "."
+        ),
+        f"Estimated USD {report['estimated_usd']} · {t['unknown_cost']} attempts without estimates.",
+    ]
+    if report["roles"]:
+        lines.append(
+            "Validated / responses · "
+            + ", ".join(
+                f"{key} {counts['valid']}/{counts['completed']}"
+                + (
+                    f" ({counts['validated_percent_of_completed']}%)"
+                    if counts["completed"]
+                    else ""
+                )
+                for key, counts in sorted(report["roles"].items())
+            )
+        )
+    if report["failure_reasons"]:
+        lines.append(
+            "Leading failure reasons · "
+            + ", ".join(
+                f"{key.replace('_', ' ')} {count}"
+                for key, count in report["failure_reasons"].items()
+            )
+        )
+    return "\n".join(lines)
 
 
 def evidence(c, cfg, scope, roles):

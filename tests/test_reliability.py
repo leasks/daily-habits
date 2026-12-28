@@ -8,7 +8,7 @@ import pytest
 from test_eleven import op, pick, verified
 from test_intelligence import DAY, NOW, turn
 from test_semantic import mock
-from test_twelve import CFG, ENG, EQUIP, consult, packet, response
+from test_twelve import CFG, ENG, consult, packet, response
 
 from app import activities, adviser_ai, db, memory, promises, semantic, tools
 from app.demo import fixture
@@ -208,3 +208,145 @@ async def test_verification_failure(conn, post):
     with db.transaction(conn, CFG) as c:
         assert not promises.opened(c)
         assert memory.recent(c, NOW)["authority_failure"] == "provider_error"
+
+
+def direct(text, statement="5 failures in 6 adviser requests.", role="engineering"):
+    data = {
+        "contract": "direct-v1",
+        "question": statement,
+        "evidence": {role: {}},
+        "record_options": [],
+    }
+    result = adviser_ai.direct_contract(data).model_validate(
+        {"answer": text, "question": "", "records": []}
+    )
+    return adviser_ai.validate(result.model_dump(), data)
+
+
+@pytest.mark.parametrize(
+    "role", ["engineering", "family", "work", "fitness", "strategy", "learning"]
+)
+def test_proposals(role):
+    for text in (
+        "Try 3 sets of 8 reps.",
+        "There are 3 changes worth trying.",
+        "You could try 2 sessions of twenty minutes each.",
+        "You reported 5 failures in 6 adviser requests.",
+        "1. Compare v0.12.1 with v0.12.0.\n2. Aim for 95% over a hundred requests.",
+        "Rest for ninety seconds. Allow half an hour in total.",
+        "If 5 of 10 calls fail, try a shorter response.",
+    ):
+        assert direct(text, role=role)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Aurora rejected 97 of 100 adviser requests yesterday.",
+        "Your failure rate is 93%.",
+        "Yesterday's run lasted 75 minutes.",
+        "You reported 6 failures in 5 adviser requests.",
+        "You reported 5 failures in 6 calls.",
+        "I inspected your source code.",
+        "I reviewed the logs.",
+        "The commitment was saved.",
+        "12 failures across 20 calls.",
+        "Try again, but your validation rate is 98%.",
+        "Your run was thirty minutes.",
+        "You usually exercise twice a week.",
+        "Aurora has saved it.",
+        "I checked your records.",
+    ],
+)
+def test_unsupported(text):
+    with pytest.raises(ValueError):
+        direct(text)
+
+
+async def test_repair_restart(conn, post, monkeypatch):
+    from types import SimpleNamespace
+
+    from app import ai, worker
+
+    class Interrupted(BaseException):
+        pass
+
+    request = ai.request
+
+    async def stop(conn, cfg, key, **kwargs):
+        if key.endswith(":repair"):
+            raise Interrupted
+        return await request(conn, cfg, key, **kwargs)
+
+    post.side_effect = [
+        consult("engineering"),
+        response("Your failure rate is 93%."),
+        response("Try a 95% target."),
+    ]
+    with monkeypatch.context() as m:
+        m.setattr(ai, "request", stop)
+        with pytest.raises(Interrupted):
+            await turn(conn, CFG, 1, ENG)
+    with fixture() as fresh:
+        with db.transaction(fresh, CFG) as c:
+            c.execute("UPDATE personal_logs SET retry_at=now()")
+            row = c.execute(
+                "SELECT result,diagnostic FROM ai_usage WHERE role='adviser'"
+            ).fetchone()
+            assert row["result"] is None and "93" not in str(
+                row["diagnostic"].get("field")
+            )
+        assert await worker.process(fresh, SimpleNamespace(cfg=CFG))
+        with db.transaction(fresh, CFG) as c:
+            assert (
+                "95%"
+                in c.execute("SELECT body FROM outbox WHERE turn_ref='1'").fetchone()[
+                    "body"
+                ]
+            )
+            assert c.execute("SELECT count(*) n FROM ai_usage").fetchone()["n"] == 3
+        why = await turn(fresh, CFG, 2, "/why", deliver=False)
+        assert "Initial adviser" in why and "Automatic repair" in why
+    prompt = post.call_args.kwargs["json"]["instructions"]
+    assert "personal_claim" in prompt and "wire_field" in prompt and "93%" not in prompt
+    assert post.await_count == 3
+
+
+async def test_metrics(conn, post):
+    from app import authorisation
+
+    with db.transaction(conn, CFG) as c:
+        c.execute("""INSERT INTO ai_usage(user_id,ref,model,role,completed,provider_completed,validated,failure,reserved_usd,estimated_usd,diagnostic)
+            SELECT aurora_uid(),'fixture'||i,'m'||i,'adviser',i<=41,i<=45,i<=41,
+            CASE WHEN i>45 THEN 'timeout' WHEN i>41 THEN 'invalid_output' END,0,CASE WHEN i<46 THEN 0.01 END,
+            CASE WHEN i<>1 THEN jsonb_build_object('repair',i in (2,3,43,46),'reason',CASE WHEN i BETWEEN 42 AND 45 THEN 'invalid_evidence' ELSE 'private-text' END) END
+            FROM generate_series(1,46) i""")
+        info = tools.diagnostic_summary(c, authorisation.now(), 48)
+        assert info["truncated"] and "private-text" not in str(info)
+        assert (
+            info["initial"] == 41
+            and info["unknown_attempt"] == 1
+            and info["repairs"] == 4
+        )
+        assert (
+            info["repair_valid_percent"] == 50
+            and info["roles"]["adviser"]["validated_percent_of_completed"] == 91.1
+        )
+        assert (
+            info["totals"]["unknown_cost"] == 1 and float(info["estimated_usd"]) == 0.45
+        )
+    post.side_effect = [
+        consult("engineering", tool="diagnostics", period="48 hours"),
+        response("Aurora rejected 97 of 100 requests."),
+        response("Try a 95% target."),
+    ]
+    answer = await turn(
+        conn, CFG, 1, "Ask Engineering to review AI failures for the past 48 hours."
+    )
+    assert (
+        "95%" in answer
+        and "97" not in answer
+        and "adviser 41/45" in answer
+        and "2 validated · 2 failed" in answer
+    )
+    assert packet(post)["diagnostics"]["totals"]["invalid"] == 4
