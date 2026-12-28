@@ -51,3 +51,9 @@ Day 9 reports are local calculations delivered through the private Telegram bot.
 ### Day 10 exception to aggregate-only advice
 
 Only an explicit revision-specific grant plus the relevant approved_personal switch permits short [profile wording](DAY_TEN.md) alongside eligible adviser evidence. General chat consent is independent. Revoke both with /private ID. Cached output, meeting derivatives, ordinary Telegram history, service turns and backups can outlive changes. Revocation blocks future use through current scope checks. It cannot retract previously transmitted content. Never use profile approvals for confidential or third-party information. [Workout files](WORKOUT_IMPORT.md) are private local plaintext outside the application database. Remove copies and secure backups independently.
+
+## AI diagnostics in 0.11.2.1
+
+The nullable diagnostic field on ai_usage follows its owner policy and backup lifecycle. It contains controlled metadata, including safe field locations, lengths, status and opaque request references. Normal reports omit request keys and result data. Use only the report described in the [operator guide](../AI_DIAGNOSTICS_HANDOVER.md) for sharing after review. Private Telegram explanations can include other personal evidence.
+
+Temporary response inspection defaults off. It only supports designated synthetic adviser probes with no personal evidence. The worker and local operator use a private systemd RuntimeDirectory with expiry and size limits. No persistent service, provider storage or external permission is added. Never use captured answers as a public diagnostic report.

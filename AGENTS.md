@@ -163,3 +163,7 @@ Use app/council.py through semantic_dispatch, board and worker. Recheck the evid
 Start with DAY_ELEVEN_TWO_HANDOVER.md. Keep schema 18. Run tests/test_patch112.py and make chief-of-staff-week-demo with disposable PostgreSQL. Keep family projection constant-only, check whole HTTP bodies and retest follow-ups. Test /ask after stripping the command prefix. Do not send audio to a real provider in tests.
 
 A council day offer lives in the delivered turn. Never regenerate accepted outcomes, infer the day from a later message, accept a range or treat a weekly approval as a daily one. Rebuild evidence and grant digests at the point of use. Preserve prior decisions during reconsideration. Link progress to activity and target versions without adding minutes or asserting completion. Test revocation after generation and before delivery. Preserve the zero live evaluation cap and use only the preview in automation.
+
+## Day 11.2.1 · AI diagnostics
+
+Read AI_DIAGNOSTICS_HANDOVER.md. Migration 019 adds nullable metadata to ai_usage. Preserve public failure values, provider_completed semantics, existing validation and cache keys. Never save exception messages, rejected text, hidden reasoning or request material in metadata. Keep field paths and codes allowlisted. Use make ai-diagnostics-demo with disposable PostgreSQL. Test the private probe vault with tmp_path only. Never enable capture or use a paid model in CI.
