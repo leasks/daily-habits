@@ -13,6 +13,7 @@ from . import (
     correspondence,
     council,
     db,
+    diagnostic_capture,
     engineering,
     intelligence,
     jobs,
@@ -615,7 +616,11 @@ async def session(conn, bot, stop):
     stats = polling.Stats()
 
     async def drain():
+        next_cleanup = 0
         while True:
+            if monotonic() >= next_cleanup:
+                diagnostic_capture.cleanup()
+                next_cleanup = monotonic() + 60
             busy = await process(conn, bot)
             await deliver(conn, bot, stats)
             if busy:

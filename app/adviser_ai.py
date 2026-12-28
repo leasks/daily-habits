@@ -21,6 +21,7 @@ from . import (
     roles,
     specialists,
 )
+from .diagnostics import Rejected
 
 
 class Perspective(BaseModel):
@@ -350,28 +351,29 @@ def validate(out, data):
     pick = Opinion.model_validate(out)
     evidence = data["evidence"]
     if (
-        (
-            sorted(pick.order) != sorted(evidence)
-            and not (
-                data.get("question")
-                and len(set(pick.order)) == len(pick.order)
-                and set(pick.order) <= evidence.keys()
-            )
+        sorted(pick.order) != sorted(evidence)
+        and not (
+            data.get("question")
+            and len(set(pick.order)) == len(pick.order)
+            and set(pick.order) <= evidence.keys()
         )
-        or not pick.order
-        or (
-            pick.approach != "original"
-            and pick.approach not in evidence[pick.order[0]]["allowed"]
-        )
-    ):
-        raise ValueError
+    ) or not pick.order:
+        raise Rejected("invalid_order", "order")
     if (
-        sum(len(x.text) for x in pick.reasoning) > 3200
-        or len(pick.reasoning) > 8
-        or (not pick.reasoning and not pick.question)
+        pick.approach != "original"
+        and pick.approach not in evidence[pick.order[0]]["allowed"]
     ):
-        raise ValueError
-    for item in pick.reasoning:
+        raise Rejected("unsupported_approach", "approach")
+    total = sum(len(x.text) for x in pick.reasoning)
+    if total > 3200:
+        raise Rejected("response_too_long", "reasoning", actual=total, maximum=3200)
+    if len(pick.reasoning) > 8:
+        raise Rejected(
+            "excessive_items", "reasoning", actual=len(pick.reasoning), maximum=8
+        )
+    if not pick.reasoning and not pick.question:
+        raise Rejected("empty_reasoning", "reasoning")
+    for i, item in enumerate(pick.reasoning):
         component(item, data)
         if (
             not item.references
@@ -379,7 +381,16 @@ def validate(out, data):
             or len(set(item.references)) != len(item.references)
             or not set(item.references) <= evidence.keys()
         ):
-            raise ValueError
+            raise Rejected(
+                "missing_reference"
+                if not item.references
+                else "duplicate_reference"
+                if len(set(item.references)) != len(item.references)
+                else "invalid_evidence",
+                "reasoning",
+                i,
+                "references",
+            )
         if (
             data.get("contract") != "perspectives-v3"
             and re.search(
@@ -389,19 +400,37 @@ def validate(out, data):
             )
             and "fitness" not in item.references
         ):
-            raise ValueError
+            raise Rejected("missing_reference", "reasoning", i, "references")
         if not item.text.strip() or len(item.text) > 1600:
-            raise ValueError
+            raise Rejected(
+                "item_too_long" if len(item.text) > 1600 else "empty_item",
+                "reasoning",
+                i,
+                "text",
+                actual=len(item.text),
+                maximum=1600,
+            )
     if pick.question and (not pick.question.endswith("?") or len(pick.question) > 200):
-        raise ValueError
-    for kind, value in [
-        ("question", pick.question),
-        *((p.kind, p.text) for p in pick.reasoning),
-    ]:
+        raise Rejected(
+            "question_too_long" if len(pick.question) > 200 else "invalid_question",
+            "question",
+            actual=len(pick.question),
+            maximum=200,
+        )
+    for index, (kind, value) in enumerate(
+        [
+            ("question", pick.question),
+            *((p.kind, p.text) for p in pick.reasoning),
+        ]
+    ):
+        loc = ("reasoning", index - 1, "text") if index else ("question",)
         # Only proposals may contain quantities. No personal measurements or history.
         from .claims import proposed
 
-        proposed(value)
+        try:
+            proposed(value)
+        except ValueError as exc:
+            raise Rejected(exc.args[0], *loc) from exc
         checked = value.replace("\n", " ")
         if kind in ("programme", "recommendation", "option"):
             if re.search(
@@ -409,7 +438,7 @@ def validate(out, data):
                 value,
                 re.IGNORECASE,
             ):
-                raise ValueError
+                raise Rejected("unsafe_programme", *loc)
             checked = re.sub(
                 r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|an?) (?=minutes?|hours?|seconds?)",
                 "",
@@ -421,7 +450,16 @@ def validate(out, data):
             or reasoning.operational(value)
             or UNSAFE.search(checked)
         ):
-            raise ValueError
+            raise Rejected(
+                "privacy"
+                if reasoning.PRIVATE.search(value)
+                else "operation_claim"
+                if reasoning.operational(value)
+                else "numerical_content"
+                if re.search(r"\d", checked)
+                else "unsafe_content",
+                *loc,
+            )
     return pick
 
 

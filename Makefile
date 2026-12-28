@@ -168,3 +168,14 @@ ai-evaluation:
 	@$(PY) -m app.model_trial live
 chief-of-staff-week-demo:
 	@scripts/disposable.sh -s tests/test_patch111.py::test_week tests/test_patch112.py::test_different_scopes
+
+export HOURS ROLE ID
+.PHONY: ai-errors ai-error ai-diagnostics ai-diagnostics-demo
+ai-errors ai-error ai-diagnostics:
+	@$(PY) -m app.diagnostics $@
+ai-diagnostics-demo:
+	@scripts/disposable.sh -s tests/test_diagnostics.py::test_repair
+
+.PHONY: ai-capture-status ai-capture-start ai-capture-show ai-capture-stop ai-capture-purge
+ai-capture-status ai-capture-start ai-capture-show ai-capture-stop ai-capture-purge:
+	@$(PY) -m app.diagnostic_capture $(patsubst ai-capture-%,%,$@)

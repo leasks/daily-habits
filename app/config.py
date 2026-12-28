@@ -53,6 +53,7 @@ class Settings(BaseModel):
     telegram_poll_connect_timeout: int = Field(default=40, ge=1, le=120)
     telegram_poll_keepalive: bool = True
     telegram_poll_diagnostics: bool = True
+    ai_diagnostics_enabled: bool = True
 
     @field_validator("telegram_poll_read_timeout")
     @classmethod

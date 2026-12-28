@@ -32,19 +32,19 @@ def quantity(raw):
     if text.endswith("full hour"):
         return 60
     if d.BAND.fullmatch(text):
-        raise ValueError("range needs clarification")
+        raise ValueError("duration_extraction")
     match = d.COMPLEX.fullmatch(text)
     if match:
         return int(d.collapse(match).split()[0])
     match = d.SIMPLE.fullmatch(text)
     if not match:
-        raise ValueError
+        raise ValueError("duration_extraction")
     return int(d.number(match[1])) * (60 if match[2].startswith("h") else 1)
 
 
 def coverage(text, pick):
     if d.INVALID.search(text):
-        raise ValueError
+        raise ValueError("duration_extraction")
     spans = {m.span(): m[0] for m in EXPRESSION.finditer(text)}
     clocks = {m.span() for m in CLOCK.finditer(text)}
     cursor = 0
@@ -56,14 +56,14 @@ def coverage(text, pick):
             if left <= key[0] and key[1] <= right and quote == raw
         ]
         if not matches:
-            raise ValueError
+            raise ValueError("duration_mismatch")
         key = matches[0]
         spans.pop(key)
         if minutes is not None and (
             quantity(quote) != minutes
             or (APPROX.search(text[: key[0]]) and not estimated)
         ):
-            raise ValueError
+            raise ValueError("duration_mismatch")
 
     for item in pick.activities:
         left = text.index(item.quote, cursor)
@@ -80,24 +80,24 @@ def coverage(text, pick):
             pos = left
             for token in (item.start, item.end):
                 if not token:
-                    raise ValueError
+                    raise ValueError("invalid_interval")
                 start = text.index(token, pos, cursor)
                 pos = start + len(token)
                 if (start and text[start - 1] in "0123456789:.") or (
                     pos < len(text) and text[pos] in "0123456789:"
                 ):
-                    raise ValueError
+                    raise ValueError("invalid_interval")
                 clocks.discard((start, pos))
     for context in pick.context:
         if context.role == "unresolved" or not context.quote:
-            raise ValueError
+            raise ValueError("unresolved_subject")
         if context.quote not in text:
-            raise ValueError
+            raise ValueError("invalid_quote")
         if EXPRESSION.search(context.quote):
             if context.role == "distance":
-                raise ValueError
+                raise ValueError("duration_mismatch")
             claim(context.quote, 0, len(text))
     if pick.timer_quote:
         claim(pick.timer_quote, 0, len(text))
     if spans or clocks:
-        raise ValueError("incomplete numerical coverage")
+        raise ValueError("duration_coverage")
