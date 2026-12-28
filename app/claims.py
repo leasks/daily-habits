@@ -22,7 +22,7 @@ OBSERVED = re.compile(
     re.IGNORECASE,
 )
 PROPOSAL = re.compile(
-    r"\b(?:if|suppose|assuming|hypothetical|target|aim|could|would|should|consider|try|propose|recommend|example|allow|plan for|estimate|budget for)\b",
+    r"\b(?:if|suppose|assuming|hypothetical|target|aim|could|would|should|consider|try|propose|recommend|example|allow|plan for|estimate|budget for|test|trial|simulate|limit|compare|benchmark|threshold|cap|set|start|use|keep|at most|up to|at least|per second)\b",
     re.IGNORECASE,
 )
 # Observational metrics in free text have no trustworthy source. Numerical
@@ -32,7 +32,7 @@ METRIC = re.compile(
     re.IGNORECASE,
 )
 INSPECTION = re.compile(
-    r"\b(?:i|we|aurora)(?:['’]ve| have| also| just)* (?:inspected|accessed|checked|reviewed|queried|read|analysed|examined|scanned|looked (?:at|through))\b",
+    r"\b(?:i|we|aurora)(?:['’]ve| have| has| also| just)* (?:inspected|accessed|checked|reviewed|queried|read|analysed|examined|scanned|looked (?:at|through))\b",
     re.IGNORECASE,
 )
 
@@ -41,7 +41,7 @@ def normal(value):
     return " ".join(value.casefold().split()).strip(" .!")
 
 
-def grounded_prose(text, statement):
+def grounded_prose(text, statement, *, diagnostics=False):
     if INSPECTION.search(text):
         raise ValueError("operation_claim")
     supplied = {
@@ -58,26 +58,34 @@ def grounded_prose(text, statement):
             if not attributed[1] or attributed[1] not in supplied:
                 raise ValueError("unsupported_attribution")
             continue
-        # A suggestion cannot license a separate assertion in the same sentence.
-        for part in re.split(r",|\b(?:but|because|although|whereas|and)\b", clause):
+        # A list position or software version is not a measurement. In a
+        # diagnostic answer every remaining quantity must be prospective or
+        # attributed. The observed numbers come from the local report.
+        prose = re.sub(
+            r"^\s*(?:[-*]|\d+[.)])(?:\s+|$)|\bv?\d+\.\d+\.\d+\b",
+            "",
+            sentence.casefold(),
+        )
+        for part in re.split(r",|\b(?:but|because|although|whereas|and)\b", prose):
             if not QUANTITY.search(part):
                 continue
-            match = OBSERVED.search(part)
+            claim = OBSERVED.search(part)
             proposal = PROPOSAL.search(part)
-            if (match and (not proposal or match.start() < proposal.start())) or (
-                METRIC.search(part)
+            if claim and (not proposal or claim.start() < proposal.start()):
+                raise ValueError("personal_claim")
+            if METRIC.search(part) and not proposal:
+                raise ValueError("personal_claim")
+            if (
+                diagnostics
                 and not proposal
-                and not re.search(
-                    r"\b(?:targets?|trial|goal|threshold|limit|benchmark|budget|test|simulate|cap|sample|allow|up to|at least|per second)\b",
-                    part,
-                )
+                and not (part.strip().startswith("there are ") and "%" not in part)
             ):
                 raise ValueError("personal_claim")
         remaining.append(sentence)
     return " ".join(remaining)
 
 
-def proposed(text, *, limit=3200, statement=None):
+def proposed(text, *, limit=3200, statement=None, diagnostics=False):
     from . import reasoning
 
     original = text
@@ -89,7 +97,7 @@ def proposed(text, *, limit=3200, statement=None):
     if statement is not None:
         if reasoning.operational(text):
             raise ValueError("operation_claim")
-        text = grounded_prose(original, statement)
+        text = grounded_prose(original, statement, diagnostics=diagnostics)
     # Prose can recommend future quantities. Owner records and operation
     # state belong to local renderers, even when prose cites an evidence key.
     if re.search(

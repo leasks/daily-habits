@@ -115,6 +115,7 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=Fal
             or not c.execute(
                 """UPDATE conversation_turns SET subject=subject-'write_offer'
             WHERE ref=%s AND subject ? 'write_offer' AND cardinality(sent_ids)>0
+            AND EXISTS (SELECT FROM reply_metrics m WHERE m.ref=conversation_turns.ref AND m.delivered IS NOT NULL)
             AND serial=(SELECT max(serial) FROM conversation_turns) RETURNING ref""",
                 (offer,),
             ).fetchone()
@@ -122,6 +123,8 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=Fal
             return "That suggestion has expired. Nothing saved."
         if confirmation in ("no", "cancel"):
             return "Nothing saved."
+        if old.get("asked") and confirmation != "save it":
+            return "I asked two questions. Please restate the change you want. Nothing saved."
         operation = semantic.Operation.model_validate(raw)
         return owner_create(c, cfg, now, ref, state, operation)
     if old.get("completion_ref") and text.lower().strip(" .!") in (
@@ -616,6 +619,8 @@ def apply(c, cfg, out, ref, now, reply, state):
         consult = [
             op for op in pick.operations if out.verdict(op) in ("consult", "confirm")
         ]
+        # Keep the verified operation's original adviser and target intact.
+        receipt = chief.execute(c, cfg, now, out, ref, old, state)
         if consult:
             keys = (
                 list(dict.fromkeys(op.adviser for op in consult if op.adviser))
@@ -631,7 +636,6 @@ def apply(c, cfg, out, ref, now, reply, state):
                     }
                 ),
             )
-        receipt = chief.execute(c, cfg, now, out, ref, old, state)
         if out.check_failure:
             receipt = (
                 "Nothing saved. I couldn’t verify permission for the change ("
@@ -906,7 +910,7 @@ def apply(c, cfg, out, ref, now, reply, state):
             return f"To confirm against the current meeting, check /board then use /board feedback {number} {pick.feedback}."
         return "Review /insights or /board and choose the item to confirm feedback."
     if intent == "reminder":
-        return "Check /commitments and use /remind with the commitment number and time. Nothing scheduled."
+        return "Which commitment and what time should I use? Please give the date and time with the commitment. Nothing scheduled."
     return "Please confirm the details with an explicit /log command. No commitment created."
 
 

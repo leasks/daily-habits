@@ -76,6 +76,7 @@ def respond(c, old, text, ref, day, state):
         turn = c.execute(
             """UPDATE conversation_turns SET subject=subject-'family_offer'
             WHERE ref=%s AND subject ? 'family_offer' AND cardinality(sent_ids)>0
+            AND EXISTS (SELECT FROM reply_metrics m WHERE m.ref=conversation_turns.ref AND m.delivered IS NOT NULL)
             AND serial=(SELECT max(serial) FROM conversation_turns) RETURNING message""",
             (previous,),
         ).fetchone()

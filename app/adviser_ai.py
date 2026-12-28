@@ -324,15 +324,14 @@ def prepare(c, cfg, day, scope):
                 and (not scope.get("proposal") or scope["proposal"] == i)
             ]
     if role == "adviser" and data.get("question") and data["roles"]:
-        if scope.get("tool"):
-            from . import tools
+        from . import tools
 
+        if scope.get("tool"):
             result = tools.evidence(c, cfg, scope, data["roles"])
             if result is None:
                 return "permission", None
             data[scope["tool"]] = result
         # Keep established stand-alone session counts separate from concurrent effort.
-        from . import tools
 
         for key in ("fitness", "learning"):
             if key in data["roles"]:
@@ -382,6 +381,7 @@ def prepare(c, cfg, day, scope):
             data,
             identity,
             roles.coach(data["roles"], role == "board"),
+            DIRECT if data["contract"] == "direct-v1" else INSTRUCTION,
             cfg.adviser_question_context,
             reasoning.shared_scope(c, cfg, day),
             cfg.specialists_disabled,
@@ -581,10 +581,19 @@ def validate(out, data):
                 value,
                 limit=6000 if direct else 3200,
                 statement=data.get("question", "") if direct else None,
+                diagnostics="diagnostics" in data,
             )
         except ValueError as exc:
             raise Rejected(exc.args[0], *loc) from exc
         checked = value.replace("\n", " ")
+        if direct:
+            # Asking about an item of equipment is not claiming ownership.
+            checked = re.sub(
+                r"\b(?:do|would|could) you have (?:a|an) ",
+                "access to ",
+                checked,
+                flags=re.IGNORECASE,
+            )
         if data.get("contract") or kind in ("programme", "recommendation", "option"):
             if re.search(
                 r"\b(?:weighed|diagnosed|mg|dose|you (?:did|ran|trained|lifted|spent|read|wrote|slept|took))\b",
@@ -648,12 +657,14 @@ async def complete(conn, cfg, ref, local):
         )
         if repaired:
             cached = c.execute(
-                "SELECT validated FROM ai_usage WHERE ref=%s",
+                "SELECT validated,failure FROM ai_usage WHERE ref=%s",
                 (cache_key + ":repair/0",),
             ).fetchone()
     counts = dict.fromkeys(data["evidence"], 1)
     try:
         direct = data.get("contract") == "direct-v1"
+        if repaired and cached and cached["failure"] == "invalid_output":
+            raise ValueError("invalid_output")
 
         async def ask(repair=False):
             return await ai.request(
@@ -679,26 +690,49 @@ async def complete(conn, cfg, ref, local):
             out = await ask(True)
         pick = validate(out, data)
     except ai.Deferred as exc:
-        if str(exc) == "budget":
-            local = local.replace(
-                "Advice unavailable. Please retry or check /why.",
-                "Advice unavailable because a spending limit blocked this request. Check /intelligence.",
-            )
-        return local, str(exc), counts, None
+        reason = str(exc)
     except (TimeoutError, httpx.TimeoutException):
-        return local, "timeout", counts, None
+        reason = "timeout"
     except httpx.HTTPError:
-        return local, "provider_error", counts, None
+        reason = "provider_error"
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
-        return (
-            local.replace(
-                "Advice unavailable. Please retry or check /why.",
-                "Advice unavailable. I couldn’t verify the answer after checking it. /why shows the failed check.",
-            ),
+        reason = "invalid_output"
+    else:
+        reason = ""
+    if reason:
+        message = {
+            "budget": "Advice unavailable because a spending limit blocked this request. Check /intelligence.",
+            "invalid_output": "Advice unavailable. I couldn’t verify the answer after checking it. /why shows the failed check.",
+            "timeout": "Advice unavailable. The provider timed out.",
+            "provider_error": "Advice unavailable. The provider request failed.",
+        }.get(reason)
+        if message:
+            local = local.replace(
+                "Advice unavailable. Please retry or check /why.", message
+            )
+        if "diagnostics" in data and reason in (
             "invalid_output",
-            counts,
-            None,
-        )
+            "timeout",
+            "provider_error",
+            "budget",
+        ):
+            # A generation failure does not invalidate an independent local read.
+            from . import tools
+
+            with db.transaction(conn, cfg) as c:
+                c.execute("SELECT pg_advisory_xact_lock(817361)")
+                if valid(c, cfg, scope):
+                    c.execute(
+                        "UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s",
+                        (
+                            Jsonb(
+                                {"adviser_checked": True, "tool_result": "diagnostics"}
+                            ),
+                            str(ref),
+                        ),
+                    )
+                    local += "\n\n" + tools.render_diagnostics(data["diagnostics"])
+        return local, reason, counts, None
     with db.transaction(conn, cfg) as c:
         c.execute("SELECT pg_advisory_xact_lock(817361)")
         if not valid(c, cfg, scope):
@@ -718,6 +752,13 @@ async def complete(conn, cfg, ref, local):
             if not m or [m["week"], m["revision"]] != subject["meeting"]:
                 return "Meeting changed. Reopen /board.", "private", {}, None
             m["assisted"] = True
+        if subject.get("write_offer") and pick.question:
+            # Never let a yes to a coach's follow-up double as write consent.
+            c.execute(
+                "UPDATE conversation_turns SET subject=subject-'write_offer' WHERE ref=%s",
+                (str(ref),),
+            )
+            local = "Advice unavailable. Please retry or check /why."
         c.execute(
             "UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s",
             (

@@ -591,10 +591,16 @@ def execute(c, cfg, now, out, ref, old, state):
                 state["write_offer"] = [
                     str(ref),
                     str(now.astimezone(cfg.zone).date()),
-                    op.model_dump(),
+                    op.model_dump()
+                    | {
+                        "adviser": op.adviser
+                        or next(iter(out.decision.advisers), "strategy")
+                    },
                 ]
                 lines.append(
-                    f"Would you also like to save “{op.quote}” as a {op.kind} {op.period}? Reply yes or no."
+                    f"Would you also like to save “{op.quote}” as a {op.kind}"
+                    + (f" for {op.period}" if op.period else "")
+                    + "? Reply yes or no."
                 )
             elif verdict == "confirm":
                 lines.append(

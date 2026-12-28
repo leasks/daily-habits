@@ -299,11 +299,16 @@ def minimise(text):
         return text
     period = periods[0] if periods else ""
     if re.search(r"\b(?:commitment|commit|monitor)\b", normal):
+        # A constant projection destroys quotation and attribution. Only
+        # project a stand-alone owner instruction, never an embedded verb.
+        directive = text.casefold().rstrip(" .!").rsplit(".", 1)[-1].strip()
+        directive = directive.removeprefix(period).lstrip(", ").removeprefix("please ")
         if (
             not period
             or "?" in text
-            or not re.search(
-                r"\b(?:mark|save|make|create|add|record|set|monitor|commit)\b", normal
+            or any(mark in text for mark in ('"', "“", "”", "‘", "’", "'", ":"))
+            or not re.match(
+                r"(?:mark|save|make|create|add|record|set|monitor|commit)\b", directive
             )
         ):
             return text
@@ -645,7 +650,14 @@ async def check_effects(conn, cfg, ref, out, packet, current):
     from .chief import window
 
     try:
-        for op in ops:
+        for op, effect in zip(ops, effects, strict=True):
+            if op.kind in ("commitment", "goal") and not op.adviser:
+                inherited = (
+                    packet["previous"]["advisers"] if op.subject == "previous" else []
+                )
+                effect["adviser"] = next(
+                    iter(out.decision.advisers or inherited), "strategy"
+                )
             if op.period:
                 window(op.period, out.occurred.astimezone(cfg.zone).date(), out.message)
     except (ValueError, OverflowError):
