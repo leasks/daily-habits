@@ -289,6 +289,13 @@ def write(c, cfg, now, out, op, key, old, state):
         if not verified or verified["goal_outcome"] != result:
             raise ValueError
         return gid, f"Goal {result} · " + verified["content"], "completed"
+    if kind == "commitment" and (
+        op.permission != "persist"
+        or not op.authority.strip()
+        or op.authority not in out.message
+        or title not in op.authority
+    ):
+        raise ValueError
     if kind in ("commitment", "goal"):
         if op.subject != "none":
             scope = old.get("analysis_scope")
@@ -372,6 +379,8 @@ def write(c, cfg, now, out, op, key, old, state):
         ) != (title, start, end, review, domain):
             raise ValueError
         span = f"{start:%d %b}–{end:%d %b}" if end else "flexible"
+        if domain == "family":
+            state["family_question"] = aid
         question = (
             " What would make that time together fun?" if domain == "family" else ""
         )

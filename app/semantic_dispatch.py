@@ -84,6 +84,29 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
         and (old.get("day_offer") or old.get("progress_offer"))
     ):
         return "Which decision do you mean? Reopen the day, goal or /board. Nothing changed."
+    if old.get("family_offer") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
+        from .activities import remember
+
+        offer, target = old["family_offer"]
+        if not c.execute(
+            "UPDATE conversation_turns SET subject=subject-'family_offer' WHERE ref=%s AND subject ? 'family_offer' RETURNING ref",
+            (offer,),
+        ).fetchone():
+            return "That offer has already closed."
+        if text.lower().strip(" .!") != "yes":
+            return "No preference saved."
+        if not family_current(c, target):
+            return "The commitment changed. Nothing saved."
+        key = f"family_note:{target[0]}"
+        remember(c, ":" + key, FAMILY_NOTE)
+        if memory.pref(c, key) != FAMILY_NOTE:
+            raise ValueError("verification")
+        return f"Saved privately with that family commitment. /familyforget {target[0]} removes the note."
+    if m := re.fullmatch(r"/familyforget (\d{1,18})", text):
+        c.execute(
+            "DELETE FROM user_preferences WHERE key=%s", (":family_note:" + m[1],)
+        )
+        return "No private note remains for that commitment."
     if text == "/progress":
         return followthrough.review(c, cfg, day, state)
     if old.get("progress_offer") and text.lower().strip(" .!") in (
@@ -121,6 +144,8 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
         title = "Family time"
         operation = semantic.Operation(
             kind="commitment",
+            permission="persist",
+            authority=title,
             subject="none",
             quote=title,
             period="next week",
@@ -194,6 +219,13 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
         if m[3]:
             if m[3] not in parsing.categories(cfg):
                 return "Choose exactly one of " + ", ".join(parsing.categories(cfg))
+            if draft := turn["subject"].get("category_data"):
+                pick = semantic.contract(*semantic.options(cfg)).model_validate(draft)
+                pick.activities[0].category = m[3]
+                rows = semantic.records(pick, turn["message"], turn["occurred"], cfg)
+                rows[0].mapping_source = "owner"
+                resolve(c, m[1])
+                return save(c, cfg, m[1], turn["subject"]["source"], rows, state, True)
             rows = [
                 parsing.Activity(
                     day=turn["occurred"].astimezone(cfg.zone).date(),
@@ -330,6 +362,12 @@ def advise(c, cfg, day, out, old, state):
     local = intro + "\n".join(r.observation for r in reports)
     if pick.intent == "statistics":
         return local
+    if (
+        set(keys) & {"engineering", "work"}
+        and not cfg.professional_questions
+        and cfg.adviser_question_context == "screened_personal"
+    ):
+        return "Professional advice unavailable. PROFESSIONAL_QUESTIONS is disabled."
     adviser_ai.stage(
         c,
         cfg,
@@ -345,6 +383,20 @@ def advise(c, cfg, day, out, old, state):
     if cfg.adviser_question_context != "screened_personal" and cfg.adviser_ai_enabled:
         return "Question wording is withheld. Review ADVISER_QUESTION_CONTEXT=screened_personal for tailored advice."
     return "Local review only. Advice unavailable. Check adviser permissions and budget with /ai and /why."
+
+
+FAMILY_NOTE = "Outdoor activities with a sporting element, enjoyable for everyone."
+
+
+def family_current(c, target):
+    return any(
+        r["id"] == target[0]
+        and r["rev"] == target[1]
+        and r["adviser"] == "family"
+        and not r["muted"]
+        and buttons.revision(c, r["id"]) == target[2]
+        for r in chief.promises.opened(c)
+    )
 
 
 def apply(c, cfg, out, ref, now, reply, state):
@@ -365,6 +417,16 @@ def apply(c, cfg, out, ref, now, reply, state):
     )
     if out.screen:
         state["screen"] = out.screen
+    if out.reason == "private" and old.get("family_question") and not out.retry:
+        targets = old.get("targets", [])
+        if (
+            len(targets) == 1
+            and targets[0][0] == old["family_question"]
+            and family_current(c, targets[0])
+        ):
+            state["family_offer"] = [str(ref), targets[0]]
+            return f"I kept your wording private. Would this general note fit the family commitment? “{FAMILY_NOTE}” Reply yes to save it privately or no to discard."
+        return "Please reopen the family commitment. Nothing saved."
     if out.reason != "generated":
         if out.retry:
             c.execute(
@@ -378,6 +440,13 @@ def apply(c, cfg, out, ref, now, reply, state):
                 restricted=out.reason == "private",
                 source=out.source,
                 failure=out.reason,
+            )
+        if out.category_draft and not out.retry:
+            state.update(category_ref=str(ref), category_data=out.category_draft)
+            item = out.category_draft["activities"][0]
+            return (
+                f"Which category should I use for “{item['quote'][:200]}”? It’s pending until you choose. "
+                + ", ".join(parsing.categories(cfg))
             )
         info = pending_options(c, cfg, state, out.retry) if out.retry else ""
         if not out.retry:
@@ -402,9 +471,28 @@ def apply(c, cfg, out, ref, now, reply, state):
     pick = out.decision
     state["secondary"] = pick.secondary
     intent = pick.intent
+    if intent == "categorise":
+        target = old.get("category_ref")
+        if (
+            pick.subject != "previous"
+            or not target
+            or pick.pending_category not in parsing.categories(cfg)
+        ):
+            return "Which pending activity and category do you mean?"
+        return controls(
+            c,
+            cfg,
+            f"/interpret {target} category {pick.pending_category}",
+            {},
+            state,
+            day,
+        )
     if intent in ("act", "commitment"):
         receipt = chief.execute(c, cfg, now, out, ref, old, state)
-        if "advice" in pick.secondary and pick.advisers:
+        if (
+            set(pick.secondary) & {"consult", "advice"}
+            or any(op.permission == "consult" for op in pick.operations)
+        ) and pick.advisers:
             return receipt + "\n" + advise(c, cfg, day, out, old, state)
         return receipt
     if intent == "progress":
@@ -454,6 +542,25 @@ def apply(c, cfg, out, ref, now, reply, state):
         if out.retry:
             resolve(c, out.retry)
         receipt = save(c, cfg, out.retry or ref, out.source, out.rows, state)
+        if set(pick.secondary) & {"advice", "consult", "statistics"} and pick.advisers:
+            mode = "statistics" if set(pick.secondary) == {"statistics"} else "consult"
+            return (
+                receipt
+                + "\n"
+                + advise(
+                    c,
+                    cfg,
+                    day,
+                    out.__class__(
+                        out.message,
+                        out.occurred,
+                        out.source,
+                        decision=pick.model_copy(update={"intent": mode}),
+                    ),
+                    {},
+                    state,
+                )
+            )
         if pick.secondary:
             receipt += (
                 "\nAlso mentioned · "
@@ -475,7 +582,14 @@ def apply(c, cfg, out, ref, now, reply, state):
             board.respond(c, cfg, day, "/board preview", state)
             + "\nUse /board to save."
         )
-    if intent in ("statistics", "advice", "challenge", "alternative", "explain"):
+    if intent in (
+        "consult",
+        "statistics",
+        "advice",
+        "challenge",
+        "alternative",
+        "explain",
+    ):
         return advise(c, cfg, day, out, old, state)
     if intent == "opportunity":
         return assessment.route(c, cfg, now, "/assess", state)

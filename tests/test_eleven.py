@@ -31,6 +31,8 @@ def post(monkeypatch):
 def op(kind, quote="", period="", subject="none", adviser="family"):
     return {
         "kind": kind,
+        "permission": "persist",
+        "authority": quote,
         "quote": quote,
         "period": period,
         "subject": subject,

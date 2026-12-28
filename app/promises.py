@@ -124,7 +124,18 @@ def respond(c, cfg, now, s, old, state):
         if len(rows) == 1:
             state.update(promise=rows[0]["id"], promise_rev=rows[0]["rev"])
             buttons.watch(c, state, rows[0]["id"])
-        lines = [label(r, cfg, now) for r in rows[:20]]
+        from .memory import pref
+
+        lines = [
+            label(r, cfg, now)
+            + (
+                " · " + note
+                if r["adviser"] == "family"
+                and (note := pref(c, f"family_note:{r['id']}"))
+                else ""
+            )
+            for r in rows[:20]
+        ]
         if upcoming:
             from .capacity import events
 
