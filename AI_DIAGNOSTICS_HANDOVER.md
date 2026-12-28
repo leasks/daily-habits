@@ -1,7 +1,7 @@
 QUICK START FOR STEPHEN
 =======================
 
-**Wait for publication and a successful remote upgrade plan.** The patch is committed locally on `fix/aurora-ai-diagnostics` based on `feature/aurora-day-eleven` at `9cccc4164a2eedb5d37aeedd6eb0c0abf8db1ddc`. No PR yet. Automatic approval review blocked the push. The following installation steps apply only once the pin is available on origin and reviewed.
+**I recommend a controlled upgrade from managed 0.11.2 after review, host preflight and a verified restore.** [Draft PR #31](https://github.com/leasks/daily-habits/pull/31) publishes `fix/aurora-ai-diagnostics` against `feature/aurora-day-eleven` at `9cccc4164a2eedb5d37aeedd6eb0c0abf8db1ddc`. Use the executable pin below. Leave temporary capture off for normal operation.
 
 | Check | Expected |
 |---|---|
@@ -161,4 +161,4 @@ The local executable above passed **1,278 tests** in 167.49 seconds, including 3
 
 A separate disposable PostgreSQL rehearsal used archived SQL from the deployed pin, retained a historical failure with no diagnostic, a goal and board state, verified fixture backup and isolated restore with data transfer, replayed migration to schema 19 twice and exercised the old runtime's reservation path alongside new metadata. Service rotation and rollback were simulated. An earlier development run detected files changing while it staged a copy. The full rerun above used frozen executable files.
 
-The remote pinned plan and GitHub PR are outstanding. No live paid model, real user data, actual Telegram delivery, production backup, systemd service change or deployment was involved. Real rejection causes remain unknown until new calls are observed. The local operator commands require the installed owner's configuration and database. Capture expiry and permissions were exercised using a temporary test directory.
+The remote pinned upgrade planner verified the manifest above and completed its dry run with 1,278 tests passing in 179.99 seconds and the same warning. No live paid model, real user data, actual Telegram delivery, production backup, systemd service change or deployment was involved. Real rejection causes remain unknown until new calls are observed. The local operator commands require the installed owner's configuration and database. Capture expiry and permissions were exercised using a temporary test directory.
