@@ -116,7 +116,24 @@ def guard(output, packet, cfg):
             )
         )
     ):
-        raise ValueError("invalid_output")
+        raise ValueError(
+            "empty_reasoning"
+            if not a.reply.strip()
+            else "operation_claim"
+            if operational(a.reply)
+            else "response_too_long"
+            if len(a.reply) > 2200
+            else "missing_reference"
+            if not a.references
+            else "invalid_references"
+            if len(a.references) > 6
+            or not set(a.references) <= packet["evidence"].keys()
+            else "invalid_category"
+            if a.category not in ["", *categories(cfg)]
+            else "numerical_content"
+            if re.search(r"\d", a.reply)
+            else "unsafe_content"
+        )
 
 
 def aggregate(c, cfg, day):

@@ -524,7 +524,7 @@ async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
         ("The second one.", "which"),
         ("Actually yesterday.", "which"),
         ("Can you expand on that?", "which"),
-        ("/version", "0.11.2"),
+        ("/version", "0.11.2.1"),
         ("/mode", "balanced"),
         ("/status", "configured" if cfg.daily_budget else "disabled"),
     ],
@@ -709,7 +709,7 @@ def test_week_one_upgrade(conn, tmp_path):
                 "SELECT max(version),(SELECT cursor_value FROM integration_sync_state) FROM aurora_versions",
             ]
         ).strip()
-        == b"18|98"
+        == b"19|98"
     )
 
 
@@ -848,7 +848,7 @@ def test_day_two_upgrade(conn, tmp_path):
         FROM aurora_owner,activities,commitments,knowledge,conversation_turns,integration_sync_state,outbox""",
             ]
         ).strip()
-        == b"18|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
+        == b"19|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
     )
 
 
@@ -899,6 +899,7 @@ def test_passive_rls(conn, table):
         ("day_ten_one", 16),
         ("day_ten_two", 17),
         ("day_eleven", 18),
+        ("day_eleven_two", 19),
     ],
 )
 def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
@@ -978,5 +979,5 @@ def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
     email_progress,ai_usage,integration_sync_state""",
             ]
         ).strip()
-        == b"18|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
+        == b"19|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
     )

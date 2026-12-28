@@ -1,6 +1,7 @@
 """Reserve before sending. Successful responses are reused across crash recovery."""
 
 import asyncio
+import json
 import logging
 from decimal import Decimal
 from typing import Literal
@@ -9,7 +10,7 @@ import httpx
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import memory, prompts
+from . import diagnostics, memory, prompts
 from .db import queue, transaction
 from .parsing import Activity, categories
 
@@ -77,7 +78,6 @@ def payload(cfg, role, text, coach, contract):
 
 
 def reservation(cfg, body):
-    import json
 
     if not (cfg.input_usd_per_million and cfg.output_usd_per_million):
         return cfg.request_reserve
@@ -202,6 +202,7 @@ async def request(
     contract=None,
     validate=None,
     authorise=None,
+    diagnostic_parent=None,
 ):
     from time import monotonic
 
@@ -229,6 +230,7 @@ async def request(
         if validate:
             validate(cached)
         return cached
+    info = diagnostics.begin(key, diagnostic_parent, body)
     start = monotonic()
     result = None
     completed = False
@@ -263,6 +265,9 @@ async def request(
                 )
             else:
                 response = await client.post("responses", json=body)
+            info["received"] = True
+            if type(getattr(response, "status_code", None)) is int:
+                info["http"] = response.status_code
             data = response.raise_for_status().json()
             if not isinstance(data, dict):
                 raise TypeError
@@ -270,13 +275,56 @@ async def request(
             failure = "invalid_output"
             if isinstance(data.get("usage"), dict):
                 usage = data["usage"]
+            if not audio and cfg.ai_diagnostics_enabled:
+                diagnostics.provider(info, data)
+            info["stage"] = "decode"
             answer = decode(data, audio, coach, contract, cfg)
+            info.update(
+                decoded=True,
+                schema=True if not audio and (contract or not coach) else None,
+            )
             if validate:
+                info.update(
+                    stage=(role if role in diagnostics.ROLES else "other")
+                    + "_validation",
+                    application=False,
+                )
                 validate(answer)
+                info["application"] = True
+            info["stage"] = "validated"
             result = answer
             failure = None
-    except (httpx.TimeoutException, TimeoutError):
-        failure = "timeout"
+    except Exception as exc:
+        if isinstance(exc, (httpx.TimeoutException, TimeoutError)):
+            failure = "timeout"
+        if cfg.ai_diagnostics_enabled:
+            diagnostics.reject(info, exc)
+            if (
+                role == "adviser"
+                and info["stage"] == "adviser_validation"
+                and isinstance(exc, diagnostics.Rejected)
+                and info["reason"]
+                in (
+                    "invalid_order",
+                    "unsupported_approach",
+                    "missing_reference",
+                    "duplicate_reference",
+                    "invalid_evidence",
+                    "response_too_long",
+                    "excessive_items",
+                    "empty_reasoning",
+                    "item_too_long",
+                    "invalid_question",
+                    "question_too_long",
+                    "numerical_content",
+                )
+            ):
+                from contextlib import suppress
+
+                from . import diagnostic_capture
+
+                with suppress(OSError, ValueError, TypeError, KeyError, AttributeError):
+                    diagnostic_capture.save(info["id"], json.loads(text), answer)
         raise
     finally:
 
@@ -308,7 +356,7 @@ async def request(
             c.execute(
                 """UPDATE ai_usage SET completed=%s,provider_completed=%s,validated=%s,tokens=%s,
             input_tokens=%s,output_tokens=%s,cached_tokens=%s,result=%s,estimated_usd=%s,audio_seconds=%s,
-            latency_ms=%s,failure=%s WHERE ref=%s""",
+            latency_ms=%s,failure=%s,diagnostic=%s WHERE ref=%s""",
                 (
                     result is not None,
                     completed,
@@ -322,6 +370,7 @@ async def request(
                     seconds,
                     int((monotonic() - start) * 1000),
                     failure,
+                    Jsonb(info) if cfg.ai_diagnostics_enabled else None,
                     key,
                 ),
             )

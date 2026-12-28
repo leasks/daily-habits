@@ -37,13 +37,17 @@ def mark(c, ref, now, route, reason, eligible=False):
 
 
 def explain(c):
+    from .diagnostics import why
+
     r = c.execute("""SELECT * FROM reply_metrics WHERE route NOT IN ('control','review')
       AND ref NOT LIKE 'job:%%' ORDER BY stamp DESC,length(ref) DESC,ref DESC LIMIT 1""").fetchone()
     if not r:
         return "No eligible reply recorded yet."
     reason = {
         "unpriced": "Set verified input and output prices before adviser inference.",
-        "insufficient": "No eligible evidence for an external recommendation.",
+        "insufficient": "The interpretation needs clarification."
+        if r["route"] == "semantic"
+        else "Insufficient information for this request.",
         "saved": "Existing meeting reopened without another charge.",
         "cache": "Validated result reused. No new call.",
         "permission": "Separate adviser or board permission is off.",
@@ -72,6 +76,8 @@ def explain(c):
     ).fetchone()
     subject = turn["subject"] if turn else {}
     detail = ""
+    if note := why(c, r, subject):
+        detail += "\n" + note
     if subject.get("brief"):
         detail += (
             f"\nApproved wording available · {bool(subject.get('personal_context'))}"

@@ -345,7 +345,7 @@ def records(decision, text, stamp, cfg):
         or len(set(decision.advisers)) != len(decision.advisers)
         or len(decision.secondary) > 3
     ):
-        raise ValueError
+        raise ValueError("unsupported_interpretation")
     from . import quantity
 
     if decision.intent in (
@@ -360,88 +360,92 @@ def records(decision, text, stamp, cfg):
     ):
         quantity.coverage(text, decision)
     if decision.timer_quote and not 0 < quantity.quantity(decision.timer_quote) <= 720:
-        raise ValueError
+        raise ValueError("invalid_timer")
     if bool(decision.timer_quote) != (
         decision.intent in ("finish_after", "finish_ago")
     ):
-        raise ValueError
+        raise ValueError("invalid_timer")
     if (
         len({op.model_dump_json() for op in decision.operations})
         != len(decision.operations)
         or len(decision.operations) > 3
         or (decision.operations and decision.intent not in ("act", "commitment"))
     ):
-        raise Insufficient
+        raise Insufficient("conflicting_operations")
     if decision.intent in ("statistics", "advice") and not decision.advisers:
-        raise ValueError
+        raise ValueError("missing_adviser")
     if decision.intent == "profile" and (not decision.profile or len(text) > 450):
-        raise ValueError
+        raise ValueError("missing_instruction")
     if decision.intent == "correct" and (
         len(decision.activities) > 2 or decision.subject != "previous"
     ):
-        raise Insufficient
+        raise Insufficient("unresolved_subject")
     if decision.intent in ("start", "change_timer") and len(decision.activities) != 1:
-        raise ValueError
+        raise ValueError("invalid_activity")
     if bool(decision.activities) != (
         decision.intent in ("log", "start", "correct", "change_timer")
     ):
-        raise ValueError
+        raise ValueError("invalid_activity")
     rows = []
     cursor = 0
     if decision.intent != "correct" and decision.edit:
-        raise ValueError
+        raise ValueError("invalid_activity")
     if "category" in decision.edit and not decision.activities[0].category:
-        raise Insufficient
+        raise Insufficient("missing_category")
     for item in decision.activities:
         if (
             not item.quote.strip()
             or item.quote not in text[cursor:]
             or len(set(item.domains)) != len(item.domains)
         ):
-            raise ValueError
+            raise ValueError("evidence_mismatch")
         cursor = text.index(item.quote, cursor) + len(item.quote)
         if (
             item.category is None and decision.intent != "correct"
         ) or item.completion == "unknown":
-            raise Insufficient
+            raise Insufficient(
+                "missing_category"
+                if item.category is None and decision.intent != "correct"
+                else "unknown_completion"
+            )
         if item.sport not in ("unknown", "none") and (
             "fitness" not in item.domains
             or item.completion not in ("completed", "ongoing")
         ):
-            raise ValueError
+            raise ValueError("invalid_completion")
         if item.completion == "ongoing" and decision.intent not in (
             "start",
             "change_timer",
         ):
-            raise ValueError
+            raise ValueError("invalid_completion")
         day = stamp.astimezone(cfg.zone).date() + timedelta(
             days={"today": 0, "tomorrow": 1, "yesterday": -1}[item.day]
         )
         if item.day == "tomorrow" and item.completion != "planned":
-            raise ValueError
+            raise ValueError("invalid_completion")
         n = item.minutes
         if n is not None and not 0 < n <= 1440:
-            raise ValueError
+            raise ValueError("invalid_duration")
         if item.basis in ("explicit", "estimated"):
             if (
                 not n
                 or not item.duration_quote
                 or item.duration_quote not in item.quote
             ):
-                raise ValueError
+                raise ValueError("duration_mismatch")
         elif item.duration_quote is not None or (
             item.basis == "unknown" and n is not None
         ):
-            raise ValueError
+            raise ValueError("duration_mismatch")
         if item.placement != "interval" and (
             item.start or item.end or item.basis == "interval"
         ):
-            raise ValueError
+            raise ValueError("invalid_interval")
         if (
             decision.intent in ("start", "change_timer")
             and item.placement != "unplaced"
         ):
-            raise ValueError
+            raise ValueError("invalid_interval")
         if item.placement == "interval":
             if (
                 not item.start
@@ -449,10 +453,10 @@ def records(decision, text, stamp, cfg):
                 or item.start not in item.quote
                 or item.end not in item.quote
             ):
-                raise ValueError
+                raise ValueError("invalid_interval")
             a, b = [timing.clock(t.lower()) for t in (item.start, item.end)]
             if a == b:
-                raise ValueError
+                raise ValueError("invalid_interval")
             span = timing.interval(
                 timing.stamp(day, a, cfg.zone),
                 timing.stamp(day + timedelta(days=int(b < a)), b, cfg.zone),
@@ -463,7 +467,7 @@ def records(decision, text, stamp, cfg):
                 or (n is not None and n != span["minutes"])
                 or (item.completion == "completed" and span["end_at"] > stamp)
             ):
-                raise ValueError
+                raise ValueError("invalid_interval")
         elif decision.intent in ("start", "change_timer"):
             if (
                 item.day != "today"
@@ -471,11 +475,11 @@ def records(decision, text, stamp, cfg):
                 or n
                 or item.placement != "unplaced"
             ):
-                raise ValueError
+                raise ValueError("invalid_timer")
             span = {"day": day, "start_at": stamp, "timing_precision": "relative"}
         elif item.placement == "just_finished":
             if not n or item.day != "today" or item.completion != "completed":
-                raise ValueError
+                raise ValueError("invalid_duration")
             span = timing.interval(
                 stamp - timedelta(minutes=n),
                 stamp,
@@ -513,7 +517,7 @@ def records(decision, text, stamp, cfg):
         if entry.relation and (
             not rows or not reconcile.valid_pair(entry, rows[-1], entry.relation)
         ):
-            raise ValueError
+            raise ValueError("evidence_mismatch")
         rows.append(entry)
     if (
         decision.intent == "correct"
@@ -526,7 +530,7 @@ def records(decision, text, stamp, cfg):
             or rows[1].minutes >= rows[0].minutes
         )
     ):
-        raise Insufficient
+        raise Insufficient("unresolved_subject")
     return rows
 
 
@@ -546,6 +550,7 @@ class Outcome:
     subject_hash: str = ""
     scope: str = ""
     minimised: bool = False
+    screen: str = ""
 
 
 def previous(c, cfg, stamp, reply):
@@ -631,6 +636,16 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             or any(restricted(label) for label in labels)
         ):
             result.reason = "private"
+            if cfg.ai_diagnostics_enabled:
+                result.screen = (
+                    "protected_context"
+                    if old.get("work_day")
+                    or old.get("work_prompt")
+                    or old.get("mail_ids")
+                    else "restricted_input"
+                    if restricted(text)
+                    else "restricted_taxonomy"
+                )
             return result
         if not cfg.openai_api_key:
             result.reason = "disabled"
@@ -689,13 +704,13 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
                     or not pick.operations[0].period
                     or not text.endswith(" " + pick.operations[0].period)
                 ):
-                    raise Insufficient
+                    raise Insufficient("restricted_projection")
             elif pick.intent not in ("advice", "plan", "statistics", "chat"):
-                raise Insufficient
+                raise Insufficient("restricted_projection")
         if retry and pick.intent != "log":
-            raise Insufficient
+            raise Insufficient("unsupported_interpretation")
         if pick.intent == "clarify":
-            raise Insufficient
+            raise Insufficient("clarification")
         records(pick, text, result.occurred, cfg)
 
     try:

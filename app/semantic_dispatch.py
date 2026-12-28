@@ -363,6 +363,8 @@ def apply(c, cfg, out, ref, now, reply, state):
         _reason=out.reason,
         semantic_intent=out.decision.intent if out.decision else "unknown",
     )
+    if out.screen:
+        state["screen"] = out.screen
     if out.reason != "generated":
         if out.retry:
             c.execute(

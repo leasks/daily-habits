@@ -398,10 +398,16 @@ def verify(obj, data):
                 or p.window not in data["windows"]
                 or not 0 < p.minutes <= data["windows"][p.window][1]
             ):
-                raise ValueError("invalid_window")
+                raise ValueError(
+                    "duplicate_window"
+                    if p.window in occupied
+                    else "unavailable_window"
+                    if p.window not in data["windows"]
+                    else "invalid_duration"
+                )
             occupied.add(p.window)
         elif p.minutes:
-            raise ValueError("invalid_window")
+            raise ValueError("unavailable_window")
 
 
 def current(c, cfg, brief, stamp):
@@ -439,6 +445,7 @@ async def complete(conn, cfg, ref, local):
             conn,
             cfg,
             key,
+            diagnostic_parent=calls[-2] if tag == "repair" and len(calls) > 1 else None,
             text=content,
             coach=prompt,
             contract=contract,
@@ -501,6 +508,12 @@ async def complete(conn, cfg, ref, local):
                 "repair",
             )
     except errors as exc:
+        if cfg.ai_diagnostics_enabled and calls:
+            with db.transaction(conn, cfg) as c:
+                c.execute(
+                    "UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s",
+                    (Jsonb({"calls": calls}), str(ref)),
+                )
         return (
             ("AI synthesis unavailable. " + local),
             str(exc)

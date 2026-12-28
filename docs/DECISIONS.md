@@ -54,3 +54,7 @@ Choose specialist contributions and a separate Chair synthesis for an authorised
 The delivered conversation turn retains the offer, target, source revision, exact outcomes and evidence fingerprint. The accepted day remains independent so a failed amendment leaves it usable. Lock and revalidate before applying the offer, verify the new daily_plans revision, then resolve the turn within the same transaction. Weekly ordinals and day approvals have distinct subjects. A reconnect needs no model call to process an existing button.
 
 Use existing owner preferences for short-lived wording grants and bounded evidence associations. Do not broaden adviser grants when planning is enabled. Re-evaluate eligibility from current records. An edited record can invalidate a previous association. This favours a fresh review over preserving potentially incorrect attribution. No additional migration or copied activity ledger is needed.
+
+### 0.11.2.1 · Separate rejection evidence from execution and billing
+
+Use one nullable JSON field on the existing RLS-protected usage row. The old result field controls replay. Storing even a diagnostic object there could turn a failed call into a cache hit. Retain original failure values and provider accounting. Record actual generation status separately. Link repairs via opaque derivatives of existing request keys without changing these keys. Do not infer the cause of an older rejection. Limit ephemeral inspection to explicitly activated synthetic questions with no personal evidence.

@@ -1,5 +1,7 @@
 # Aurora • Daily Habits
 
+**0.11.2.1 AI diagnostics** · [Operator guide and managed upgrade](AI_DIAGNOSTICS_HANDOVER.md). Read the release status before installation. Run `make ai-diagnostics-demo` offline.
+
 A private Telegram activity log and weekly review for one person. Record what happened, track promises, and look for one way to save time each week. Runs on Ubuntu Server with PostgreSQL and outbound HTTPS. Text capture and deterministic summaries work without AI.
 
 **Start with [Day 11.2 handover](DAY_ELEVEN_TWO_HANDOVER.md) and [AI First controls](docs/AI_FIRST.md)** for the existing server. Use the [Git transition](docs/MIGRATE_TO_GIT.md) once and [reviewed upgrades](docs/GIT_DEPLOYMENT.md) thereafter. See [operations](docs/OPERATIONS.md) and [rollback](docs/ROLLBACK.md).
