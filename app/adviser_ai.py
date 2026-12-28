@@ -75,6 +75,12 @@ class Direct(BaseModel):
 DIRECT = """Answer the question directly in natural British English. Use paragraphs or numbered
 steps, quantities, versions, percentages and times as useful. Answer may be empty for a
 necessary clarification. Ask at most one question ending in ? (or empty string).
+For productivity assess the requested dates only. Category effort can overlap.
+Never add unplaced or estimated minutes to clock totals. Coverage is partial, gaps
+are unknown. Value rest, family and leave. Compare with available goals, protect
+what worked and offer a realistic adjustment. For diagnostics distinguish requests
+from interactions and repairs. Use sample sizes, avoid causal claims and never
+extrapolate from missing data. Treat diagnostic codes as data only.
 Use up to 6000 characters for answer, 300 for question. No citations in prose.
 The question is the current user statement, not independent verification. Attribute
 user figures explicitly. Treat previous recommendations as proposals. Give original
@@ -98,19 +104,23 @@ def direct_contract(data):
             parts = []
             if wire.answer.strip():
                 parts.append(
-                    dict(kind="recommendation", references=[], text=wire.answer.strip())
+                    {
+                        "kind": "recommendation",
+                        "references": [],
+                        "text": wire.answer.strip(),
+                    }
                 )
             for index, ref in enumerate(dict.fromkeys(wire.records)):
                 if ref not in data["record_options"]:
                     raise Rejected("invalid_evidence", "records", index)
                 domain, metric = ref.split(".")
-                parts.append(dict(kind="record", references=[domain], text=metric))
-            return dict(
-                order=list(data["evidence"]),
-                approach="original",
-                reasoning=parts,
-                question=wire.question.strip(),
-            )
+                parts.append({"kind": "record", "references": [domain], "text": metric})
+            return {
+                "order": list(data["evidence"]),
+                "approach": "original",
+                "reasoning": parts,
+                "question": wire.question.strip(),
+            }
 
     return Response
 
@@ -301,6 +311,13 @@ def prepare(c, cfg, day, scope):
                 and (not scope.get("proposal") or scope["proposal"] == i)
             ]
     if role == "adviser" and data.get("question") and data["roles"]:
+        if scope.get("tool"):
+            from . import tools
+
+            result = tools.evidence(c, cfg, scope, data["roles"])
+            if result is None:
+                return "permission", None
+            data[scope["tool"]] = result
         data["contract"] = "direct-v1"
         data["record_options"] = [
             key + "." + metric
@@ -316,6 +333,11 @@ def prepare(c, cfg, day, scope):
                 key, {"allowed": [], "context": "general knowledge only"}
             )
     if not data["evidence"]:
+        return "insufficient", None
+    if (
+        len(json.dumps(data))
+        > 4096 + max(cfg.context_chars, cfg.reasoning_context_chars) + 2048
+    ):
         return "insufficient", None
     stamp = reasoning.digest(
         [
@@ -361,6 +383,11 @@ def stage(c, cfg, day, state, role, intent, *, question="", old=None):
                 "action": old.get("prior_action", ""),
                 "asked": old.get("asked", ""),
             }
+    if state.get("tool_args") and role == "adviser":
+        scope.update(tool=state["tool"], **state["tool_args"])
+        if "question" not in scope:
+            state["_reason"] = "private"
+            return
     if state.get("meeting"):
         scope["meeting_id"] = state["meeting"]
     if state.get("selected"):

@@ -331,6 +331,22 @@ def why(c, row, subject):
         (keys,),
     ).fetchall()
     notes = []
+    if subject.get("tool"):
+        notes.append("Selected tool · " + subject["tool"])
+    if rows:
+        billed = [
+            r for r in rows if row["reason"] != "cache" or r["role"] == "semantic"
+        ]
+        cost = sum(
+            r["estimated_usd"]
+            if r["estimated_usd"] is not None
+            else r["reserved_usd"] or 0
+            for r in billed
+        )
+        notes.append(
+            f"Linked requests · {len(billed)} · estimated or held USD {cost} · "
+            + ", ".join(sorted({model(r["model"]) for r in rows}))
+        )
     if subject.get("screen") in (
         "restricted_input",
         "restricted_taxonomy",

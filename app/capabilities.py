@@ -433,7 +433,7 @@ def route(text):
 
 def help_text(cfg):
     return (
-        "/goals · /plan next week · /tomorrow · /board review · /why. Try “Make that a commitment”.\n"
+        "Ask an adviser directly or ask how you spent today. /goals · /plan next week · /tomorrow · /board review · /why. Try “Make that a commitment”.\n"
         "/pending · recover unclassified observations. Try “Show me my options”, “Spent the last hour reading” or “Undo that”.\n"
         + "\n".join(
             (cap.handler + " " + cap.parameters).strip() + " · " + cap.description

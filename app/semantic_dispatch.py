@@ -17,6 +17,7 @@ from . import (
     semantic,
     specialists,
     timing,
+    tools,
 )
 
 
@@ -360,6 +361,30 @@ def advise(c, cfg, day, out, old, state):
     if old.get("approach") and pick.subject != "none":
         state["previous_approach"] = old["approach"]
     local = intro + "\n".join(r.observation for r in reports)
+    if pick.tool in ("productivity", "diagnostics"):
+        state["tool"] = pick.tool
+        if cfg.adviser_question_context != "screened_personal":
+            return "Question sharing is off. Check ADVISER_QUESTION_CONTEXT."
+        if pick.tool == "diagnostics":
+            if keys != ["engineering"] or not cfg.professional_questions:
+                return "Engineering diagnostics require Engineering alone and PROFESSIONAL_QUESTIONS."
+            if not cfg.engineering_diagnostics or not cfg.ai_diagnostics_enabled:
+                return "Diagnostic sharing is off. Check ENGINEERING_DIAGNOSTICS and AI_DIAGNOSTICS_ENABLED."
+            if pick.period not in ("", "48 hours", "7 days"):
+                return "Should I check 48 hours or 7 days?"
+            state["tool_args"] = {
+                "hours": 168 if pick.period == "7 days" else 48,
+                "until": authorisation.now().isoformat(),
+            }
+        else:
+            if keys != ["strategy"] or not cfg.productivity_context:
+                return "The Strategy time review needs PRODUCTIVITY_CONTEXT. Your activity breakdown remains local."
+            try:
+                state["tool_args"] = {
+                    "dates": list(map(str, tools.dates(pick.period, day)))
+                }
+            except (ValueError, OverflowError):
+                return "Which date or week should I review?"
     if pick.intent == "statistics":
         return local
     if (
@@ -471,6 +496,13 @@ def apply(c, cfg, out, ref, now, reply, state):
     pick = out.decision
     state["secondary"] = pick.secondary
     intent = pick.intent
+    if intent == "read":
+        if pick.tool not in tools.VIEWS:
+            return "Which report would you like?"
+        return tools.read(c, cfg, now, ref, reply, old, state, pick.tool)
+    if intent == "statistics" and pick.tool == "domain_time":
+        state["tool"] = pick.tool
+        return tools.domain_time(c, cfg, day, pick)
     if intent == "categorise":
         target = old.get("category_ref")
         if (
@@ -542,6 +574,11 @@ def apply(c, cfg, out, ref, now, reply, state):
         if out.retry:
             resolve(c, out.retry)
         receipt = save(c, cfg, out.retry or ref, out.source, out.rows, state)
+        if pick.tool == "domain_time" and "statistics" in pick.secondary:
+            state["tool"] = pick.tool
+            receipt += "\n" + tools.domain_time(c, cfg, day, pick)
+            if not set(pick.secondary) & {"consult", "advice"}:
+                return receipt
         if set(pick.secondary) & {"advice", "consult", "statistics"} and pick.advisers:
             mode = "statistics" if set(pick.secondary) == {"statistics"} else "consult"
             return (

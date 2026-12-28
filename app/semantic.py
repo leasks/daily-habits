@@ -20,11 +20,13 @@ from . import (
     reasoning,
     reconcile,
     timing,
+    tools,
 )
 from .parsing import Activity, categories
 
 Domain = Literal["fitness", "family", "work", "learning", "engineering", "strategy"]
 Intent = Literal[
+    "read",
     "consult",
     "categorise",
     "log",
@@ -184,6 +186,7 @@ class Operation(Strict):
 
 
 class Decision(Strict):
+    tool: Literal[tools.TOOLS] | None
     pending_category: str | None
     operations: list[Operation]
     period: str
@@ -192,7 +195,7 @@ class Decision(Strict):
     @classmethod
     def legacy(cls, data):
         if isinstance(data, dict):
-            data = {"pending_category": None, **data}
+            data = {"pending_category": None, "tool": None, **data}
         if isinstance(data, dict) and not {"operations", "period"}.intersection(data):
             return dict(data, operations=[], period="")
         return data
@@ -226,6 +229,15 @@ def contract(labels, projects):
 
 
 PROMPT = """Act as Chief of Staff.
+Select tool null unless needed. Use intent read with one named local view for factual
+requests including usage_week, usage_month, why (prior decision, model or cost),
+builder (status only), emailstatus, assignments, savings, pending and memory.
+Use tool domain_time and statistics with one adviser for time totals (also as secondary
+to log). For judgement on time or productivity use consult with strategy alone and
+tool productivity. Historical period: today, yesterday, this week, last week, this month,
+rolling seven days or an explicit date. For an explicit investigation of Aurora reliability,
+model errors, cost or repairs use consult with engineering alone and tool diagnostics,
+period 48 hours or 7 days. No specialist tool unless requested.
 Asking an internal adviser to review, investigate, recommend or prepare a brief means consult NOW.
 Use consult with advisers and NO operations, even for imperative requests. If answering an
 outstanding adviser question use consult, previous and the responsible adviser unless subject changed.

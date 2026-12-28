@@ -173,6 +173,7 @@ def test_release_health_for_compatible_snapshot(
         "0.10.2",
         "0.11.0",
         "0.11.2",
+        "0.11.2.1",
     ],
 )
 def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
@@ -181,7 +182,9 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
     live = tmp_path / "live"
     release.copy_release(root, live)
     schema = (
-        18
+        19
+        if base == "0.11.2.1"
+        else 18
         if base == "0.11.2"
         else 17
         if base == "0.11.0"
@@ -238,7 +241,7 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
                 assert release.files(live) == prior
         release.apply(args)
         assert release.files(live) == release.files(root)
-        assert release.version().split()[1] == "0.11.2.1"
+        assert release.version().split()[1] == "0.12.0"
         monkeypatch.setattr(release, "checks", lambda _: 19)
         release.apply([])
         assert prior == release.files(live)

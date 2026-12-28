@@ -1,6 +1,6 @@
 from pathlib import Path
 
-VERSION = "0.11.2.1"
+VERSION = "0.12.0"
 SCHEMA = 19
 
 

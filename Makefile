@@ -179,3 +179,9 @@ ai-diagnostics-demo:
 .PHONY: ai-capture-status ai-capture-start ai-capture-show ai-capture-stop ai-capture-purge
 ai-capture-status ai-capture-start ai-capture-show ai-capture-stop ai-capture-purge:
 	@$(PY) -m app.diagnostic_capture $(patsubst ai-capture-%,%,$@)
+
+.PHONY: conversational-chief-demo day12-acceptance
+conversational-chief-demo:
+	@scripts/disposable.sh -s tests/test_twelve.py::test_conversation
+day12-acceptance:
+	@scripts/disposable.sh tests/test_twelve.py tests/test_patch111.py::test_scope tests/test_diagnostics.py

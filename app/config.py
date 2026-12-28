@@ -73,6 +73,8 @@ class Settings(BaseModel):
     planning_context_mode: Literal["aggregates", "approved_personal"] = "aggregates"
     planning_ai_enabled: bool = False
     council_ai_enabled: bool = False
+    engineering_diagnostics: bool = False
+    productivity_context: bool = False
     professional_questions: bool = False
     evaluation_max_usd: Decimal = Field(default=0, ge=0)
     board_ai_enabled: bool = False
