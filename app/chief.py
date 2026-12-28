@@ -216,6 +216,8 @@ def bind(c, state, rows):
 
 def summary(subject):
     # Safe to send after revocation. No derived text, personal data or provider content.
+    if subject.get("logged") and subject.get("ids"):
+        return "Activity recorded."
     return "\n".join(
         f"{item['kind'].replace('_', ' ').title()} · {item['outcome']}"
         for item in subject.get("operations", [])
@@ -228,6 +230,13 @@ def write(c, cfg, now, out, op, key, old, state):
     day = now.astimezone(cfg.zone).date()
     title = op.quote.strip()
     kind = op.kind
+    if (
+        not op.authority.strip()
+        or op.permission != "persist"
+        or op.authority not in out.message
+        or title not in op.authority
+    ):
+        raise ValueError
     if title and (title not in out.message or len(title) > 450):
         raise ValueError
     if kind.startswith("progress_"):
@@ -289,13 +298,6 @@ def write(c, cfg, now, out, op, key, old, state):
         if not verified or verified["goal_outcome"] != result:
             raise ValueError
         return gid, f"Goal {result} · " + verified["content"], "completed"
-    if kind == "commitment" and (
-        op.permission != "persist"
-        or not op.authority.strip()
-        or op.authority not in out.message
-        or title not in op.authority
-    ):
-        raise ValueError
     if kind in ("commitment", "goal"):
         if op.subject != "none":
             scope = old.get("analysis_scope")

@@ -900,6 +900,7 @@ def test_passive_rls(conn, table):
         ("day_ten_two", 17),
         ("day_eleven", 18),
         ("day_eleven_two", 19),
+        ("diagnostics", 20),
     ],
 )
 def test_upgrade_to_day_five(conn, tmp_path, db_name, version):

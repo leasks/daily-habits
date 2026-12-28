@@ -101,6 +101,11 @@ def direct_contract(data):
             if isinstance(raw, dict) and "reasoning" in raw:
                 return raw  # existing internal format
             wire = Direct.model_validate(raw)
+            # An optional formatting mistake should not discard a safe answer.
+            if wire.answer.strip() and (
+                len(wire.question) > 300 or not wire.question.strip().endswith("?")
+            ):
+                wire.question = ""
             parts = []
             if wire.answer.strip():
                 parts.append(
@@ -467,6 +472,15 @@ def validate(out, data):
     if not pick.reasoning and not pick.question:
         raise Rejected("empty_reasoning", "reasoning")
     for i, item in enumerate(pick.reasoning):
+        if direct and item.kind in (
+            "knowledge",
+            "option",
+            "programme",
+            "recommendation",
+        ):
+            item.references = list(
+                dict.fromkeys(r for r in item.references if r in evidence)
+            )
         try:
             component(item, data)
         except ValueError as exc:
@@ -528,7 +542,7 @@ def validate(out, data):
         from .claims import proposed
 
         try:
-            proposed(value)
+            proposed(value, limit=6000 if direct else 3200)
         except ValueError as exc:
             raise Rejected(exc.args[0], *loc) from exc
         checked = value.replace("\n", " ")
@@ -627,13 +641,26 @@ async def complete(conn, cfg, ref, local):
             out = await ask(True)
         pick = validate(out, data)
     except ai.Deferred as exc:
+        if str(exc) == "budget":
+            local = local.replace(
+                "Advice unavailable. Please retry or check /why.",
+                "Advice unavailable because a spending limit blocked this request. Check /intelligence.",
+            )
         return local, str(exc), counts, None
     except (TimeoutError, httpx.TimeoutException):
         return local, "timeout", counts, None
     except httpx.HTTPError:
         return local, "provider_error", counts, None
     except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
-        return local, "invalid_output", counts, None
+        return (
+            local.replace(
+                "Advice unavailable. Please retry or check /why.",
+                "Advice unavailable. I couldn’t verify the answer after checking it. /why shows the failed check.",
+            ),
+            "invalid_output",
+            counts,
+            None,
+        )
     with db.transaction(conn, cfg) as c:
         c.execute("SELECT pg_advisory_xact_lock(817361)")
         if not valid(c, cfg, scope):
@@ -660,6 +687,7 @@ async def complete(conn, cfg, ref, local):
                     {
                         "adviser_checked": True,
                         "asked": pick.question,
+                        "tool_result": scope.get("tool"),
                         "approach": pick.approach,
                         "prior_action": " ".join(
                             p.text

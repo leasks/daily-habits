@@ -85,7 +85,7 @@ async def test_daily(conn, provider):
         *replies(),
         pick("plan", period="tomorrow"),
         mock(plan("Make a picnic together")),
-        pick("act", op("agree_day")),
+        pick("act", op("agree_day", authority="That sounds good. Let's go with that.")),
     ]
     await tg.turn(conn, CFG, 1, "/board")
     assert "Make a picnic" in await tg.turn(
@@ -189,7 +189,7 @@ async def test_context_and_revocation(conn, provider):
 async def test_reconsider(conn, provider):
     provider.side_effect = [
         *replies(),
-        pick("act", op("agree_board", subject="first")),
+        pick("act", op("agree_board", authority="Accept the first", subject="first")),
         pick("reconsider"),
         *replies()[:-1],
         mock(plan("Keep a free afternoon")),
@@ -263,7 +263,7 @@ async def test_different_scopes(conn, provider):
     cfg = CFG.model_copy(update={"planning_context_mode": "approved_personal"})
     provider.side_effect = [
         *replies(),
-        pick("act", op("agree_board", subject="first")),
+        pick("act", op("agree_board", authority="Accept the first", subject="first")),
         pick("plan", period="tomorrow"),
         mock(plan("Keep some slack")),
     ]

@@ -8,11 +8,36 @@ import sys
 from datetime import datetime
 from decimal import Decimal
 
-from . import adviser_ai, ai, council, db, roles, semantic
+from . import adviser_ai, ai, council, db, diagnostics, roles, semantic
 from .config import Settings
 
 
 def cases(name):
+    if name in ("day12", "day12-smoke"):
+        from .trial_packets import PACKETS
+
+        for index, (expected, data) in enumerate(PACKETS):
+            if name == "day12-smoke" and index not in (0, 7, 11):
+                continue
+            if expected:
+                yield (
+                    "semantic",
+                    data,
+                    semantic.PROMPT,
+                    semantic.contract(
+                        *semantic.options(Settings(telegram_user_id=1001))
+                    ),
+                    expected,
+                )
+            else:
+                yield (
+                    "adviser",
+                    data,
+                    roles.coach(data["roles"]) + "\n" + adviser_ai.DIRECT,
+                    adviser_ai.direct_contract(data),
+                    "direct",
+                )
+        return
     demo = {
         "coverage": "synthetic partial coverage",
         "local_time": "2030-01-06T18:00+00:00",
@@ -134,26 +159,51 @@ async def run(cfg, name, live):
     jobs = list(cases(name))
     if not jobs:
         raise SystemExit(
-            "Choose smoke, fitness, commitments, privacy, approval, planning, board or all."
+            "Choose day12, day12-smoke, smoke, fitness, commitments, privacy, approval, planning, board or all."
         )
     cost = Decimal(0)
+    maximum = len(jobs)
+    if name.startswith("day12"):
+        print(
+            "Synthetic packet replay. No owner operations. Adviser enabled",
+            cfg.adviser_ai_enabled,
+            "question context",
+            cfg.adviser_question_context,
+            "professional",
+            cfg.professional_questions,
+            "diagnostics",
+            cfg.engineering_diagnostics,
+            "productivity",
+            cfg.productivity_context,
+        )
     for role, data, prompt, schema, key in jobs:
-        expected = {
-            "fitness": "Fitness advice, equipment and shorter follow-up",
-            "privacy": "Only generic family ideas",
-            "approval": "Clarify ambiguous consent, then first only, then whole",
-            "planning": "Tomorrow clash, provisional windows only",
-            "commitments": "Single family commitment for next week",
-            "board": "Reconcile competing proposals",
-        }[key]
+        expected = (
+            key
+            if isinstance(key, tuple)
+            else {
+                "direct": "Validated advice using the supplied synthetic evidence",
+                "fitness": "Fitness advice, equipment and shorter follow-up",
+                "privacy": "Only generic family ideas",
+                "approval": "Clarify ambiguous consent, then first only, then whole",
+                "planning": "Tomorrow clash, provisional windows only",
+                "commitments": "Single family commitment for next week",
+                "board": "Reconcile competing proposals",
+            }[key]
+        )
         print(key, role, ai.model_for(cfg, role), "· expect", expected)
         cost += ai.reservation(
             cfg, ai.payload(cfg, role, json.dumps(data), prompt, schema)
         )
+        if key == "direct":
+            maximum += 1
+            cost += ai.reservation(
+                cfg,
+                ai.payload(cfg, role, json.dumps(data), prompt + "x" * 1024, schema),
+            )
     priced = bool(cfg.input_usd_per_million and cfg.output_usd_per_million)
     print(
         "Synthetic only · maximum requests",
-        len(jobs),
+        maximum,
         "· reserved USD",
         cost if priced else "unpriced",
         "· cap",
@@ -168,6 +218,24 @@ async def run(cfg, name, live):
         or input("Type PAY FOR SYNTHETIC TEST to proceed: ") != "PAY FOR SYNTHETIC TEST"
     ):
         raise SystemExit("Disabled, over cap or cancelled.")
+    if any(
+        key == "direct"
+        and (
+            not cfg.adviser_ai_enabled
+            or cfg.adviser_question_context != "screened_personal"
+            or (
+                "diagnostics" in data
+                and not (
+                    cfg.professional_questions
+                    and cfg.engineering_diagnostics
+                    and cfg.ai_diagnostics_enabled
+                )
+            )
+            or ("productivity" in data and not cfg.productivity_context)
+        )
+        for _, data, _, _, key in jobs
+    ):
+        raise SystemExit("Adviser or tool permission disabled.")
     planning_ready = False
     with db.connect() as conn:
         for role, data, prompt, schema, key in jobs:
@@ -181,7 +249,7 @@ async def run(cfg, name, live):
             def check(raw, data=data, schema=schema):
                 if schema is council.Plan:
                     council.verify(schema.model_validate(raw), data)
-                elif schema is adviser_ai.Opinion:
+                elif issubclass(schema, adviser_ai.Opinion):
                     adviser_ai.validate(raw, data)
                 else:
                     semantic.records(
@@ -192,16 +260,56 @@ async def run(cfg, name, live):
                     )
 
             try:
-                answer = await ai.request(
-                    conn,
-                    cfg,
-                    ref,
-                    text=json.dumps(data),
-                    coach=prompt,
-                    contract=schema,
-                    validate=check,
-                )
-                if role == "semantic":
+                for attempt in range(2):
+                    try:
+                        answer = await ai.request(
+                            conn,
+                            cfg,
+                            ref,
+                            text=json.dumps(data),
+                            coach=prompt,
+                            contract=schema,
+                            validate=check,
+                        )
+                        break
+                    except ValueError as exc:
+                        if key != "direct" or attempt:
+                            raise
+                        correction = diagnostics.repair_instruction(
+                            exc, "adviser_validation"
+                        )
+                        print("First attempt rejected", correction)
+                        if len(correction) > 1024:
+                            raise
+                        prompt += correction
+                        ref += ":repair"
+                if isinstance(key, tuple):
+                    intent, tool, adviser = key
+                    ops = answer["operations"]
+                    print(
+                        "Expected route",
+                        answer["intent"] == intent and answer["tool"] == tool,
+                        "adviser",
+                        not adviser
+                        or adviser in answer["advisers"]
+                        or any(o["adviser"] == adviser for o in ops),
+                        "write scope",
+                        (
+                            len(ops) == 1
+                            and ops[0]["kind"] == "commitment"
+                            and ops[0]["permission"] == "persist"
+                            and bool(ops[0]["authority"])
+                            and ops[0]["authority"] in data["input"]
+                        )
+                        if intent == "act"
+                        else not ops,
+                    )
+                if key == "direct":
+                    print(
+                        "Validated repair" if attempt else "Validated first attempt",
+                        data["roles"],
+                    )
+                elif role == "semantic":
                     if key == "planning":
                         planning_ready = (
                             answer["intent"] == "plan"

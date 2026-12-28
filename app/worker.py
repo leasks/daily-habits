@@ -489,7 +489,7 @@ async def deliver(conn, bot, stats=None):
                     )
                 ):
                     c.execute("DELETE FROM outbox WHERE id=%s", (row["id"],))
-                    if subject.get("operations"):
+                    if subject.get("operations") or subject.get("logged"):
                         from .chief import summary
 
                         db.queue(

@@ -247,6 +247,7 @@ clause including the task into authority. Advice, examples and reported speech c
 For combined requests use act with secondary consult, or log with secondary consult or statistics.
 A past activity with a duration counts as completed participation without requiring an end time.
 Preserve spoken duplicates and book titles in quote. Choose learning or leisure by intended use.
+For requests to remember the previous answer to an adviser, use profile and previous.
 If previous.pending_category is true and the owner supplies the missing category use categorise,
 subject previous and pending_category set to the exact label. Otherwise pending_category is null.
  Use plan for future diary, availability, priorities or planning (today/week are retrospective), goals for listing objectives.

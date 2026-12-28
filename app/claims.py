@@ -3,11 +3,11 @@
 import re
 
 
-def proposed(text):
+def proposed(text, *, limit=3200):
     from . import reasoning
 
     text = " ".join(text.split())
-    if len(text) > 3200:
+    if len(text) > limit:
         raise ValueError("output_too_long")
     if reasoning.PRIVATE.search(text) or re.search(r"https?://|[<>#\x00-\x08]", text):
         raise ValueError("privacy")
@@ -24,7 +24,7 @@ def proposed(text):
         text,
         re.IGNORECASE,
     ) or re.search(
-        r"\b(?:there (?:are|were)|you have|you.ve|you did|total(?:led)?|reported|recorded)\b.{0,32}\d",
+        r"\b(?:there (?:are|were)|you have|you.ve|you did|you spent|you read|you slept|total(?:led)?|reported|recorded)\b.{0,32}\d",
         text,
         re.IGNORECASE,
     ):

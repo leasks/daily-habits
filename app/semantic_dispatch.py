@@ -1,6 +1,7 @@
 """Finite dispatch for validated interpretations. Never route generated text as a command."""
 
 import re
+from dataclasses import replace
 from datetime import timedelta
 
 from . import (
@@ -221,7 +222,12 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
             if m[3] not in parsing.categories(cfg):
                 return "Choose exactly one of " + ", ".join(parsing.categories(cfg))
             if draft := turn["subject"].get("category_data"):
-                pick = semantic.contract(*semantic.options(cfg)).model_validate(draft)
+                try:
+                    pick = semantic.contract(*semantic.options(cfg)).model_validate(
+                        draft
+                    )
+                except ValueError:
+                    return "Your categories or projects changed. Please review the original observation."
                 pick.activities[0].category = m[3]
                 rows = semantic.records(pick, turn["message"], turn["occurred"], cfg)
                 rows[0].mapping_source = "owner"
@@ -466,7 +472,7 @@ def apply(c, cfg, out, ref, now, reply, state):
                 source=out.source,
                 failure=out.reason,
             )
-        if out.category_draft and not out.retry:
+        if out.reason == "insufficient" and out.category_draft and not out.retry:
             state.update(category_ref=str(ref), category_data=out.category_draft)
             item = out.category_draft["activities"][0]
             return (
@@ -588,12 +594,7 @@ def apply(c, cfg, out, ref, now, reply, state):
                     c,
                     cfg,
                     day,
-                    out.__class__(
-                        out.message,
-                        out.occurred,
-                        out.source,
-                        decision=pick.model_copy(update={"intent": mode}),
-                    ),
+                    replace(out, decision=pick.model_copy(update={"intent": mode})),
                     {},
                     state,
                 )
@@ -632,7 +633,18 @@ def apply(c, cfg, out, ref, now, reply, state):
         return assessment.route(c, cfg, now, "/assess", state)
     if intent == "profile":
         prior = None
-        if pick.subject == "previous":
+        value = out.message
+        if pick.subject == "previous" and old.get("analysis_scope"):
+            scope = old["analysis_scope"]
+            if (
+                scope.get("role") != "adviser"
+                or not scope.get("question")
+                or not adviser_ai.valid(c, cfg, scope)
+                or len(scope["question"]) > 450
+            ):
+                return "Please restate the preference you want to keep privately."
+            value = scope["question"]
+        elif pick.subject == "previous":
             row = c.execute(
                 "SELECT id,revision,content FROM knowledge WHERE active AND id=%s AND kind=%s",
                 (old.get("fact"), pick.profile),
@@ -640,14 +652,14 @@ def apply(c, cfg, out, ref, now, reply, state):
             if not row:
                 return "Which fact? Use /remember ID replacement from /profile."
             prior = [row["id"], row["revision"]]
-        state["semantic_draft"] = [pick.profile, out.message, prior]
+        state["semantic_draft"] = [pick.profile, value, prior]
         return (
             (
                 f"Replace #{prior[0]} ({row['content']})"
                 if prior
                 else f"Save a local {pick.profile}"
             )
-            + f" with “{out.message}”? Reply "
+            + f" with “{value}”? Reply "
             + ("replace" if prior else "yes")
             + " or no."
         )
