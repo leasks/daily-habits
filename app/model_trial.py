@@ -13,13 +13,26 @@ from .config import Settings
 
 
 def cases(name):
-    if name in ("day12", "day12-smoke"):
-        from .trial_packets import PACKETS
+    if name in ("day12", "day12-smoke", "day121"):
+        from .trial_packets import PACKETS, RELIABILITY
 
-        for index, (expected, data) in enumerate(PACKETS):
+        packets = (
+            PACKETS
+            if name != "day121"
+            else [PACKETS[7], PACKETS[11], PACKETS[12], *RELIABILITY]
+        )
+        for index, (expected, data) in enumerate(packets):
             if name == "day12-smoke" and index not in (0, 7, 11):
                 continue
-            if expected:
+            if "effects" in data:
+                yield (
+                    "semantic",
+                    data,
+                    semantic.VERIFY,
+                    semantic.AuthorityCheck,
+                    expected,
+                )
+            elif expected:
                 yield (
                     "semantic",
                     data,
@@ -159,7 +172,7 @@ async def run(cfg, name, live):
     jobs = list(cases(name))
     if not jobs:
         raise SystemExit(
-            "Choose day12, day12-smoke, smoke, fitness, commitments, privacy, approval, planning, board or all."
+            "Choose day121, day12, day12-smoke, smoke, fitness, commitments, privacy, approval, planning, board or all."
         )
     cost = Decimal(0)
     maximum = len(jobs)
@@ -181,6 +194,8 @@ async def run(cfg, name, live):
             key
             if isinstance(key, tuple)
             else {
+                "allow": "Allow the explicit family commitment",
+                "consult": "Reject persistence and consult Engineering",
                 "direct": "Validated advice using the supplied synthetic evidence",
                 "fitness": "Fitness advice, equipment and shorter follow-up",
                 "privacy": "Only generic family ideas",
@@ -247,7 +262,10 @@ async def run(cfg, name, live):
             ref = role + ":trial:" + secrets.token_hex(12)
 
             def check(raw, data=data, schema=schema):
-                if schema is council.Plan:
+                if schema is semantic.AuthorityCheck:
+                    if len(schema.model_validate(raw).verdicts) != len(data["effects"]):
+                        raise ValueError("conflicting_operations")
+                elif schema is council.Plan:
                     council.verify(schema.model_validate(raw), data)
                 elif issubclass(schema, adviser_ai.Opinion):
                     adviser_ai.validate(raw, data)
@@ -304,12 +322,24 @@ async def run(cfg, name, live):
                         if intent == "act"
                         else not ops,
                     )
-                if key == "direct":
+                if schema is semantic.AuthorityCheck:
+                    print("Independent permission matched", answer["verdicts"] == [key])
+                elif key == "direct":
                     print(
                         "Validated repair" if attempt else "Validated first attempt",
                         data["roles"],
                     )
                 elif role == "semantic":
+                    if key == ("log", None, "fitness"):
+                        print(
+                            "Concurrent logs and both follow-ups",
+                            [
+                                (a["minutes"], a["relation"])
+                                for a in answer["activities"]
+                            ]
+                            == [(40, None), (25, "inside")]
+                            and {"progress", "consult"} <= set(answer["secondary"]),
+                        )
                     if key == "planning":
                         planning_ready = (
                             answer["intent"] == "plan"
@@ -366,11 +396,12 @@ async def run(cfg, name, live):
                 print("Rejected or unavailable", type(exc).__name__)
             finally:
                 with db.transaction(conn, cfg) as c:
+                    root = ref.removesuffix(":repair")
                     print(
                         c.execute(
-                            "UPDATE ai_usage SET result=NULL WHERE ref=%s RETURNING latency_ms,input_tokens,output_tokens,estimated_usd,failure",
-                            (ref + "/0",),
-                        ).fetchone()
+                            "UPDATE ai_usage SET result=NULL WHERE ref=ANY(%s) RETURNING latency_ms,input_tokens,output_tokens,estimated_usd,failure,diagnostic->>'repair' repair,diagnostic->>'reason' reason",
+                            ([root + "/0", root + ":repair/0"],),
+                        ).fetchall()
                     )
 
 

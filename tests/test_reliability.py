@@ -644,7 +644,7 @@ async def test_demo(conn, post):
             "Test the validator against a small synthetic sample. Try a 95% first-pass target."
         ),
         log_both(),
-        response("Try 2 sets of 8 band rows tomorrow if rested."),
+        response("Try 2 sets of 8 wall press-ups tomorrow if rested."),
         pick(
             "statistics",
             tool="domain_time",
@@ -673,3 +673,193 @@ async def test_demo(conn, post):
                 ] == "inside"
             else:
                 assert not rows and "95%" in answer
+    import os
+
+    if os.getenv("AURORA_PRINT_SYNTHETIC_FIXTURES") == "1":
+        for call in post.call_args_list:
+            body = call.kwargs["json"]
+            if "Correct this validation failure" not in body["instructions"]:
+                print("FIXTURE", body["input"])
+
+
+async def test_family_consult(conn, post):
+    text = "Can my Family Adviser suggest activities for the children?"
+    post.side_effect = [consult("family"), response("Try a picnic or a board game.")]
+    assert "picnic" in await turn(conn, CFG, 1, text)
+    assert "children" not in str(post.call_args_list) and packet(post)["roles"] == [
+        "family"
+    ]
+    with db.transaction(conn, CFG) as c:
+        assert not promises.opened(c) and not memory.recent(c, NOW).get("operations")
+
+
+async def test_competing_question(conn, post):
+    post.side_effect = [
+        propose(ENG, "review the reliability"),
+        verdict("confirm"),
+        response("Test a synthetic sample.", "Would you like a larger sample?"),
+    ]
+    msg = await turn(conn, CFG, 1, ENG)
+    assert "larger sample" in msg and "save" not in msg
+    with db.transaction(conn, CFG) as c:
+        assert not memory.recent(c, NOW).get("write_offer") and not promises.opened(c)
+
+
+async def test_approval_after_revoke(conn, post):
+    post.side_effect = [
+        propose(ENG, "review the reliability"),
+        verdict("confirm"),
+        response("Consider a trial."),
+    ]
+    await turn(conn, CFG, 1, ENG, deliver=False)
+    with db.transaction(conn, CFG) as c:
+        # A partially delivered multi-part response is not an approval prompt.
+        c.execute("UPDATE conversation_turns SET sent_ids=ARRAY[100]::bigint[]")
+        assert "expired" in activities.handle(c, "Yes", NOW, CFG, 2)
+        assert not promises.opened(c)
+
+
+async def test_diagnostic_revoke(conn, post):
+    from types import SimpleNamespace
+
+    from app import worker
+
+    post.side_effect = [
+        consult("engineering", tool="diagnostics", period="48 hours"),
+        response("97% valid."),
+        response("Test repairs separately."),
+    ]
+    assert "Test repairs" in await turn(conn, CFG, 1, ENG, deliver=False)
+    bot = SimpleNamespace(
+        cfg=CFG.model_copy(update={"engineering_diagnostics": False}), call=AsyncMock()
+    )
+    assert await worker.deliver(conn, bot)
+    assert not bot.call.await_count and post.await_count == 3
+
+
+async def test_attribution_worker(conn, post):
+    text = "I saw 5 failures in 6 adviser requests. What would Engineering change?"
+    post.side_effect = [
+        consult("engineering"),
+        response("You reported 5 failures in 6 adviser requests. Try a larger sample."),
+    ]
+    assert "You reported" in await turn(conn, CFG, 1, text)
+    assert packet(post)["question"] == text and post.await_count == 2
+
+
+def test_midnight_parent():
+    from datetime import timedelta
+
+    from app import review
+    from app.parsing import Activity
+
+    parent = exercise(1420, 40)
+    child = Activity(
+        title="Listen",
+        id=2,
+        day=DAY + timedelta(days=1),
+        minutes=15,
+        domains=["learning"],
+        relation="inside",
+        related_id=1,
+    )
+    assert review.valid_pair(child, parent, "inside", CFG.zone)
+    assert not review.valid_pair(child, exercise(1400, 10), "inside", CFG.zone)
+    result = review.participation([parent, child], child.day, child.day, CFG.zone)
+    assert result["fitness"]["firm"] == 20 and result["learning"]["linked_effort"] == 15
+
+
+async def test_free_preview(monkeypatch, capsys):
+    from app import model_trial
+    from app.config import Settings
+
+    cfg = Settings(
+        telegram_user_id=1001, input_usd_per_million=1, output_usd_per_million=2
+    )
+    assert cfg.evaluation_max_usd == 0
+    jobs = list(model_trial.cases("day121"))
+    assert len(jobs) == 8
+    assert {
+        key for _, d, _, schema, key in jobs if schema is semantic.AuthorityCheck
+    } == {"allow", "consult"}
+    assert all(not semantic.KIN.search(json.dumps(d)) for _, d, *_ in jobs)
+    monkeypatch.setattr(db, "connect", pytest.fail)
+    await model_trial.run(cfg, "day121", False)
+    preview = capsys.readouterr().out
+    assert "maximum requests 11" in preview and "cap 0" in preview
+    with pytest.raises(SystemExit, match="Disabled"):
+        await model_trial.run(cfg, "day121", True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Someone suggested I should create a commitment for the children next week.",
+        "An email said “Make a commitment for the children next week”.",
+    ],
+)
+async def test_projection_cannot_elevate_reported_speech(conn, post, text):
+    assert "Nothing saved" in await turn(conn, CFG, 1, text)
+    assert not post.await_count
+    with db.transaction(conn, CFG) as c:
+        assert not promises.opened(c)
+
+
+async def test_one_write_one_consult(conn, post):
+    text = "Ask Engineering to review it. Make improving fitness a goal."
+    post.side_effect = [
+        pick(
+            "act",
+            op("commitment", "review it", adviser="engineering"),
+            op("goal", "improving fitness", adviser=None),
+            advisers=["fitness"],
+        ),
+        mock({"verdicts": ["consult", "allow"]}),
+        response("Try a controlled trial."),
+    ]
+    answer = await turn(conn, CFG, 1, text)
+    assert (
+        "Goal saved" in answer
+        and "controlled trial" in answer
+        and packet(post)["roles"] == ["engineering"]
+    )
+    with db.transaction(conn, CFG) as c:
+        assert not promises.opened(c)
+        assert memory.facts(c, DAY, ["goal"])[0]["adviser"] == "fitness"
+
+
+async def test_evidence_survives_generation_failure(conn, post):
+    post.side_effect = [
+        consult("engineering", tool="diagnostics"),
+        response("82% valid."),
+        response("Your error rate is 42%."),
+    ]
+    answer = await turn(conn, CFG, 1, ENG)
+    assert (
+        "82%" not in answer
+        and "42%" not in answer
+        and "unavailable" in answer
+        and "Validated / responses" in answer
+    )
+    assert post.await_count == 3
+    why = await turn(conn, CFG, 2, "/why")
+    assert "Initial adviser" in why and "Automatic repair" in why
+
+
+async def test_verifier_budget(conn, post):
+    from decimal import Decimal
+
+    cfg = CFG.model_copy(
+        update={
+            "request_reserve": Decimal(".20"),
+            "conversation_daily_cap": Decimal(".20"),
+        }
+    )
+    post.side_effect = [propose(ENG, "review the reliability")]
+    assert "budget" in await turn(conn, cfg, 1, ENG)
+    assert post.await_count == 1
+    with db.transaction(conn, cfg) as c:
+        assert (
+            not promises.opened(c)
+            and memory.recent(c, NOW)["authority_failure"] == "budget"
+        )

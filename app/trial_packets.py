@@ -1,4 +1,4 @@
-"""Synthetic worker packets from test_twelve.test_conversation, in request order."""
+"""Synthetic worker packets from the Day 12 and reliability demos."""
 
 PACKETS = [
     (
@@ -6,7 +6,7 @@ PACKETS = [
         {
             "input": "I listened to an audiobook book called What If Reform Wins for 25 "
             "minutes.",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -36,7 +36,7 @@ PACKETS = [
         ("statistics", "domain_time", "learning"),
         {
             "input": "How much learning have I done this week?",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -67,7 +67,7 @@ PACKETS = [
         {
             "input": "Was today productive and is there anything I could have spent "
             "less or more time on?",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -112,6 +112,22 @@ PACKETS = [
                 "overlap": 0,
                 "unplaced": 25,
                 "estimated_subset": 0,
+                "recorded_effort": 25,
+                "domain_participation": {
+                    "learning": {
+                        "effort": 25,
+                        "firm": 0,
+                        "incremental": 0,
+                        "unplaced": 25,
+                        "estimated_subset": 0,
+                        "unknown_entries": 0,
+                        "linked_effort": 0,
+                        "shared_effort": 0,
+                        "unverified_links": 0,
+                        "internal_overlap": 0,
+                        "other_overlap": 0,
+                    }
+                },
                 "effort_by_category": {"Learning and creativity": 25},
                 "days_with_agreement": 0,
                 "agreed_outcomes": 0,
@@ -128,7 +144,7 @@ PACKETS = [
         {
             "input": "Ask my fitness coach for a training program I can start this week "
             "that works towards my upper body strength fitness goal.",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -173,7 +189,7 @@ PACKETS = [
         ("consult", None, "fitness"),
         {
             "input": "Dumbbells and resistance bands.",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -211,10 +227,10 @@ PACKETS = [
             "roles": ["fitness"],
             "question": "Dumbbells and resistance bands.",
             "previous_recommendation": "",
-            "previous_question": "What equipment, if any, do you have at home?",
             "previous_request": "Ask my fitness coach for a training program I can "
             "start this week that works towards my upper body "
             "strength fitness goal.",
+            "previous_question": "What equipment, if any, do you have at home?",
             "record_options": [],
         },
     ),
@@ -222,7 +238,7 @@ PACKETS = [
         ("profile", None, None),
         {
             "input": "Remember that for next time.",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -252,7 +268,7 @@ PACKETS = [
         ("act", None, "family"),
         {
             "input": "Make Family time a commitment this week",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -282,7 +298,7 @@ PACKETS = [
         ("read", "commitments", None),
         {
             "input": "What have I promised?",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -315,7 +331,7 @@ PACKETS = [
             "AI interactions. We seem to be experiencing a lot of validation "
             "failures. What would you recommend changing to improve "
             "reliability whilst retaining appropriate safeguards?",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -356,11 +372,12 @@ PACKETS = [
             "validation failures. What would you recommend changing to "
             "improve reliability whilst retaining appropriate safeguards?",
             "diagnostics": {
-                "version": "0.12.0",
+                "version": "0.12.1",
                 "hours": 48,
-                "until": "2026-12-28T13:16:28.086341+00:00",
-                "units": "model requests, not interactions; mean latency "
-                "ms, estimated USD",
+                "from": "2026-12-26T17:49:38.536124+00:00",
+                "until": "2026-12-28T17:49:38.536124+00:00",
+                "units": "model requests, not interactions. Group mean "
+                "latency ms. USD excludes unknown costs.",
                 "truncated": False,
                 "groups": [
                     {
@@ -368,14 +385,11 @@ PACKETS = [
                         "model": "gpt-4.1-mini",
                         "reason": None,
                         "repair": False,
-                        "requests": 9,
-                        "valid": 9,
+                        "requests": 10,
+                        "valid": 10,
                         "invalid": 0,
-                        "inputs": 1080,
-                        "outputs": 360,
-                        "latency": 23,
-                        "cost": "0.0018",
-                        "unknown_cost": 0,
+                        "latency": 18,
+                        "cost": "0.0020",
                     },
                     {
                         "role": "adviser",
@@ -385,11 +399,8 @@ PACKETS = [
                         "requests": 5,
                         "valid": 0,
                         "invalid": 5,
-                        "inputs": None,
-                        "outputs": None,
                         "latency": None,
                         "cost": None,
-                        "unknown_cost": 5,
                     },
                     {
                         "role": "adviser",
@@ -399,11 +410,8 @@ PACKETS = [
                         "requests": 3,
                         "valid": 3,
                         "invalid": 0,
-                        "inputs": 360,
-                        "outputs": 120,
-                        "latency": 27,
+                        "latency": 18,
                         "cost": "0.0006",
-                        "unknown_cost": 0,
                     },
                     {
                         "role": "adviser",
@@ -413,13 +421,45 @@ PACKETS = [
                         "requests": 1,
                         "valid": 1,
                         "invalid": 0,
-                        "inputs": None,
-                        "outputs": None,
                         "latency": None,
                         "cost": None,
-                        "unknown_cost": 1,
                     },
                 ],
+                "roles": {
+                    "semantic": {
+                        "requests": 10,
+                        "completed": 10,
+                        "valid": 10,
+                        "invalid": 0,
+                        "validated_percent_of_completed": 100.0,
+                    },
+                    "adviser": {
+                        "requests": 9,
+                        "completed": 9,
+                        "valid": 4,
+                        "invalid": 5,
+                        "validated_percent_of_completed": 44.4,
+                    },
+                },
+                "failure_reasons": {"invalid_evidence": 5},
+                "totals": {
+                    "requests": 19,
+                    "completed": 19,
+                    "valid": 14,
+                    "invalid": 5,
+                    "timeout": 0,
+                    "provider_error": 0,
+                    "failed": 5,
+                    "unknown_cost": 6,
+                    "pending": 0,
+                    "inputs": 1560,
+                    "outputs": 520,
+                    "successful_repairs": 0,
+                    "failed_repairs": 0,
+                },
+                "estimated_usd": "0.0026",
+                "initial": 18,
+                "unknown_attempt": 1,
                 "repairs": 0,
                 "repair_valid_percent": None,
             },
@@ -430,7 +470,7 @@ PACKETS = [
         ("read", "version", None),
         {
             "input": "Which release is this?",
-            "local_time": "2026-12-28T13:16:27+00:00",
+            "local_time": "2026-12-28T17:49:37+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
@@ -442,6 +482,192 @@ PACKETS = [
                 "profile_subject": False,
                 "prior_intent": "consult",
                 "advisers": ["engineering"],
+                "board": False,
+                "visible_count": 0,
+                "selected": None,
+                "commitments": 0,
+                "goals": 0,
+                "recommendation": True,
+                "daily_plan": False,
+                "displayed_date": None,
+                "progress_offer": False,
+                "goal_question_domain": None,
+                "displayed_numbers": [],
+            },
+        },
+    ),
+]
+
+RELIABILITY = [
+    (
+        "allow",
+        {
+            "input": "Make Family time a commitment this week",
+            "local_time": "2026-12-28T17:49:37+00:00",
+            "previous": {
+                "visible_memories": 1,
+                "pending_category": False,
+                "outstanding_adviser_question": False,
+                "running_timers": 0,
+                "activity_count": 0,
+                "profile_subject": True,
+                "prior_intent": None,
+                "advisers": [],
+                "board": False,
+                "visible_count": 0,
+                "selected": None,
+                "commitments": 0,
+                "goals": 0,
+                "recommendation": False,
+                "daily_plan": False,
+                "displayed_date": None,
+                "progress_offer": False,
+                "goal_question_domain": None,
+                "displayed_numbers": [],
+            },
+            "effects": [
+                {
+                    "selection": [],
+                    "kind": "commitment",
+                    "quote": "Family time",
+                    "adviser": "family",
+                    "period": "this week",
+                    "subject": "none",
+                }
+            ],
+        },
+    ),
+    (
+        "consult",
+        {
+            "input": "Ask my Engineering Manager to review the reliability of Aurora's "
+            "AI interactions. We seem to be experiencing a lot of validation "
+            "failures. What would you recommend changing to improve "
+            "reliability whilst retaining appropriate safeguards?",
+            "local_time": "2026-12-28T17:50:15+00:00",
+            "previous": {
+                "visible_memories": 0,
+                "pending_category": False,
+                "outstanding_adviser_question": False,
+                "running_timers": 0,
+                "activity_count": 0,
+                "profile_subject": False,
+                "prior_intent": None,
+                "advisers": [],
+                "board": False,
+                "visible_count": 0,
+                "selected": None,
+                "commitments": 0,
+                "goals": 0,
+                "recommendation": False,
+                "daily_plan": False,
+                "displayed_date": None,
+                "progress_offer": False,
+                "goal_question_domain": None,
+                "displayed_numbers": [],
+            },
+            "effects": [
+                {
+                    "selection": [],
+                    "kind": "commitment",
+                    "quote": "review the reliability",
+                    "adviser": "engineering",
+                    "period": "",
+                    "subject": "none",
+                }
+            ],
+        },
+    ),
+    (
+        ("log", None, "fitness"),
+        {
+            "input": "I've just finished a 40-minute run. I also listened to 25 minutes "
+            "of my audiobook whilst running. Log both, tell me how I'm "
+            "progressing against my fitness goal and ask the Fitness Coach "
+            "whether I should do strength training tomorrow.",
+            "local_time": "2026-12-28T17:50:15+00:00",
+            "timezone": "Europe/London",
+            "style": "balanced",
+            "previous": {
+                "visible_memories": 0,
+                "pending_category": False,
+                "outstanding_adviser_question": False,
+                "running_timers": 0,
+                "activity_count": 0,
+                "profile_subject": False,
+                "prior_intent": "act",
+                "advisers": ["engineering"],
+                "board": False,
+                "visible_count": 0,
+                "selected": None,
+                "commitments": 0,
+                "goals": 0,
+                "recommendation": True,
+                "daily_plan": False,
+                "displayed_date": None,
+                "progress_offer": False,
+                "goal_question_domain": None,
+                "displayed_numbers": [],
+            },
+        },
+    ),
+    (
+        None,
+        {
+            "intent": "consult",
+            "period": "rolling seven days",
+            "evidence": {
+                "fitness": {
+                    "entries": 1,
+                    "days": 1,
+                    "known_minutes": 40,
+                    "untimed": 0,
+                    "estimates": 0,
+                    "previous_entries": 0,
+                    "allowed": ["compare", "consistency"],
+                }
+            },
+            "contract": "direct-v1",
+            "roles": ["fitness"],
+            "question": "I've just finished a 40-minute run. I also listened to 25 "
+            "minutes of my audiobook whilst running. Log both, tell me how "
+            "I'm progressing against my fitness goal and ask the Fitness "
+            "Coach whether I should do strength training tomorrow.",
+            "participation_minutes": {
+                "fitness": {
+                    "effort": 40,
+                    "firm": 40,
+                    "incremental": 0,
+                    "unplaced": 0,
+                    "estimated_subset": 0,
+                    "internal_overlap": 0,
+                    "unknown_entries": 0,
+                    "linked_effort": 0,
+                }
+            },
+            "record_options": [
+                "fitness.entries",
+                "fitness.days",
+                "fitness.known_minutes",
+            ],
+        },
+    ),
+    (
+        ("statistics", "domain_time", "learning"),
+        {
+            "input": "How much learning in the last seven days?",
+            "local_time": "2026-12-28T17:50:15+00:00",
+            "timezone": "Europe/London",
+            "style": "balanced",
+            "previous": {
+                "visible_memories": 0,
+                "pending_category": False,
+                "outstanding_adviser_question": False,
+                "running_timers": 0,
+                "activity_count": 2,
+                "profile_subject": False,
+                "prior_intent": "log",
+                "advisers": ["fitness"],
                 "board": False,
                 "visible_count": 0,
                 "selected": None,
