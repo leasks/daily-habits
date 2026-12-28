@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 import test_intelligence as tg
-from test_eleven import op, opinion, pick
+from test_eleven import op, opinion, pick, verified
 from test_patch111 import CFG, plan, replies
 from test_semantic import mock
 
@@ -86,6 +86,7 @@ async def test_daily(conn, provider):
         pick("plan", period="tomorrow"),
         mock(plan("Make a picnic together")),
         pick("act", op("agree_day", authority="That sounds good. Let's go with that.")),
+        verified(),
     ]
     await tg.turn(conn, CFG, 1, "/board")
     assert "Make a picnic" in await tg.turn(
@@ -160,7 +161,9 @@ async def test_context_and_revocation(conn, provider):
     cfg = CFG.model_copy(update={"planning_context_mode": "approved_personal"})
     provider.side_effect = [
         family(),
+        verified(),
         pick("act", op("goal", "Improve swimming", adviser="fitness")),
+        verified(),
     ]
     await tg.turn(conn, cfg, 1, FAMILY)
     await tg.turn(conn, cfg, 2, "Set Improve swimming as a goal")
@@ -190,6 +193,7 @@ async def test_reconsider(conn, provider):
     provider.side_effect = [
         *replies(),
         pick("act", op("agree_board", authority="Accept the first", subject="first")),
+        verified(),
         pick("reconsider"),
         *replies()[:-1],
         mock(plan("Keep a free afternoon")),
@@ -214,6 +218,7 @@ async def test_progress(conn, provider, choice):
     title = "Spent 45 minutes playing family games"
     provider.side_effect = [
         pick("act", op("commitment", "Family time", "today")),
+        verified(),
         mock(
             decision(
                 observation(
@@ -264,6 +269,7 @@ async def test_different_scopes(conn, provider):
     provider.side_effect = [
         *replies(),
         pick("act", op("agree_board", authority="Accept the first", subject="first")),
+        verified(),
         pick("plan", period="tomorrow"),
         mock(plan("Keep some slack")),
     ]
@@ -314,6 +320,7 @@ async def test_revoke_before_delivery(conn, provider):
     cfg = CFG.model_copy(update={"planning_context_mode": "approved_personal"})
     provider.side_effect = [
         pick("act", op("goal", "Improve swimming", adviser="fitness")),
+        verified(),
         pick("plan", period="today"),
         mock(plan("Try a swim")),
     ]
@@ -353,7 +360,8 @@ async def test_grant_expires_or_changes(conn, provider):
 
     cfg = CFG.model_copy(update={"planning_context_mode": "approved_personal"})
     provider.side_effect = [
-        pick("act", op("goal", "Improve swimming", adviser="fitness"))
+        pick("act", op("goal", "Improve swimming", adviser="fitness")),
+        verified(),
     ]
     await tg.turn(conn, cfg, 1, "Set Improve swimming as a goal")
     await tg.turn(conn, cfg, 2, "/profile allow 1 planning")
@@ -391,6 +399,7 @@ async def test_evidence_changes(conn, provider, mutation):
     provider.side_effect = [
         *replies(),
         pick("act", op("commitment", "Family time", "today")),
+        verified(),
         pick("plan", period="today"),
         mock(plan()),
     ]

@@ -69,6 +69,19 @@ def save(c, cfg, ref, source, rows, state, private=False):
     ) + "\n".join(lines)
 
 
+def owner_create(c, cfg, now, ref, state, operation):
+    if operation.kind not in ("commitment", "goal") or operation.subject != "none":
+        return "Nothing saved."
+    out = semantic.Outcome(
+        operation.authority,
+        now,
+        "text",
+        decision=semantic.Decision.model_construct(operations=[operation], advisers=[]),
+        permissions={operation.model_dump_json(): "allow"},
+    )
+    return chief.execute(c, cfg, now, out, ref, {}, state)
+
+
 def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=False):
     from . import followthrough
 
@@ -88,6 +101,29 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=Fal
         and (old.get("day_offer") or old.get("progress_offer"))
     ):
         return "Which decision do you mean? Reopen the day, goal or /board. Nothing changed."
+    confirmation = text.casefold().strip(" .!")
+    if old.get("write_offer") and confirmation in (
+        "yes",
+        "yes please",
+        "save it",
+        "no",
+        "cancel",
+    ):
+        offer, date_key, raw = old["write_offer"]
+        if (
+            date_key != str(day)
+            or not c.execute(
+                """UPDATE conversation_turns SET subject=subject-'write_offer'
+            WHERE ref=%s AND subject ? 'write_offer' AND cardinality(sent_ids)>0
+            AND serial=(SELECT max(serial) FROM conversation_turns) RETURNING ref""",
+                (offer,),
+            ).fetchone()
+        ):
+            return "That suggestion has expired. Nothing saved."
+        if confirmation in ("no", "cancel"):
+            return "Nothing saved."
+        operation = semantic.Operation.model_validate(raw)
+        return owner_create(c, cfg, now, ref, state, operation)
     if old.get("completion_ref") and text.lower().strip(" .!") in (
         "yes",
         "no",
@@ -178,15 +214,7 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=Fal
             adviser="family",
             selection=[],
         )
-        out = semantic.Outcome(
-            title,
-            now,
-            "text",
-            decision=semantic.Decision.model_construct(
-                operations=[operation], advisers=["family"]
-            ),
-        )
-        return chief.execute(c, cfg, now, out, ref, {}, state)
+        return owner_create(c, cfg, now, ref, state, operation)
     if old.get("goal_draft") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
         return (
             board.callback(c, cfg, day, old, state, "goal")
@@ -607,7 +635,35 @@ def apply(c, cfg, out, ref, now, reply, state):
             day,
         )
     if intent in ("act", "commitment"):
+        if out.check_ref:
+            state["calls"] = [out.check_ref]
+        if out.check_failure:
+            state["authority_failure"] = out.check_failure
+        consult = [
+            op for op in pick.operations if out.verdict(op) in ("consult", "confirm")
+        ]
+        if consult:
+            keys = (
+                list(dict.fromkeys(op.adviser for op in consult if op.adviser))
+                or pick.advisers
+                or ["strategy"]
+            )
+            out = replace(
+                out,
+                decision=pick.model_copy(
+                    update={
+                        "advisers": keys,
+                        "secondary": list(dict.fromkeys([*pick.secondary, "consult"])),
+                    }
+                ),
+            )
         receipt = chief.execute(c, cfg, now, out, ref, old, state)
+        if out.check_failure:
+            receipt = (
+                "Nothing saved. I couldn’t verify permission for the change ("
+                + out.check_failure.replace("_", " ")
+                + ")."
+            )
         return after_write(c, cfg, day, out, old, state, receipt)
     if intent == "progress":
         from . import followthrough

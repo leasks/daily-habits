@@ -230,14 +230,9 @@ def write(c, cfg, now, out, op, key, old, state):
     day = now.astimezone(cfg.zone).date()
     title = op.quote.strip()
     kind = op.kind
-    if (
-        not op.authority.strip()
-        or op.permission != "persist"
-        or op.authority not in out.message
-        or title not in op.authority
-    ):
-        raise ValueError
-    if title and (title not in out.message or len(title) > 450):
+    from .semantic import authorised_quote
+
+    if not authorised_quote(op, out.message) or out.verdict(op) != "allow":
         raise ValueError
     if kind in ("undo_activity", "forget_preference"):
         if len(out.decision.operations) != 1 or title or op.period:
@@ -575,6 +570,37 @@ def execute(c, cfg, now, out, ref, old, state):
     for i, op in enumerate(out.decision.operations):
         key = f"{ref}:chief:{i}"
         draft = {}
+        verdict = out.verdict(op)
+        if verdict in ("consult", "confirm"):
+            state["operations"].append(
+                {
+                    "request": str(ref),
+                    "key": key,
+                    "kind": op.kind,
+                    "outcome": verdict,
+                    "record": None,
+                }
+            )
+            if (
+                verdict == "confirm"
+                and len(out.decision.operations) == 1
+                and op.subject == "none"
+                and op.kind in ("goal", "commitment")
+                and op.quote.strip()
+            ):
+                state["write_offer"] = [
+                    str(ref),
+                    str(now.astimezone(cfg.zone).date()),
+                    op.model_dump(),
+                ]
+                lines.append(
+                    f"Would you also like to save “{op.quote}” as a {op.kind} {op.period}? Reply yes or no."
+                )
+            elif verdict == "confirm":
+                lines.append(
+                    "Nothing changed. Please specify the exact change you want."
+                )
+            continue
         try:
             with c.transaction():
                 record, line, status = write(c, cfg, now, out, op, key, old, draft)
@@ -608,6 +634,8 @@ def execute(c, cfg, now, out, ref, old, state):
                 key=lambda r: ids.index(r["id"]),
             ),
         )
+    if not lines and state["operations"]:
+        return ""
     return "\n".join(lines) or "Nothing saved. Please specify the action and date."
 
 

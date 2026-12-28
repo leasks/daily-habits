@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 import test_intelligence as tg
-from test_eleven import FAMILY, QUESTION, SHORT, advice, op, opinion, pick
+from test_eleven import FAMILY, QUESTION, SHORT, advice, op, opinion, pick, verified
 from test_semantic import config, decision, mock, observation
 
 from app import (
@@ -130,6 +130,7 @@ async def test_week(conn, monkeypatch):
     await say(
         "Improve upper body strength",
         pick("act", op("answer", "Improve upper body strength")),
+        verified(),
     )
     assert "Saved" in await say("Yes")
     assert "Improve upper" in await say("/goals")
@@ -138,6 +139,7 @@ async def test_week(conn, monkeypatch):
         pick(
             "act", op("commitment", "activities that are fun for family", "next week")
         ),
+        verified(),
     )
     await say("/profile allow 1 planning")
     await say("/planning family 1")
@@ -145,6 +147,7 @@ async def test_week(conn, monkeypatch):
     await say(
         "Change the first to Spend an afternoon together",
         pick("act", op("amend_board", "Spend an afternoon together", subject="first")),
+        verified(),
     )
     assert "Agreed" in await say(
         "Agree the whole plan",
@@ -153,6 +156,7 @@ async def test_week(conn, monkeypatch):
             op("agree_board", authority="Agree the whole plan")
             | {"selection": ["whole"]},
         ),
+        verified(),
     )
     monday = now + timedelta(hours=14)
     with db.transaction(connection, cfg) as c:
@@ -182,6 +186,7 @@ async def test_week(conn, monkeypatch):
     assert "Agreed outcomes" in await say(
         "That sounds good. Let's go with that.",
         pick("act", op("agree_day", authority="That sounds good. Let's go with that.")),
+        verified(),
     )
     with fixture() as restored:
         connection = restored
@@ -249,6 +254,7 @@ async def test_week(conn, monkeypatch):
                 authority="Yes, count that towards the family commitment.",
             ),
         ),
+        verified(),
     )
     now += timedelta(days=1)
     with fixture() as fresh:
@@ -259,6 +265,7 @@ async def test_week(conn, monkeypatch):
             pick(
                 "act", op("defer_board", authority="Defer the second", subject="second")
             ),
+            verified(),
         )
         now += timedelta(days=1)
         assert "unavailable" in await say(
@@ -503,14 +510,18 @@ async def test_edit_and_pause(conn, monkeypatch):
     post = AsyncMock(
         side_effect=[
             pick("act", op("goal", "Learn Spanish", adviser="learning")),
+            verified(),
             pick("act", op("amend_goal", "Learn French", subject="first")),
+            verified(),
             pick(
                 "act", op("pause_goal", authority="Pause that goal", subject="previous")
             ),
+            verified(),
             pick(
                 "act",
                 op("resume_goal", authority="Resume the first goal", subject="first"),
             ),
+            verified(),
         ]
     )
     monkeypatch.setattr(httpx.AsyncClient, "post", post)

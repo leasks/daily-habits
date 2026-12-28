@@ -69,7 +69,7 @@ def payload(cfg, role, text, coach, contract):
         }
     if role == "semantic" and contract:
         # Single-option Literal schemas use const. Keep the same enum shape as larger taxonomies.
-        for node in body["text"]["format"]["schema"]["$defs"].values():
+        for node in body["text"]["format"]["schema"].get("$defs", {}).values():
             for prop in node["properties"].values():
                 for option in prop.get("anyOf", [prop]):
                     if "const" in option:

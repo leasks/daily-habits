@@ -1,3 +1,5 @@
+from test_eleven import verified
+
 """Real worker and owner database. Only HTTP and Telegram delivery are simulated."""
 
 import json
@@ -150,6 +152,7 @@ async def test_conversation(conn, post):
     assert "fun?" in await say(
         "Make Family time a commitment this week",
         pick("act", op("commitment", "Family time", "this week")),
+        verified(),
     )
     assert "privately" in await say(FAMILY)
     assert "Saved privately" in await say("Yes")
@@ -330,6 +333,7 @@ async def test_completion_undo(conn, post):
     post.side_effect = [
         mock(decision(book() | {"completion": "unknown"})),
         pick("act", op("undo_activity", subject="previous", authority="Undo that")),
+        verified(),
     ]
     assert "completed?" in await turn(conn, CFG, 1, BOOK)
     assert "25 minutes" in await turn(conn, CFG, 2, "Yes")
@@ -349,6 +353,7 @@ async def test_forget(conn, post):
                 authority="Forget that preference",
             ),
         ),
+        verified(),
     ]
     await turn(conn, CFG, 1, "Remember I like working out at home")
     assert "Confirmed" in await turn(conn, CFG, 2, "Yes")
