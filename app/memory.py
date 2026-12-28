@@ -122,8 +122,8 @@ def manage(c, cfg, day, text, old, state):
         if s == "no":
             return "Kept that memory."
         if not c.execute(
-            "DELETE FROM knowledge WHERE id=%s AND content=%s",
-            (old["fact"], old.get("confirm_value")),
+            "DELETE FROM knowledge WHERE id=%s AND content=%s AND revision=%s",
+            (old["fact"], old.get("confirm_value"), old.get("forget_revision")),
         ).rowcount:
             return "That memory has changed. Check /memory first."
         c.execute(
@@ -144,7 +144,10 @@ def manage(c, cfg, day, text, old, state):
         if len(matches) != 1:
             return "Which memory? Use /memory then /forget with its number."
         state.update(
-            fact=matches[0]["id"], pending="forget", confirm_value=matches[0]["content"]
+            fact=matches[0]["id"],
+            pending="forget",
+            forget_revision=matches[0]["revision"],
+            confirm_value=matches[0]["content"],
         )
         return f"Remove “{matches[0]['content']}” from memory? Reply yes or no."
     if s in (
@@ -195,6 +198,7 @@ def manage(c, cfg, day, text, old, state):
                 for r in rows[:3]
             ]
         if s == "/memory":
+            state["memory_targets"] = [[r["id"], r["revision"]] for r in rows[:3]]
             lines = [
                 f"{r['id']} · {r['kind']} · {r['content']}"
                 + (

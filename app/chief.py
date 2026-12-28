@@ -239,6 +239,42 @@ def write(c, cfg, now, out, op, key, old, state):
         raise ValueError
     if title and (title not in out.message or len(title) > 450):
         raise ValueError
+    if kind in ("undo_activity", "forget_preference"):
+        if len(out.decision.operations) != 1 or title or op.period:
+            raise ValueError
+        if kind == "undo_activity":
+            event = buttons.latest(c)
+            if (
+                op.subject != "previous"
+                or not event
+                or not old.get("versions")
+                or old.get("ids") != [event["activity_id"]]
+                or not buttons.current(c, old)
+            ):
+                raise ValueError
+            line = activities.undo(c)
+            if not c.execute(
+                "SELECT 1 FROM activity_events WHERE id=%s AND undone", (event["id"],)
+            ).fetchone():
+                raise ValueError
+            return event["activity_id"], line, "completed"
+        targets = old.get("memory_targets", [])
+        idx = INDEX.get(
+            op.subject, 0 if op.subject == "previous" and len(targets) == 1 else -1
+        )
+        if not 0 <= idx < len(targets):
+            raise ValueError
+        ident, revision = targets[idx]
+        if not c.execute(
+            "SELECT 1 FROM knowledge WHERE id=%s AND revision=%s AND kind='preference'",
+            (ident, revision),
+        ).fetchone():
+            raise ValueError
+        return (
+            ident,
+            memory.manage(c, cfg, day, f"/forget {ident}", old, state),
+            "pending",
+        )
     if kind.startswith("progress_"):
         from . import followthrough
 

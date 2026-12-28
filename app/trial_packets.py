@@ -6,10 +6,11 @@ PACKETS = [
         {
             "input": "I listened to an audiobook book called What If Reform Wins for 25 "
             "minutes.",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 0,
                 "pending_category": False,
                 "outstanding_adviser_question": False,
                 "running_timers": 0,
@@ -35,10 +36,11 @@ PACKETS = [
         ("statistics", "domain_time", "learning"),
         {
             "input": "How much learning have I done this week?",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 0,
                 "pending_category": False,
                 "outstanding_adviser_question": False,
                 "running_timers": 0,
@@ -65,10 +67,11 @@ PACKETS = [
         {
             "input": "Was today productive and is there anything I could have spent "
             "less or more time on?",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 0,
                 "pending_category": False,
                 "outstanding_adviser_question": False,
                 "running_timers": 0,
@@ -110,7 +113,12 @@ PACKETS = [
                 "unplaced": 25,
                 "estimated_subset": 0,
                 "effort_by_category": {"Learning and creativity": 25},
+                "days_with_agreement": 0,
+                "agreed_outcomes": 0,
+                "open_due": 0,
                 "away": False,
+                "scope": "Eligible manual logs in minutes. Agreements and "
+                "due items do not establish completion.",
             },
             "record_options": [],
         },
@@ -120,10 +128,11 @@ PACKETS = [
         {
             "input": "Ask my fitness coach for a training program I can start this week "
             "that works towards my upper body strength fitness goal.",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 0,
                 "pending_category": False,
                 "outstanding_adviser_question": False,
                 "running_timers": 0,
@@ -164,10 +173,11 @@ PACKETS = [
         ("consult", None, "fitness"),
         {
             "input": "Dumbbells and resistance bands.",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 0,
                 "pending_category": False,
                 "outstanding_adviser_question": True,
                 "running_timers": 0,
@@ -212,10 +222,11 @@ PACKETS = [
         ("profile", None, None),
         {
             "input": "Remember that for next time.",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 0,
                 "pending_category": False,
                 "outstanding_adviser_question": False,
                 "running_timers": 0,
@@ -241,10 +252,11 @@ PACKETS = [
         ("act", None, "family"),
         {
             "input": "Make Family time a commitment this week",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 1,
                 "pending_category": False,
                 "outstanding_adviser_question": False,
                 "running_timers": 0,
@@ -270,10 +282,11 @@ PACKETS = [
         ("read", "commitments", None),
         {
             "input": "What have I promised?",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 0,
                 "pending_category": False,
                 "outstanding_adviser_question": False,
                 "running_timers": 0,
@@ -302,10 +315,11 @@ PACKETS = [
             "AI interactions. We seem to be experiencing a lot of validation "
             "failures. What would you recommend changing to improve "
             "reliability whilst retaining appropriate safeguards?",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 0,
                 "pending_category": False,
                 "outstanding_adviser_question": False,
                 "running_timers": 0,
@@ -344,7 +358,7 @@ PACKETS = [
             "diagnostics": {
                 "version": "0.12.0",
                 "hours": 48,
-                "until": "2026-12-28T13:12:03.359869+00:00",
+                "until": "2026-12-28T13:16:28.086341+00:00",
                 "units": "model requests, not interactions; mean latency "
                 "ms, estimated USD",
                 "truncated": False,
@@ -359,7 +373,7 @@ PACKETS = [
                         "invalid": 0,
                         "inputs": 1080,
                         "outputs": 360,
-                        "latency": 22,
+                        "latency": 23,
                         "cost": "0.0018",
                         "unknown_cost": 0,
                     },
@@ -387,7 +401,7 @@ PACKETS = [
                         "invalid": 0,
                         "inputs": 360,
                         "outputs": 120,
-                        "latency": 18,
+                        "latency": 27,
                         "cost": "0.0006",
                         "unknown_cost": 0,
                     },
@@ -416,10 +430,11 @@ PACKETS = [
         ("read", "version", None),
         {
             "input": "Which release is this?",
-            "local_time": "2026-12-28T13:12:02+00:00",
+            "local_time": "2026-12-28T13:16:27+00:00",
             "timezone": "Europe/London",
             "style": "balanced",
             "previous": {
+                "visible_memories": 0,
                 "pending_category": False,
                 "outstanding_adviser_question": False,
                 "running_timers": 0,

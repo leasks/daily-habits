@@ -42,6 +42,8 @@ VIEWS.update(
     usage_month="/intelligence month",
     board_review="/board review",
     board_resume="/board resume",
+    board_previous="/board previous",
+    board_history="/board history",
     overdue="what is overdue",
 )
 TOOLS = (*VIEWS, "productivity", "diagnostics", "domain_time")
@@ -51,6 +53,11 @@ def read(c, cfg, now, ref, reply, old, state, key):
     from . import activities, promises, semantic_dispatch
 
     state["tool"] = key
+    if key == "board_resume":
+        from . import board
+
+        if not board.current(c, cfg, now.astimezone(cfg.zone).date()):
+            return "There’s no current meeting to resume. Would you like a new board meeting?"
     if key == "pending":
         return semantic_dispatch.controls(
             c, cfg, "/pending", old, state, now.astimezone(cfg.zone).date()
@@ -86,7 +93,7 @@ def dates(period, day):
 
 
 def time_evidence(c, cfg, first, last, external, domain=None):
-    from . import reasoning, semantic
+    from . import semantic
     from .parsing import Activity
 
     rows = []
@@ -108,7 +115,7 @@ def time_evidence(c, cfg, first, last, external, domain=None):
             continue
         if external and (
             semantic.restricted(r["title"])
-            or reasoning.PRIVATE.search(r["title"])
+            or semantic.restricted(r["category"])
             or r["category"] not in semantic.options(cfg)[0]
             or r["mapping_source"] == "local"
             or "work" in r["domains"]
@@ -200,7 +207,25 @@ def evidence(c, cfg, scope, roles):
         and cfg.productivity_context
     ):
         first, last = map(date.fromisoformat, scope["dates"])
-        return time_evidence(c, cfg, first, last, True) | {
-            "away": holidays.active(c, last)["away"]
-        }
+        periods = c.execute(
+            """SELECT count(*) days_with_agreement,
+            coalesce(sum(jsonb_array_length(outcomes)),0) agreed_outcomes
+            FROM daily_plans WHERE accepted AND day BETWEEN %s AND %s""",
+            (first, last),
+        ).fetchone()
+        open_count = c.execute(
+            """SELECT count(*) n FROM commitments k JOIN activities a ON k.activity_id=a.id
+            WHERE NOT k.done AND NOT k.muted AND NOT a.cancelled AND NOT a.ai_excluded
+            AND a.source_type IN ('text','voice') AND k.due BETWEEN %s AND %s""",
+            (first, last),
+        ).fetchone()["n"]
+        return (
+            time_evidence(c, cfg, first, last, True)
+            | periods
+            | {
+                "open_due": open_count,
+                "away": holidays.active(c, last)["away"],
+                "scope": "Eligible manual logs in minutes. Agreements and due items do not establish completion.",
+            }
+        )
     return None

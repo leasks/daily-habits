@@ -4,6 +4,8 @@ import re
 from dataclasses import replace
 from datetime import timedelta
 
+import psycopg
+
 from . import (
     adviser_ai,
     assessment,
@@ -67,7 +69,7 @@ def save(c, cfg, ref, source, rows, state, private=False):
     ) + "\n".join(lines)
 
 
-def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
+def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=False):
     from . import followthrough
 
     if (
@@ -86,6 +88,28 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
         and (old.get("day_offer") or old.get("progress_offer"))
     ):
         return "Which decision do you mean? Reopen the day, goal or /board. Nothing changed."
+    if old.get("completion_ref") and text.lower().strip(" .!") in (
+        "yes",
+        "no",
+        "cancel",
+    ):
+        target = old["completion_ref"]
+        turn = semantic.pending(c, target, cfg)
+        if not turn:
+            return "Already resolved or expired."
+        if text.lower().strip(" .!") != "yes":
+            resolve(c, target)
+            return "Nothing logged."
+        item = turn["subject"]["category_data"]["activities"][0]
+        return controls(
+            c,
+            cfg,
+            f"/interpret {target} category {item['category']}",
+            {},
+            state,
+            day,
+            confirmed=True,
+        )
     if old.get("family_offer") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
         from .activities import remember
 
@@ -228,6 +252,10 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
                     )
                 except ValueError:
                     return "Your categories or projects changed. Please review the original observation."
+                if pick.activities[0].completion == "unknown":
+                    if not confirmed:
+                        return "Please reply yes to the original completion question first."
+                    pick.activities[0].completion = "completed"
                 pick.activities[0].category = m[3]
                 rows = semantic.records(pick, turn["message"], turn["occurred"], cfg)
                 rows[0].mapping_source = "owner"
@@ -309,6 +337,13 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
         ):
             return "Profile unchanged. Review /profile before replacing."
         state["fact"] = memory.store(c, kind, value, day)
+        row = c.execute(
+            "SELECT revision FROM knowledge WHERE id=%s AND kind=%s AND content=%s AND active AND NOT shareable",
+            (state["fact"], kind, value),
+        ).fetchone()
+        if not row:
+            raise ValueError("verification")
+        state["memory_targets"] = [[state["fact"], row["revision"]]]
         return f"Confirmed local {kind} #{state['fact']}. /profile review"
 
 
@@ -391,7 +426,7 @@ def advise(c, cfg, day, out, old, state):
                 }
             except (ValueError, OverflowError):
                 return "Which date or week should I review?"
-    if pick.intent == "statistics":
+    if pick.intent == "statistics" and not state.get("tool_args"):
         return local
     if (
         set(keys) & {"engineering", "work"}
@@ -428,6 +463,49 @@ def family_current(c, target):
         and buttons.revision(c, r["id"]) == target[2]
         for r in chief.promises.opened(c)
     )
+
+
+def after_write(c, cfg, day, out, old, state, receipt):
+    """One bounded follow-up. Isolate read failures from verified changes."""
+    pick = out.decision
+    pending = set(pick.secondary)
+    if any(op.permission == "consult" for op in pick.operations):
+        pending.add("consult")
+    if not pending:
+        return receipt
+    draft = {}
+    try:
+        with c.transaction():
+            if pick.tool == "domain_time" and "statistics" in pending:
+                draft["tool"] = pick.tool
+                receipt += "\n" + tools.domain_time(c, cfg, day, pick)
+                pending.remove("statistics")
+            if pending & {"consult", "advice", "statistics"} and pick.advisers:
+                mode = "consult" if pending & {"consult", "advice"} else "statistics"
+                follow = replace(
+                    out,
+                    decision=pick.model_copy(
+                        update={"intent": mode, "subject": "none"}
+                    ),
+                )
+                receipt += "\n" + advise(c, cfg, day, follow, old, draft)
+                pending.difference_update(
+                    {"consult", "advice"} if mode == "consult" else {"statistics"}
+                )
+    except (ValueError, OverflowError, psycopg.DataError):
+        return (
+            receipt
+            + "\nI couldn’t complete the follow-up. Please ask for the review separately."
+        )
+    state.update(draft)
+    if pending:
+        receipt = (
+            "Still outstanding · "
+            + ", ".join(sorted(pending))
+            + ". Please ask separately.\n"
+            + receipt
+        )
+    return receipt
 
 
 def apply(c, cfg, out, ref, now, reply, state):
@@ -475,6 +553,9 @@ def apply(c, cfg, out, ref, now, reply, state):
         if out.reason == "insufficient" and out.category_draft and not out.retry:
             state.update(category_ref=str(ref), category_data=out.category_draft)
             item = out.category_draft["activities"][0]
+            if item["completion"] == "unknown":
+                state["completion_ref"] = state.pop("category_ref")
+                return f"Was “{item['quote'][:200]}” completed? Reply yes to log it under {item['category']}, or no to discard."
             return (
                 f"Which category should I use for “{item['quote'][:200]}”? It’s pending until you choose. "
                 + ", ".join(parsing.categories(cfg))
@@ -527,12 +608,7 @@ def apply(c, cfg, out, ref, now, reply, state):
         )
     if intent in ("act", "commitment"):
         receipt = chief.execute(c, cfg, now, out, ref, old, state)
-        if (
-            set(pick.secondary) & {"consult", "advice"}
-            or any(op.permission == "consult" for op in pick.operations)
-        ) and pick.advisers:
-            return receipt + "\n" + advise(c, cfg, day, out, old, state)
-        return receipt
+        return after_write(c, cfg, day, out, old, state, receipt)
     if intent == "progress":
         from . import followthrough
 
@@ -580,32 +656,7 @@ def apply(c, cfg, out, ref, now, reply, state):
         if out.retry:
             resolve(c, out.retry)
         receipt = save(c, cfg, out.retry or ref, out.source, out.rows, state)
-        if pick.tool == "domain_time" and "statistics" in pick.secondary:
-            state["tool"] = pick.tool
-            receipt += "\n" + tools.domain_time(c, cfg, day, pick)
-            if not set(pick.secondary) & {"consult", "advice"}:
-                return receipt
-        if set(pick.secondary) & {"advice", "consult", "statistics"} and pick.advisers:
-            mode = "statistics" if set(pick.secondary) == {"statistics"} else "consult"
-            return (
-                receipt
-                + "\n"
-                + advise(
-                    c,
-                    cfg,
-                    day,
-                    replace(out, decision=pick.model_copy(update={"intent": mode})),
-                    {},
-                    state,
-                )
-            )
-        if pick.secondary:
-            receipt += (
-                "\nAlso mentioned · "
-                + ", ".join(pick.secondary)
-                + ". No further action taken."
-            )
-        return receipt
+        return after_write(c, cfg, day, out, old, state, receipt)
     if intent in ("today", "week", "yesterday"):
         return activities.report(
             c,

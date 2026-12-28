@@ -154,6 +154,8 @@ class Operation(Strict):
         )
 
     kind: Literal[
+        "undo_activity",
+        "forget_preference",
         "commitment",
         "goal",
         "move",
@@ -229,6 +231,9 @@ def contract(labels, projects):
 
 
 PROMPT = """Act as Chief of Staff.
+For explicit undo of the previous activity use act with undo_activity, previous and empty quote.
+For removal of a specific displayed preference choose forget_preference and previous or its ordinal,
+empty quote. This will ask for confirmation. Always copy the current instruction into authority.
 Select tool null unless needed. Use intent read with one named local view for factual
 requests including usage_week, usage_month, why (prior decision, model or cost),
 builder (status only), emailstatus, assignments, savings, pending and memory.
@@ -363,7 +368,9 @@ def automatic(c, cfg, text, old):
         "cancel",
     ):
         return False
-    if old.get("family_offer") and text.casefold().strip(" .!") in (
+    if (old.get("family_offer") or old.get("completion_ref")) and text.casefold().strip(
+        " .!"
+    ) in (
         "yes",
         "no",
         "cancel",
@@ -413,7 +420,12 @@ def records(decision, text, stamp, cfg):
     ):
         raise ValueError("invalid_timer")
     if (
-        len({op.model_dump_json() for op in decision.operations})
+        len(
+            {
+                op.model_dump_json(exclude={"authority", "permission"})
+                for op in decision.operations
+            }
+        )
         != len(decision.operations)
         or len(decision.operations) > 3
         or (decision.operations and decision.intent not in ("act", "commitment"))
@@ -623,6 +635,8 @@ def previous(c, cfg, stamp, reply):
                 "progress_offer",
                 "plan_day",
                 "plan_revision",
+                "memory_targets",
+                "completion_ref",
                 "asked",
                 "category_ref",
                 "family_question",
@@ -714,6 +728,7 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             "timezone": cfg.timezone,
             "style": memory.mode(c, cfg, authorisation.today(cfg)),
             "previous": {
+                "visible_memories": len(old.get("memory_targets", [])),
                 "pending_category": bool(old.get("category_ref")),
                 "outstanding_adviser_question": bool(old.get("asked")),
                 "running_timers": c.execute(
@@ -762,7 +777,7 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
                     or not text.endswith(" " + pick.operations[0].period)
                 ):
                     raise Insufficient("restricted_projection")
-            elif pick.intent not in ("advice", "plan", "statistics", "chat"):
+            elif pick.intent not in ("consult", "advice", "plan", "statistics", "chat"):
                 raise Insufficient("restricted_projection")
         if retry and pick.intent != "log":
             raise Insufficient("unsupported_interpretation")
@@ -772,14 +787,26 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             records(pick, text, result.occurred, cfg)
         except Insufficient as exc:
             if (
-                exc.args == ("missing_category",)
+                exc.args in (("missing_category",), ("unknown_completion",))
                 and pick.intent == "log"
                 and len(pick.activities) == 1
                 and not result.minimised
                 and not retry
             ):
-                # Validate everything except the missing label. Never save this placeholder.
-                item = pick.activities[0].model_copy(update={"category": labels[0]})
+                # Validate a candidate, keeping the unresolved field in the draft.
+                original = pick.activities[0]
+                if original.completion == "unknown" and (
+                    not original.category or not original.minutes
+                ):
+                    raise
+                item = original.model_copy(
+                    update={
+                        "category": original.category or labels[0],
+                        "completion": "completed"
+                        if original.completion == "unknown"
+                        else original.completion,
+                    }
+                )
                 records(
                     pick.model_copy(update={"activities": [item]}),
                     text,

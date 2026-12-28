@@ -324,3 +324,82 @@ def test_bounds():
         ).model_validate(
             {"answer": "Try 2 sets.", "records": ["missing"], "question": ""}
         )
+
+
+async def test_completion_undo(conn, post):
+    post.side_effect = [
+        mock(decision(book() | {"completion": "unknown"})),
+        pick("act", op("undo_activity", subject="previous", authority="Undo that")),
+    ]
+    assert "completed?" in await turn(conn, CFG, 1, BOOK)
+    assert "25 minutes" in await turn(conn, CFG, 2, "Yes")
+    assert "Undid" in await turn(conn, CFG, 3, "Undo that")
+    with db.transaction(conn, CFG) as c:
+        assert not activities.history(c, DAY, CFG)
+
+
+async def test_forget(conn, post):
+    post.side_effect = [
+        pick("profile", profile="preference"),
+        pick(
+            "act",
+            op(
+                "forget_preference",
+                subject="previous",
+                authority="Forget that preference",
+            ),
+        ),
+    ]
+    await turn(conn, CFG, 1, "Remember I like working out at home")
+    assert "Confirmed" in await turn(conn, CFG, 2, "Yes")
+    assert "Remove" in await turn(conn, CFG, 3, "Forget that preference")
+    assert "Removed" in await turn(conn, CFG, 4, "Yes")
+    with db.transaction(conn, CFG) as c:
+        assert not c.execute("SELECT 1 FROM knowledge").fetchone()
+
+
+@pytest.mark.parametrize(
+    "bad,reason",
+    [
+        ({"answer": "You spent 45 minutes training."}, "personal_claim"),
+        ({"records": ["equipment"]}, "invalid_evidence"),
+        ({"answer": "Try a dose of 10 mg."}, "unsafe_programme"),
+        ({"answer": "x" * 6001}, "item_too_long"),
+        ({"incorrect": "value"}, "unexpected_field"),
+    ],
+)
+async def test_repair_details(conn, post, bad, reason):
+    raw = {"answer": "Try an easy set.", "question": "", "records": []} | bad
+    post.side_effect = [consult("fitness"), mock(raw), response("Try 2 sets.")]
+    assert "2 sets" in await turn(conn, CFG, 1, FIT)
+    instruction = post.call_args.kwargs["json"]["instructions"]
+    assert reason in instruction and "field" in instruction
+    assert "45 minutes training" not in instruction and post.await_count == 3
+
+
+async def test_long_answer(conn, post):
+    from app.telegram import next_message
+
+    text = "1. Try 2 sets of 8 and rest 60 seconds.\n" * 130
+    post.side_effect = [consult("fitness"), response(text, question="Incomplete")]
+    answer = await turn(conn, CFG, 1, FIT, deliver=False)
+    assert answer == text.strip() and next_message(answer)[1]
+    assert post.await_count == 2
+
+
+def test_tool_boundaries(conn):
+    from app.authorisation import now
+
+    with db.transaction(conn, CFG) as c:
+        scope = {"tool": "diagnostics", "until": now().isoformat(), "hours": 48}
+        assert tools.evidence(c, CFG, scope, ["fitness"]) is None
+        assert tools.evidence(c, CFG, scope, ["strategy", "engineering"]) is None
+        assert (
+            tools.evidence(
+                c,
+                CFG.model_copy(update={"engineering_diagnostics": False}),
+                scope,
+                ["engineering"],
+            )
+            is None
+        )

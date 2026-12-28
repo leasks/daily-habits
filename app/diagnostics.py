@@ -225,9 +225,14 @@ def reject(info, exc):
             else "missing_text"
         )
     elif isinstance(exc, ValidationError):
-        error = exc.errors(
-            include_input=False, include_context=False, include_url=False
-        )[0]
+        error = exc.errors(include_input=False, include_url=False)[0]
+        # Pydantic wraps our own controlled exceptions raised by wire adapters.
+        # Never copy context or error messages to the ledger or repair prompt.
+        rejected = error.get("ctx", {}).get("error")
+        if isinstance(rejected, Rejected):
+            info["stage"] = "adviser_validation"
+            reject(info, rejected)
+            return
         kind = error["type"]
         code = SCHEMA.get(
             kind, "incorrect_type" if kind.endswith("_type") else "schema_mismatch"
