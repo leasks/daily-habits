@@ -62,3 +62,11 @@ Use one nullable JSON field on the existing RLS-protected usage row. The old res
 ## Day 12 · bounded reads and direct advice
 
 Reuse the owner transaction, expiring subject, existing providers, strict JSON and metered request keys. app/tools.py limits semantic reads to fixed local displays or role-specific projections. Keep view parameters outside model command strings. A direct adviser returns answer, requested trusted figures and a question. Convert these at the boundary for the existing renderer. Keep separate board and planning decisions. Rebuild role grants and evidence on delivery. Model permission and a matching clause are necessary for a chief operation. They cannot independently prove intent. The remaining risk is a plausible but mistaken semantic decision. See [Day 12](../DAY_TWELVE_HANDOVER.md).
+
+## Day 12.1 · authority, evidence and time
+
+A classifier choosing its own permission cannot verify the owner’s intent. For candidate chief operations, obtain a second metered decision over the current screened statement, visible subject summary and proposed effects, independently of the classifier’s labels. Require exact agreement with the operation and all existing record checks. Fall back to consultation, an explicit offer or no change. The same configured model may make both judgements, so correlated errors remain possible.
+
+Keep direct-v1 small. Check user attribution against the current statement. Resolve record keys and calculate diagnostic figures locally. Preserve the first failure’s allowlisted field, reason and limit across a restart. Keep the same repair key. Ordinary language screening is a safeguard with imperfect coverage.
+
+Activity links describe participation independently of clock occupancy. Keep the established historical effort and elapsed calculations separate. Derive a new manual domain projection at read time with clipped intervals, estimates and unresolved links. No backfill is necessary. Private family notes use owner preferences and short-lived delivered turns. A revision mismatch hides a note without rewriting a commitment.

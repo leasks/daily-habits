@@ -46,7 +46,7 @@ All entries require the authenticated owner. Fixed views use a parameter-free se
 | /experiments | Experiments | Explicit |
 | /family | Family and Home PA | Related · consult or statistics |
 | /familycommit | Alias or local control | Related · commitment with family domain |
-| /familyforget | Alias or local control | Explicit |
+| /familyforget | Remove a private note | Related · remove the note on the current single family item |
 | /fitness | Fitness Coach | Related · consult or statistics |
 | /followups | Follow-ups | View · followups |
 | /forget | Forget a memory | Related · forget_preference and confirmation |

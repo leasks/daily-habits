@@ -1,6 +1,6 @@
 # Aurora • Daily Habits
 
-**0.12.0 review candidate** · [Controlled upgrade and verification](DAY_TWELVE_HANDOVER.md) · [Natural commands](docs/CAPABILITY_REGISTRY.md) · [Mock conversation](docs/DAY_TWELVE_DEMO.md). Run `make day12-acceptance` and `make conversational-chief-demo` offline.
+**0.12.1 review candidate** · [Controlled upgrade and verification](DAY_TWELVE_ONE_HANDOVER.md) · [Natural commands](docs/CAPABILITY_REGISTRY.md) · [Mock conversation](docs/DAY_TWELVE_DEMO.md). Run `make reliability-acceptance` and `make reliability-demo` offline.
 
 **0.11.2.1 AI diagnostics** · [Operator guide and managed upgrade](AI_DIAGNOSTICS_HANDOVER.md). Read the release status before installation. Run `make ai-diagnostics-demo` offline.
 

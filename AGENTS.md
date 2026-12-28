@@ -173,3 +173,11 @@ Read AI_DIAGNOSTICS_HANDOVER.md. Migration 019 adds nullable metadata to ai_usag
 Read DAY_TWELVE_HANDOVER.md and docs/{CONVERSATIONAL_ROUTING,ADVISER_TOOLS,CAPABILITY_REGISTRY}.md. Schema stays 19. Migration 020 is available. Keep tools.VIEWS fixed, enforce grants inside packet rebuilding and validate the current quoted authority before chief writes. The classifier sees a subject summary. Only eligible same-domain adviser context can carry earlier wording. Keep pending data distinct from saved activity evidence. Never give advice or a repair execution authority.
 
 Run make day12-acceptance, conversational-chief-demo, chief-of-staff-week-demo, test, lint and scripts/verify_units.sh. The optional AURORA_PRINT_SYNTHETIC_FIXTURES=1 flag on the mocked conversation prints synthetic packets for review when updating app/trial_packets.py. Do not collect live inputs. Only ai-evaluation-preview is free. Leave both diagnostic capture and builder execution off.
+
+## Day 12.1 · conversational reliability
+
+Use DAY_TWELVE_ONE_HANDOVER.md for 0.12.1, schema 19. No new dependency, service, migration or permission. Keep the normal classifier and independent AuthorityCheck separate. Do not derive permission from a quotation alone or pass the first model’s verdict to the verifier. Respect the displayed target, delivery, date and revision on every confirmation. Never turn adviser prose into a receipt.
+
+Keep app/family_notes.py local. Reject stale offers, including the former generalised format. Keep domain effort in review.participation separate from review.account clock unions. Do not filter out a parent before validating links. Only the application renders observed diagnostics. Count provider_completed and invalid outputs independently of completed, which is false for real rejected responses. Recover repair feedback from allowlisted metadata only.
+
+Run make reliability-acceptance reliability-demo, the Day 12 and weekly demos, make lint test and scripts/verify_units.sh. Refresh trial_packets only from the mocked demos using AURORA_PRINT_SYNTHETIC_FIXTURES=1. CASE=day121 adds independent verification and combined logs. Only ai-evaluation-preview is offline. Keep execution, scheduling, fallback, private capture and paid trials off.

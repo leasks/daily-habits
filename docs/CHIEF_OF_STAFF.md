@@ -1,6 +1,6 @@
 # Chief of Staff · 0.11.2 candidate
 
-**0.12.0 candidate** · See [direct questions and evidence tools](ADVISER_TOOLS.md). Direct answers have their own schema. The older Perspective limits below apply to earlier contracts. Use make conversational-chief-demo offline. [Day 12 guide](../DAY_TWELVE_HANDOVER.md). Earlier release notes follow.
+**0.12.1** · Read [conversational routing](CONVERSATIONAL_ROUTING.md) and [direct answers and tools](ADVISER_TOOLS.md). The older Perspective limits below apply to earlier contracts. Use make reliability-demo and make conversational-chief-demo offline. See the [operator guide](../DAY_TWELVE_ONE_HANDOVER.md).
 
 Start with the [owner guide and pin](../DAY_ELEVEN_TWO_HANDOVER.md). The offline transcript runs with `make chief-of-staff-demo`. It drives the real inbox and worker with synthetic inputs, a deterministic HTTP substitute and disposable PostgreSQL. The previous inbox demonstration remains available as `make email-intelligence-demo`.
 

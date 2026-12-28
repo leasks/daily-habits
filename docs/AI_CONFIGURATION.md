@@ -1,6 +1,6 @@
 # Configuring conversational intelligence
 
-**0.12.0 candidate** · ENGINEERING_DIAGNOSTICS=false and PRODUCTIVITY_CONTEXT=false are separate opt-ins. Both require eligible screened adviser questions. Engineering additionally requires PROFESSIONAL_QUESTIONS and AI_DIAGNOSTICS_ENABLED. Keep pricing, model overrides and budgets. Use make ai-evaluation-preview CASE=day12 before considering any paid test. [Day 12 guide](../DAY_TWELVE_HANDOVER.md). Earlier release notes follow.
+**0.12.1** · No settings changed. Keep verified pricing, budgets and model overrides. The extra write check uses the configured semantic role. ENGINEERING_DIAGNOSTICS=false and PRODUCTIVITY_CONTEXT=false remain separate opt-ins requiring screened questions. Engineering additionally needs PROFESSIONAL_QUESTIONS and AI_DIAGNOSTICS_ENABLED. Only make ai-evaluation-preview CASE=day121 is needed to check cost. See the [operator guide](../DAY_TWELVE_ONE_HANDOVER.md).
 
 **0.11.2** · PLANNING_CONTEXT_MODE defaults to aggregates. Use approved_personal only with separate planning grants. This may increase tokens. Restart aurora.service. Keep EVALUATION_MAX_USD=0 outside deliberate [operator trials](AI_EVALUATION_112.md). See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
 
