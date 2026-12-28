@@ -7,7 +7,7 @@ from . import buttons, timeline, timing
 from .buttons import add, watch
 from .durations import normalise
 from .parsing import Activity, duration
-from .review import describe
+from .review import describe, valid_pair
 
 STALE = "That entry has changed. Open the timeline to review its current details."
 UNKNOWN = "Which activity? Reply to its log or choose one from the timeline."
@@ -96,30 +96,16 @@ def next_item(c, state, old, message):
     return message
 
 
-def valid_pair(a, b, kind):
-    if a.day != b.day:
-        return False
-    if kind == "inside" and a.minutes and b.minutes and a.minutes > b.minutes:
-        return False
-    if a.start_at and a.end_at and b.start_at and b.end_at:
-        if kind == "inside":
-            return b.start_at <= a.start_at and a.end_at <= b.end_at
-        if kind == "after":
-            return a.start_at >= b.end_at
-        return a.start_at < b.end_at and b.start_at < a.end_at
-    return True
-
-
-def compatible(c, a):
+def compatible(c, a, zone=None):
     if a.related_id:
         b = lookup(c, a.related_id)
-        if not b or not valid_pair(a, b, a.relation):
+        if not b or not valid_pair(a, b, a.relation, zone):
             return False
     for row in c.execute(
         "SELECT * FROM activities WHERE related_id=%s AND NOT cancelled FOR UPDATE",
         (a.id,),
     ):
-        if not valid_pair(Activity.model_validate(row), a, row["relation"]):
+        if not valid_pair(Activity.model_validate(row), a, row["relation"], zone):
             return False
     return True
 
@@ -128,7 +114,7 @@ def save(c, a, changes, old, state, cfg):
     from .activities import change
 
     updated = Activity.model_validate({**a.model_dump(), **changes})
-    if not compatible(c, updated):
+    if not compatible(c, updated, cfg.zone):
         return "That conflicts with a linked activity. Check both times or say “unlink” on the linked entry."
     change(c, a, "timing", **{key: getattr(updated, key) for key in changes})
     state["ids"] = [a.id]
@@ -200,7 +186,12 @@ def link(c, a, s, old, state, cfg, ids):
     )
     if target:
         b = lookup(c, target)
-        if not b or b.id == a.id or b.related_id or not valid_pair(a, b, kind):
+        if (
+            not b
+            or b.id == a.id
+            or b.related_id
+            or not valid_pair(a, b, kind, cfg.zone)
+        ):
             return "Choose another compatible activity on the same day. Check its duration and times."
         return save(c, a, {"relation": kind, "related_id": b.id}, old, state, cfg)
     matches = [

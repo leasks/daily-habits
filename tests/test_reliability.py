@@ -447,3 +447,229 @@ async def test_continuity(conn, post):
             (fact,) = memory.facts(c, DAY, ["preference"])
             assert fact["content"] == EQUIP and not fact["shareable"]
             assert not promises.opened(c) and not activities.history(c, DAY, CFG)
+
+
+def exercise(start, minutes, *, aid=1, domains=("fitness",), title="Walk", **kwargs):
+    from datetime import timedelta
+
+    from app import review
+    from app.parsing import Activity
+
+    first = review.bounds(DAY, CFG.zone) + timedelta(minutes=start)
+    return Activity(
+        id=aid,
+        title=title,
+        day=DAY,
+        domains=list(domains),
+        start_at=first,
+        end_at=first + timedelta(minutes=minutes),
+        minutes=minutes,
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize(
+    "offset,relation,total,overlap",
+    [(0, "overlap", 40, 40), (25, "overlap", 65, 15), (40, "after", 80, 0)],
+)
+def test_domain_clock(offset, relation, total, overlap):
+    from app import review
+
+    walk = exercise(0, 40)
+    call = exercise(
+        offset,
+        40,
+        aid=2,
+        domains=["work"],
+        title="Phone call",
+        related_id=1,
+        relation=relation,
+    )
+    rows = [walk, call]
+    assert review.account(rows, DAY, DAY, CFG.zone)["firm"] == total
+    result = review.participation([*rows, call], DAY, DAY, CFG.zone)
+    assert all(
+        r["other_overlap"] == overlap and r["effort"] == 40 for r in result.values()
+    )
+    call.domains = ["fitness"]
+    shared = review.participation(rows, DAY, DAY, CFG.zone)["fitness"]
+    assert shared["firm"] == total and shared["internal_overlap"] == overlap
+
+
+def test_estimates_cross_day():
+    from datetime import timedelta
+
+    from app import review
+
+    tomorrow = DAY + timedelta(days=1)
+    ride = exercise(1420, 40, title="Family cycle", domains=["fitness", "family"])
+    follow = exercise(
+        1435, 25, aid=2, confidence="estimated", timing_precision="estimated"
+    )
+    for day in (DAY, tomorrow):
+        d = review.participation([ride, follow], day, day, CFG.zone)
+        assert d["fitness"]["firm"] == d["family"]["shared_effort"] == 20
+        assert d["fitness"]["incremental"] == 0
+    follow.end_at += timedelta(minutes=10)
+    follow.minutes += 10
+    metrics = review.participation([ride, follow], DAY, tomorrow, CFG.zone)
+    assert (
+        metrics["fitness"]["incremental"] == 10
+        and metrics["fitness"]["estimated_subset"] == 35
+    )
+    assert review.account([ride, follow], DAY, tomorrow, CFG.zone)["firm"] == 40
+
+
+def test_revise_parent():
+    from app import review
+    from app.parsing import Activity
+
+    a = exercise(0, 40)
+    b = Activity(
+        id=2,
+        day=DAY,
+        title="Listen",
+        minutes=25,
+        domains=["learning"],
+        related_id=1,
+        relation="inside",
+        confidence="estimated",
+    )
+
+    def check():
+        return review.participation([a, b], DAY, DAY, CFG.zone)["learning"]
+
+    assert (
+        check()["linked_effort"]
+        == check()["unplaced"]
+        == check()["estimated_subset"]
+        == 25
+    )
+    a = exercise(0, 10)
+    assert check()["unverified_links"] == 1 and check()["effort"] == 25
+    a.cancelled = True
+    assert check()["unverified_links"] == 1 and not check()["linked_effort"]
+    b.minutes = None
+    assert check()["unknown_entries"] == 1
+    b.cancelled = True
+    assert not review.participation([a, b], DAY, DAY, CFG.zone)
+
+
+RUN = "I've just finished a 40-minute run."
+LISTEN = "I also listened to 25 minutes of my audiobook whilst running."
+BOTH = f"{RUN} {LISTEN} Log both, tell me how I'm progressing against my fitness goal and ask the Fitness Coach whether I should do strength training tomorrow."
+
+
+def log_both():
+    from test_semantic import decision, observation
+
+    return mock(
+        decision(
+            observation(
+                RUN,
+                topic="exercise",
+                sport="run",
+                domains=["fitness"],
+                category="Health and energy",
+                placement="just_finished",
+                minutes=40,
+                duration_quote="40-minute",
+            ),
+            observation(
+                LISTEN,
+                topic="learning",
+                domains=["learning"],
+                category="Learning and creativity",
+                relation="inside",
+                minutes=25,
+                duration_quote="25 minutes",
+            ),
+            advisers=["fitness"],
+            secondary=["progress", "consult"],
+        )
+    )
+
+
+@pytest.mark.parametrize("failure", [False, True])
+async def test_combined(conn, post, failure):
+    from datetime import timedelta
+
+    with db.transaction(conn, CFG) as c:
+        memory.store(c, "goal", "Build fitness", DAY)
+        c.execute("UPDATE knowledge SET adviser='fitness',confidence='confirmed'")
+    post.side_effect = [
+        log_both(),
+        httpx.ReadTimeout("canary")
+        if failure
+        else response("Try a short session if rested."),
+        pick(
+            "statistics", tool="domain_time", advisers=["learning"], period="this week"
+        ),
+    ]
+    reply = await turn(conn, CFG, 1, BOTH)
+    assert "40 minutes" in reply and "25 minutes" in reply and "Build fitness" in reply
+    assert ("unavailable" if failure else "short session") in reply
+    data = packet(post)
+    assert data["roles"] == ["fitness"] and set(data["participation_minutes"]) == {
+        "fitness"
+    }
+    assert "Build fitness" not in str(data)
+    with fixture() as fresh:
+        with db.transaction(fresh, CFG) as c:
+            activities.handle(c, BOTH, NOW, CFG, 1)
+            assert c.execute("SELECT count(*) n FROM activities").fetchone()["n"] == 2
+            assert not promises.opened(c)
+            a = tools.time_evidence(c, CFG, DAY - timedelta(days=1), DAY, True)
+            d = a["domain_participation"]
+            assert a["confirmed_clock"] == 40 and a["recorded_effort"] == 40
+            assert d["learning"]["effort"] == 25 and d["fitness"]["effort"] == 40
+        answer = await turn(fresh, CFG, 2, "How much learning have I done this week?")
+        assert "25 minutes" in answer and "overlap" in answer
+        with db.transaction(fresh, CFG) as c:
+            c.execute("UPDATE activities SET ai_excluded=true WHERE relation='inside'")
+            assert (
+                "learning"
+                not in tools.time_evidence(c, CFG, DAY - timedelta(days=1), DAY, True)[
+                    "domain_participation"
+                ]
+            )
+
+
+async def test_demo(conn, post):
+    post.side_effect = [
+        propose(ENG.split(".")[0], "review the reliability"),
+        verdict("consult"),
+        response("Your failure rate is 93%."),
+        response(
+            "Test the validator against a small synthetic sample. Try a 95% first-pass target."
+        ),
+        log_both(),
+        response("Try 2 sets of 8 band rows tomorrow if rested."),
+        pick(
+            "statistics",
+            tool="domain_time",
+            advisers=["learning"],
+            period="rolling seven days",
+        ),
+    ]
+    with db.transaction(conn, CFG) as c:
+        memory.store(c, "goal", "Build fitness", DAY)
+        c.execute("UPDATE knowledge SET adviser='fitness',confidence='confirmed'")
+    for i, text in enumerate(
+        (ENG, BOTH, "How much learning in the last seven days?"), 1
+    ):
+        answer = await turn(conn, CFG, i, text)
+        print(f"\nStephen · {text}\nAurora · {answer}")
+        assert "93%" not in answer
+        with db.transaction(conn, CFG) as c:
+            rows = c.execute(
+                "SELECT minutes,relation FROM activities ORDER BY id"
+            ).fetchall()
+            print("PostgreSQL ·", rows, "· open commitments", len(promises.opened(c)))
+            assert not promises.opened(c)
+            if i > 1:
+                assert [r["minutes"] for r in rows] == [40, 25] and rows[1][
+                    "relation"
+                ] == "inside"
+            else:
+                assert not rows and "95%" in answer

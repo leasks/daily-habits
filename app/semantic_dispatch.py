@@ -481,6 +481,13 @@ def after_write(c, cfg, day, out, old, state, receipt):
     draft = {}
     try:
         with c.transaction():
+            if "progress" in pending and state.get("logged") and pick.advisers:
+                from . import followthrough
+
+                receipt += "\n" + followthrough.goal_status(
+                    c, cfg, day, pick.advisers, state["ids"]
+                )
+                pending.remove("progress")
             if pick.tool == "domain_time" and "statistics" in pending:
                 draft["tool"] = pick.tool
                 receipt += "\n" + tools.domain_time(c, cfg, day, pick)
@@ -781,7 +788,9 @@ def apply(c, cfg, out, ref, now, reply, state):
                 if not row.minutes or a.start_at or a.estimate_start or a.relation:
                     return "Review linked or placed times with /edit."
                 changes.update(minutes=row.minutes, confidence=row.confidence)
-            if not changes or not reconcile.compatible(c, a.model_copy(update=changes)):
+            if not changes or not reconcile.compatible(
+                c, a.model_copy(update=changes), cfg.zone
+            ):
                 return "Review with /edit."
             detail = " · ".join(f"{k} {v}" for k, v in changes.items())
             state.update(mapping_edit=dict(changes, mapping_source="owner"), ids=[a.id])
@@ -870,7 +879,7 @@ def apply(c, cfg, out, ref, now, reply, state):
         if end > now or end - a.start_at < timedelta(minutes=1):
             return "Check the finish time. Timer unchanged."
         span = timing.interval(a.start_at, end, cfg.zone, "relative")
-        if not reconcile.compatible(c, a.model_copy(update=span)):
+        if not reconcile.compatible(c, a.model_copy(update=span), cfg.zone):
             return "Check the linked times first with /edit."
         activities.change(c, a, "finish", kind="activity", **span)
         state.update(ids=[a.id], logged=True)

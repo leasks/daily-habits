@@ -249,7 +249,9 @@ outstanding adviser question use consult, previous and the responsible adviser u
 Never turn a question into a future task. For each operation separately classify permission:
 persist ONLY for an explicit current instruction to change state. Copy the exact authorising
 clause including the task into authority. Advice, examples and reported speech confer no permission.
-For combined requests use act with secondary consult, or log with secondary consult or statistics.
+For combined requests use act with secondary consult, or log with secondary consult, progress and/or statistics.
+For concurrent activity capture include every distinct record with its own duration. Use inside when the second fits wholly within the first.
+For a goal check plus specialist opinion select both progress and consult with the relevant adviser.
 A past activity with a duration counts as completed participation without requiring an end time.
 Preserve spoken duplicates and book titles in quote. Choose learning or leisure by intended use.
 For requests to remember the previous answer to an adviser, use profile and previous.
@@ -585,7 +587,8 @@ def records(decision, text, stamp, cfg):
             perceived_value="protected" if item.protect else None,
         )
         if entry.relation and (
-            not rows or not reconcile.valid_pair(entry, rows[-1], entry.relation)
+            not rows
+            or not reconcile.valid_pair(entry, rows[-1], entry.relation, cfg.zone)
         ):
             raise ValueError("evidence_mismatch")
         rows.append(entry)

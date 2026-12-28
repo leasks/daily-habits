@@ -76,7 +76,8 @@ DIRECT = """Answer the question directly in natural British English. Use paragra
 steps, quantities, versions, percentages and times as useful. Answer may be empty for a
 necessary clarification. Ask at most one question ending in ? (or empty string).
 For productivity assess the requested dates only. Category effort can overlap.
-Never add unplaced or estimated minutes to clock totals. Coverage is partial, gaps
+Domain participation includes linked activities. Never add domains, unplaced or estimated minutes to clock totals.
+Linked effort is the whole duration of a concurrent record, not necessarily the overlap length. Coverage is partial, gaps
 are unknown. Value rest, family and leave. Compare with available goals, protect
 what worked and offer a realistic adjustment. For diagnostics distinguish requests
 from interactions and repairs. Use sample sizes, avoid causal claims and never
@@ -330,6 +331,28 @@ def prepare(c, cfg, day, scope):
             if result is None:
                 return "permission", None
             data[scope["tool"]] = result
+        # Keep established stand-alone session counts separate from concurrent effort.
+        from . import tools
+
+        for key in ("fitness", "learning"):
+            if key in data["roles"]:
+                participation = tools.time_evidence(
+                    c, cfg, day - 6 * specialists.DAY, day, True, key
+                )
+                if participation:
+                    data.setdefault("participation_minutes", {})[key] = {
+                        name: participation[name]
+                        for name in (
+                            "effort",
+                            "firm",
+                            "incremental",
+                            "unplaced",
+                            "estimated_subset",
+                            "internal_overlap",
+                            "unknown_entries",
+                            "linked_effort",
+                        )
+                    }
         data["contract"] = "direct-v1"
         data["record_options"] = [
             key + "." + metric

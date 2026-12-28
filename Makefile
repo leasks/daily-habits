@@ -185,3 +185,9 @@ conversational-chief-demo:
 	@scripts/disposable.sh -s tests/test_twelve.py::test_conversation
 day12-acceptance:
 	@scripts/disposable.sh tests/test_twelve.py tests/test_patch111.py::test_scope tests/test_diagnostics.py
+
+.PHONY: reliability-acceptance reliability-demo
+reliability-acceptance:
+	@scripts/disposable.sh tests/test_reliability.py
+reliability-demo:
+	@scripts/disposable.sh -s tests/test_reliability.py::test_demo

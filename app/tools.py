@@ -111,8 +111,6 @@ def time_evidence(c, cfg, first, last, external, domain=None):
             external,
         ),
     ):
-        if domain and domain not in r["domains"]:
-            continue
         if external and (
             semantic.restricted(r["title"])
             or semantic.restricted(r["category"])
@@ -123,6 +121,9 @@ def time_evidence(c, cfg, first, last, external, domain=None):
         ):
             continue
         rows.append(Activity.model_validate(r))
+    contributions = review.participation(rows, first, last, cfg.zone)
+    if domain:
+        return contributions.get(domain)
     a = review.account(rows, first, last, cfg.zone)
     return {
         "dates": [str(first), str(last)],
@@ -131,6 +132,10 @@ def time_evidence(c, cfg, first, last, external, domain=None):
         "overlap": a["overlap"],
         "unplaced": a["unplaced_minutes"],
         "estimated_subset": a["estimates"],
+        "recorded_effort": a["effort"],
+        "domain_participation": {
+            k: v for k, v in contributions.items() if specialists.enabled(cfg, k)
+        },
         "effort_by_category": dict(a["effort_categories"]),
     }
 
@@ -144,12 +149,30 @@ def domain_time(c, cfg, day, pick):
         return "Which past date or week should I total?"
     key = pick.advisers[0]
     a = time_evidence(c, cfg, first, last, False, key)
-    return (
-        f"{key.title()} · {first:%d %b}–{last:%d %b} · manual logs\n"
-        f"{a['confirmed_clock']} minutes on the clock, {a['additional_approx_clock']} additional approximate minutes. "
-        f"{a['unplaced']} minutes without confirmed times, kept separate. "
-        f"Estimated effort includes {a['estimated_subset']} minutes."
-    )
+    if not a:
+        return f"No eligible {key} participation was logged for that period."
+    lines = [
+        f"{key.title()} · {first:%d %b}–{last:%d %b} · {a['effort']} minutes of recorded participation.",
+        f"{a['firm']}m on the clock, {a['incremental']}m additional approximate coverage, {a['unplaced']}m unplaced.",
+    ]
+    if a["estimated_subset"] or a["unknown_entries"]:
+        lines.append(
+            f"Includes {a['estimated_subset']}m estimated effort. {a['unknown_entries']} entries lack durations."
+        )
+    if a["linked_effort"]:
+        lines.append(f"{a['linked_effort']}m in included or overlapping activities.")
+    if a["shared_effort"]:
+        lines.append(f"{a['shared_effort']}m also count towards another domain.")
+    if a["internal_overlap"] or a["other_overlap"]:
+        lines.append(
+            f"Clock overlap · {a['internal_overlap']}m within {key}, {a['other_overlap']}m with other activities."
+        )
+    if a["unverified_links"]:
+        lines.append(
+            f"{a['unverified_links']} links cannot be verified in this period."
+        )
+    lines.append("Participation can overlap. Never add it to elapsed time.")
+    return "\n".join(lines)
 
 
 def diagnostic_summary(c, end, hours):

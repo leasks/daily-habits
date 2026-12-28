@@ -201,7 +201,7 @@ def respond(c, text, now, cfg, old, state):
     )
     if supplied and timing.UNCERTAIN.search(s):
         changes["confidence"] = "estimated"
-    if not reconcile.compatible(c, a.model_copy(update=changes)):
+    if not reconcile.compatible(c, a.model_copy(update=changes), cfg.zone):
         return "Check linked times in /timeline."
     change(c, a, "finish", kind="activity", status="CONFIRMED", **changes)
     return receipt(c, a.id, state, cfg)

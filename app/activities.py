@@ -385,7 +385,7 @@ def correct(c, text, cfg):
             updates = reconcile.edit_time(
                 a, f"{minutes} minutes", datetime.now(UTC), cfg
             )
-            if not reconcile.compatible(c, a.model_copy(update=updates)):
+            if not reconcile.compatible(c, a.model_copy(update=updates), cfg.zone):
                 return "Check the duration against the linked activity."
             change(c, a, "duration", **updates)
             return f"Updated #{a.id}. /undo to reverse."

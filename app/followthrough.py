@@ -251,3 +251,28 @@ def resolve(c, cfg, day, old, state, choice):
         "no": "Association dismissed.",
         "stop": "No more suggestions for this version.",
     }[choice]
+
+
+def goal_status(c, cfg, day, domains, ids):
+    """Read only. Don't create a second open approval alongside a consultation."""
+    links = list(pairs(c, cfg, day))
+    lines = []
+    for domain in domains:
+        goals = {
+            t[1]: title
+            for t, _, key, title, a in links
+            if t[0] == "goal" and key == domain and a["id"] in ids
+        }
+        for gid, title in goals.items():
+            prior = [
+                r
+                for t, r, _, _, _ in links
+                if t[:2] == ["goal", gid] and r in ("yes", "partial")
+            ]
+            lines.append(
+                f"{domain.title()} goal · {title[:90]}. Last 14 days · {prior.count('yes')} confirmed and {prior.count('partial')} partial links. The new activity may contribute. Progress needs your confirmation in /progress."
+            )
+    return (
+        "\n".join(lines[:3])
+        or "I couldn’t match the new records to an active goal. Progress remains unconfirmed."
+    )

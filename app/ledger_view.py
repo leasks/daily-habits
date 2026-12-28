@@ -419,6 +419,16 @@ def time_page(s, rows, now, zone, q):
             ),
             item("Missing duration", a["unknown"]),
             item("Overlapping records", len(a["overlaps"])),
+            *[
+                item(
+                    f"{domain.title()} participation",
+                    dur(metrics["effort"]),
+                    f"Manual records including {dur(metrics['linked_effort'])} in linked concurrent activities. Domains can overlap. Never add to elapsed time.",
+                )
+                for domain, metrics in review.participation(
+                    rows, first, last, zone
+                ).items()
+            ],
         ]
     )
     timeline = []
