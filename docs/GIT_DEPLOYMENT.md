@@ -1,5 +1,7 @@
 # Reviewed upgrades
 
+**0.12.0 candidate** · Use the [controlled Ubuntu upgrade](../DAY_TWELVE_HANDOVER.md). Keep the managed environment and PostgreSQL identity. Do not rerun setup or bind. [Day 12 guide](../DAY_TWELVE_HANDOVER.md). Earlier release notes follow.
+
 **0.11.2** · Use the exact 0.11.2 executable in the handover. The source and remote target must match. Upgrade from schema 16, 17 or 18 without intermediate installations. Check the separate manifest before rotation. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
 
 **0.11.1 review candidate.** The source driver and remote executable must both be the reviewed 0.11.1 pin. Keep the planning and council settings disabled during maintenance. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.

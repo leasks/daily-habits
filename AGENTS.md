@@ -167,3 +167,9 @@ A council day offer lives in the delivered turn. Never regenerate accepted outco
 ## Day 11.2.1 · AI diagnostics
 
 Read AI_DIAGNOSTICS_HANDOVER.md. Migration 019 adds nullable metadata to ai_usage. Preserve public failure values, provider_completed semantics, existing validation and cache keys. Never save exception messages, rejected text, hidden reasoning or request material in metadata. Keep field paths and codes allowlisted. Use make ai-diagnostics-demo with disposable PostgreSQL. Test the private probe vault with tmp_path only. Never enable capture or use a paid model in CI.
+
+## Day 12 engineering memory
+
+Read DAY_TWELVE_HANDOVER.md and docs/{CONVERSATIONAL_ROUTING,ADVISER_TOOLS,CAPABILITY_REGISTRY}.md. Schema stays 19. Migration 020 is available. Keep tools.VIEWS fixed, enforce grants inside packet rebuilding and validate the current quoted authority before chief writes. The classifier sees a subject summary. Only eligible same-domain adviser context can carry earlier wording. Keep pending data distinct from saved activity evidence. Never give advice or a repair execution authority.
+
+Run make day12-acceptance, conversational-chief-demo, chief-of-staff-week-demo, test, lint and scripts/verify_units.sh. The optional AURORA_PRINT_SYNTHETIC_FIXTURES=1 flag on the mocked conversation prints synthetic packets for review when updating app/trial_packets.py. Do not collect live inputs. Only ai-evaluation-preview is free. Leave both diagnostic capture and builder execution off.

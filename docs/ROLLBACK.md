@@ -1,5 +1,7 @@
 # Recover an upgrade
 
+**0.12.0 candidate** · Use the pinned 0.12.0 source driver. Stop paid processing and drain pending messages first. Preserve schema 19. Previous runtimes lack the new authority checks. Follow the [controlled rollback steps](../DAY_TWELVE_HANDOVER.md). [Day 12 guide](../DAY_TWELVE_HANDOVER.md). Earlier release notes follow.
+
 **0.11.2** · Use the 0.11.2 pinned source for maintenance. Turn off paid paths, revoke temporary wording grants, drain pending messages and take a fresh backup before rotation. Retain schema 18 and user data. Older runtimes lack the new safeguards. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
 
 **0.11.1 review candidate.** Use the 0.11.1 source driver. Roll back code while retaining schema 18 and all user records. Disable new controls and drain pending work first. Older code cannot enforce new review or approval behaviour. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.

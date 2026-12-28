@@ -162,3 +162,7 @@ The local executable above passed **1,278 tests** in 167.49 seconds, including 3
 A separate disposable PostgreSQL rehearsal used archived SQL from the deployed pin, retained a historical failure with no diagnostic, a goal and board state, verified fixture backup and isolated restore with data transfer, replayed migration to schema 19 twice and exercised the old runtime's reservation path alongside new metadata. Service rotation and rollback were simulated. An earlier development run detected files changing while it staged a copy. The full rerun above used frozen executable files.
 
 The remote pinned upgrade planner verified the manifest above and completed its dry run with 1,278 tests passing in 179.99 seconds and the same warning. No live paid model, real user data, actual Telegram delivery, production backup, systemd service change or deployment was involved. Real rejection causes remain unknown until new calls are observed. The local operator commands require the installed owner's configuration and database. Capture expiry and permissions were exercised using a temporary test directory.
+
+## Subsequent release
+
+For 0.12.0 use [Day 12](DAY_TWELVE_HANDOVER.md). Direct adviser answers have a separate contract. /why includes linked model estimates and selected tools. ENGINEERING_DIAGNOSTICS controls a new opt-in aggregate projection, independently of local collection. Synthetic capture remains separate and off by default.

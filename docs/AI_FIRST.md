@@ -1,5 +1,7 @@
 # Using AI First in 0.10.2
 
+**0.12.0 candidate** · Ask a specialist directly, describe a log and request a domain total in the same message, or ask which activity needs attention. A validated single pending observation can now retain duration and date through category selection. Earlier manual recovery behaviour still applies when no mapping was validated. [Day 12 guide](../DAY_TWELVE_HANDOVER.md). Earlier release notes follow.
+
 **0.11.2** · A validated plan for today or tomorrow can produce a dated internal offer. Review it before approving. Recheck /plan tomorrow after acceptance. Multi-day suggestions have no daily approval. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
 
 **0.11.1 review candidate.** Natural planning can invoke a second, independently metered synthesis role. Manual /board can request independent specialist contributions and Chair synthesis. Slash diary views remain local. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.

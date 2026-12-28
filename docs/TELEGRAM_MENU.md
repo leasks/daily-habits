@@ -1,5 +1,7 @@
 # Telegram navigation and operator controls
 
+**0.12.0 candidate** · Try asking about the current version, outstanding promises, learning time or advice. See [supported operations](CAPABILITY_REGISTRY.md). /familyforget ID removes a confirmed private family note. There is no automatic menu installation. [Day 12 guide](../DAY_TWELVE_HANDOVER.md). Earlier release notes follow.
+
 **0.11.2** · Use /planning to inspect grants, /progress to review activity links and /board reconsider to request a new deliberation. Accept day and Reject proposal apply only to the displayed day. /plan tomorrow checks the saved result. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
 
 **0.11.1 review candidate.** Use /board resume, /board details, /goals, /monitor ID stop, /monitor ID snooze 3, /monitor ID every 7 and /familycommit next week. Natural requests for planning use optional intelligence. /tomorrow remains a free factual view. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.

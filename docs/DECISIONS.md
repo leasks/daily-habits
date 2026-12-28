@@ -58,3 +58,7 @@ Use existing owner preferences for short-lived wording grants and bounded eviden
 ### 0.11.2.1 · Separate rejection evidence from execution and billing
 
 Use one nullable JSON field on the existing RLS-protected usage row. The old result field controls replay. Storing even a diagnostic object there could turn a failed call into a cache hit. Retain original failure values and provider accounting. Record actual generation status separately. Link repairs via opaque derivatives of existing request keys without changing these keys. Do not infer the cause of an older rejection. Limit ephemeral inspection to explicitly activated synthetic questions with no personal evidence.
+
+## Day 12 · bounded reads and direct advice
+
+Reuse the owner transaction, expiring subject, existing providers, strict JSON and metered request keys. app/tools.py limits semantic reads to fixed local displays or role-specific projections. Keep view parameters outside model command strings. A direct adviser returns answer, requested trusted figures and a question. Convert these at the boundary for the existing renderer. Keep separate board and planning decisions. Rebuild role grants and evidence on delivery. Model permission and a matching clause are necessary for a chief operation. They cannot independently prove intent. The remaining risk is a plausible but mistaken semantic decision. See [Day 12](../DAY_TWELVE_HANDOVER.md).
