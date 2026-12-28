@@ -332,6 +332,10 @@ def fingerprint(cfg):
 def automatic(c, cfg, text, old):
     if intelligence.mode(c, cfg) != "ai_first" or text.startswith("/"):
         return False
+    from . import family_notes
+
+    if family_notes.handles(old, text, restricted):
+        return False
     # These are answers to existing owner controls, not fresh observations.
     if any(
         k in old
@@ -376,9 +380,7 @@ def automatic(c, cfg, text, old):
         "cancel",
     ):
         return False
-    if (old.get("family_offer") or old.get("completion_ref")) and text.casefold().strip(
-        " .!"
-    ) in (
+    if old.get("completion_ref") and text.casefold().strip(" .!") in (
         "yes",
         "no",
         "cancel",
@@ -637,7 +639,13 @@ async def check_effects(conn, cfg, ref, out, packet, current):
     if not ops:
         return
     effects = [op.model_dump(exclude={"authority", "permission"}) for op in ops]
-    if any(len(op.period) > 32 or restricted(op.period) for op in ops):
+    from .chief import window
+
+    try:
+        for op in ops:
+            if op.period:
+                window(op.period, out.occurred.astimezone(cfg.zone).date(), out.message)
+    except (ValueError, OverflowError):
         return
     request = json.dumps(
         {
@@ -777,9 +785,6 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             subject_hash=subject_hash,
             scope=reasoning.shared_scope(c, cfg, authorisation.today(cfg)),
         )
-        if old.get("family_question") and restricted(text) and not retry:
-            result.reason = "private"
-            return result
         text = minimise(text)
         result.minimised = text != result.message
         result.message = text

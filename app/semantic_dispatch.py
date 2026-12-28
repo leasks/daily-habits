@@ -146,24 +146,10 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=Fal
             day,
             confirmed=True,
         )
-    if old.get("family_offer") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
-        from .activities import remember
+    from . import family_notes
 
-        offer, target = old["family_offer"]
-        if not c.execute(
-            "UPDATE conversation_turns SET subject=subject-'family_offer' WHERE ref=%s AND subject ? 'family_offer' RETURNING ref",
-            (offer,),
-        ).fetchone():
-            return "That offer has already closed."
-        if text.lower().strip(" .!") != "yes":
-            return "No preference saved."
-        if not family_current(c, target):
-            return "The commitment changed. Nothing saved."
-        key = f"family_note:{target[0]}"
-        remember(c, ":" + key, FAMILY_NOTE)
-        if memory.pref(c, key) != FAMILY_NOTE:
-            raise ValueError("verification")
-        return f"Saved privately with that family commitment. /familyforget {target[0]} removes the note."
+    if family_notes.handles(old, text, semantic.restricted):
+        return family_notes.respond(c, old, text, ref, day, state)
     if m := re.fullmatch(r"/familyforget (\d{1,18})", text):
         c.execute(
             "DELETE FROM user_preferences WHERE key=%s", (":family_note:" + m[1],)
@@ -484,20 +470,6 @@ def advise(c, cfg, day, out, old, state):
     return "Local review only. Advice unavailable. Check adviser permissions and budget with /ai and /why."
 
 
-FAMILY_NOTE = "Outdoor activities with a sporting element, enjoyable for everyone."
-
-
-def family_current(c, target):
-    return any(
-        r["id"] == target[0]
-        and r["rev"] == target[1]
-        and r["adviser"] == "family"
-        and not r["muted"]
-        and buttons.revision(c, r["id"]) == target[2]
-        for r in chief.promises.opened(c)
-    )
-
-
 def after_write(c, cfg, day, out, old, state, receipt):
     """One bounded follow-up. Isolate read failures from verified changes."""
     pick = out.decision
@@ -559,16 +531,6 @@ def apply(c, cfg, out, ref, now, reply, state):
     )
     if out.screen:
         state["screen"] = out.screen
-    if out.reason == "private" and old.get("family_question") and not out.retry:
-        targets = old.get("targets", [])
-        if (
-            len(targets) == 1
-            and targets[0][0] == old["family_question"]
-            and family_current(c, targets[0])
-        ):
-            state["family_offer"] = [str(ref), targets[0]]
-            return f"I kept your wording private. Would this general note fit the family commitment? “{FAMILY_NOTE}” Reply yes to save it privately or no to discard."
-        return "Please reopen the family commitment. Nothing saved."
     if out.reason != "generated":
         if out.retry:
             c.execute(
@@ -755,6 +717,14 @@ def apply(c, cfg, out, ref, now, reply, state):
                 or len(scope["question"]) > 450
             ):
                 return "Please restate the preference you want to keep privately."
+            # The response to the coach's question can precede a refinement.
+            context = scope.get("prior", {})
+            if not context.get("asked") and context.get("scope", {}).get(
+                "prior", {}
+            ).get("asked"):
+                scope = context["scope"]
+                if not adviser_ai.valid(c, cfg, scope) or len(scope["question"]) > 450:
+                    return "Please restate the preference you want to keep privately."
             value = scope["question"]
         elif pick.subject == "previous":
             row = c.execute(

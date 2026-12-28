@@ -350,3 +350,100 @@ async def test_metrics(conn, post):
         and "2 validated · 2 failed" in answer
     )
     assert packet(post)["diagnostics"]["totals"]["invalid"] == 4
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Both children would enjoy doing something outdoors and sporty.",
+        "They would enjoy baking cakes together.",
+        "Something quiet at home because the weather is poor.",
+        "I'd like to take them to a museum.",
+    ],
+)
+async def test_local_family(conn, post, note):
+    post.side_effect = [
+        pick("act", op("commitment", "Family time", "this week")),
+        verified(),
+    ]
+    assert "fun?" in await turn(conn, CFG, 1, "Make Family time a commitment this week")
+    answer = await turn(conn, CFG, 2, note)
+    assert "privately" in answer and "outdoor" not in answer.lower()
+    with db.transaction(conn, CFG) as c:
+        assert not memory.pref(c, "family_note:1")
+    with fixture() as restart:
+        assert "Saved privately" in await turn(restart, CFG, 3, "yes please")
+        assert note in await turn(restart, CFG, 4, "/commitments")
+        await turn(restart, CFG, 5, "change the note")
+        await turn(restart, CFG, 6, "Painting instead.")
+        await turn(restart, CFG, 7, "yes")
+        changed = await turn(restart, CFG, 8, "/commitments")
+        assert note not in changed and "Painting instead." in changed
+        await turn(restart, CFG, 9, "remove the note")
+        assert "Painting" not in await turn(restart, CFG, 10, "/commitments")
+        with db.transaction(restart, CFG) as c:
+            assert len(promises.opened(c)) == 1 and not memory.pref(c, "family_note:1")
+    assert post.await_count == 2 and note not in str(post.call_args_list)
+
+
+@pytest.mark.parametrize("choice", ["cancel", "stale", "decline"])
+async def test_no_family_note(conn, post, choice):
+    await turn(conn, CFG, 1, "/familycommit next week")
+    answer = await turn(
+        conn,
+        CFG,
+        2,
+        "I don't want to share any further details."
+        if choice == "decline"
+        else "Baking.",
+    )
+    if choice == "stale":
+        with db.transaction(conn, CFG) as c:
+            c.execute("UPDATE commitments SET waiting=true")
+        assert "changed" in await turn(conn, CFG, 3, "yes")
+    elif choice == "cancel":
+        await turn(conn, CFG, 3, "cancel")
+    else:
+        assert "No new note" in answer
+    with db.transaction(conn, CFG) as c:
+        assert not memory.pref(c, "family_note:1") and len(promises.opened(c)) == 1
+    assert not post.await_count
+
+
+async def test_continuity(conn, post):
+    from test_twelve import EQUIP
+
+    text = "Ask my Fitness Coach for a programme to improve my upper body strength."
+    question = "What equipment do you have available?"
+    post.side_effect = [
+        consult("fitness"),
+        response(question=question),
+        consult("fitness", subject="previous"),
+        response("Try 3 sets of 8 dumbbell presses and band rows."),
+        consult("fitness", subject="previous"),
+        response("Try 2 sets of 8 dumbbell presses and band rows."),
+        pick("profile", subject="previous", profile="preference"),
+    ]
+    assert question in await turn(conn, CFG, 1, text)
+    assert "3 sets" in await turn(conn, CFG, 2, EQUIP)
+    with fixture() as fresh:
+        assert "2 sets" in await turn(
+            fresh, CFG, 3, "Make that a little shorter so I can fit it around running."
+        )
+        evidence = packet(post)
+        assert (
+            evidence["previous_request"] == EQUIP
+            and evidence["original_request"] == text
+        )
+        assert (
+            evidence["original_question"] == question
+            and "3 sets" in evidence["previous_recommendation"]
+        )
+        assert EQUIP in await turn(
+            fresh, CFG, 4, "Remember that equipment for next time."
+        )
+        await turn(fresh, CFG, 5, "yes")
+        with db.transaction(fresh, CFG) as c:
+            (fact,) = memory.facts(c, DAY, ["preference"])
+            assert fact["content"] == EQUIP and not fact["shareable"]
+            assert not promises.opened(c) and not activities.history(c, DAY, CFG)

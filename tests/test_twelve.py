@@ -156,7 +156,7 @@ async def test_conversation(conn, post):
     )
     assert "privately" in await say(FAMILY)
     assert "Saved privately" in await say("Yes")
-    assert "sporting" in await say(
+    assert FAMILY in await say(
         "What have I promised?", pick("read", tool="commitments")
     )
     with db.transaction(conn, CFG) as c:

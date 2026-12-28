@@ -124,14 +124,16 @@ def respond(c, cfg, now, s, old, state):
         if len(rows) == 1:
             state.update(promise=rows[0]["id"], promise_rev=rows[0]["rev"])
             buttons.watch(c, state, rows[0]["id"])
-        from .memory import pref
+        from . import family_notes
+
+        if len(rows) == 1 and rows[0]["adviser"] == "family":
+            state["note_target"] = state["targets"][0]
 
         lines = [
             label(r, cfg, now)
             + (
                 " · " + note
-                if r["adviser"] == "family"
-                and (note := pref(c, f"family_note:{r['id']}"))
+                if r["adviser"] == "family" and (note := family_notes.shown(c, r))
                 else ""
             )
             for r in rows[:20]

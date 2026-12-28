@@ -274,9 +274,13 @@ def prepare(c, cfg, day, scope):
             data["question"] = scope["question"]
         if scope.get("prior") and valid(c, cfg, scope["prior"]["scope"]):
             data["previous_recommendation"] = scope["prior"]["action"]
+            prior = scope["prior"]["scope"]
+            data["previous_request"] = prior["question"]
+            if prior.get("prior") and valid(c, cfg, prior["prior"]["scope"]):
+                data["original_request"] = prior["prior"]["scope"]["question"]
+                data["original_question"] = prior["prior"]["asked"]
             if scope["prior"].get("asked"):
                 data["previous_question"] = scope["prior"]["asked"]
-                data["previous_request"] = scope["prior"]["scope"]["question"]
     if scope.get("proposal"):
         data["priority_number"] = scope["proposal"]
     if mode == "approved_personal":
