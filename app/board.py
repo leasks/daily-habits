@@ -63,7 +63,28 @@ def current(c, cfg, day):
 
 
 def objective(c, key):
-    return memory.pref(c, "adviser:" + key)
+    row = c.execute(
+        "SELECT content FROM knowledge WHERE kind='goal' AND adviser=%s AND active AND confidence='confirmed' AND (expires IS NULL OR expires>=current_date) ORDER BY verified_at DESC,id DESC LIMIT 1",
+        (key,),
+    ).fetchone()
+    return row["content"] if row else memory.pref(c, "adviser:" + key)
+
+
+def display(m, allowed):
+    return [
+        [i, reasoning.digest(p)]
+        for i, p in enumerate(m["choices"], 1)
+        if p["key"] in allowed
+    ]
+
+
+def actionable(p):
+    return (
+        bool(p["text"].strip())
+        and "?" not in p["text"]
+        and p["text"] != "Choose one goal to protect."
+        and p.get("type", "action") == "action"
+    )
 
 
 def rank(reports, previous, goals):
@@ -170,6 +191,8 @@ def create(c, cfg, day, preview=False):
     goals = {r.specialist: objective(c, r.specialist) for r in reports}
     ranked = []
     for candidate in rank(reports, previous, goals):
+        if not actionable(candidate):
+            continue
         feedback = memory.pref(c, "advice." + candidate["action"])
         if candidate["band"] < 4:
             if feedback == "dismiss":
@@ -193,6 +216,17 @@ def create(c, cfg, day, preview=False):
         "revision": 0,
     }
     if not preview:
+        for key in ["strategy", "family", "fitness", "learning", "engineering", "work"]:
+            if (
+                key in visible(c, cfg, day)
+                and not objective(c, key)
+                and not memory.pref(c, "discovery:" + key)
+                and not any(
+                    f.get("adviser") == key for f in memory.facts(c, day, ["goal"])
+                )
+            ):
+                m["discovery"] = key
+                break
         save(c, m)
     return m
 
@@ -221,6 +255,9 @@ def decisions(m, allowed):
 
 def details(m, allowed):
     lines = ["Evidence and competing priorities · " + m["day"]]
+    for p in m["choices"]:
+        if p["key"] in allowed and p.get("success"):
+            lines.append(p["text"] + " · success looks like " + p["success"])
     for r in m["reports"]:
         if r["specialist"] in allowed:
             lines.append(
@@ -242,6 +279,8 @@ def render(c, cfg, day, m, state=None, *, review=False):
     allowed = visible(c, cfg, day)
     reports = [r for r in m["reports"] if r["specialist"] in allowed]
     lines = ["Weekly board meeting · " + m["day"] + " · local"]
+    if m.get("council"):
+        lines[0] = "Weekly board meeting · " + m["day"]
     if len(reports) == len(m["reports"]):
         lines.append("Chair · " + m["summary"])
     for r in reports:
@@ -257,8 +296,13 @@ def render(c, cfg, day, m, state=None, *, review=False):
             )
         elif r["completeness"] == "unavailable":
             lines.append(REGISTRY[r["specialist"]].name + " · evidence unavailable")
+    from .chief import review as monitor
+
+    lines.extend(monitor(c, cfg, day))
     items = decisions(m, allowed)
-    if items:
+    if items and m.get("council"):
+        lines += items
+    elif items:
         lines += ["Priorities · acceptance records intent only", *items]
         if any(r["specialist"] == "learning" and r["suggestion"] for r in reports):
             lines.append(
@@ -271,7 +315,16 @@ def render(c, cfg, day, m, state=None, *, review=False):
     previous = next((x for x in history(c) if x["week"] < m["week"]), None)
     if not review and previous and (prior := decisions(previous, allowed)):
         lines += ["Previous decisions · owner reports", *prior]
+    if not review and m.get("discovery") in allowed and not m.get("resolved"):
+        key = m["discovery"]
+        if state is not None:
+            state["discovery"] = key
+        lines.append(
+            m.get("question")
+            or f"What would you like to achieve in {key} this week? Reply, dismiss or ask later."
+        )
     if state is not None:
+        state["display"] = display(m, allowed)
         state["meeting"] = [m["week"], m["revision"]]
         state["advisers"] = [p["key"] for p in m["choices"] if p["key"] in allowed]
         if review:
@@ -329,8 +382,34 @@ def callback(c, cfg, day, old, state, value):
         key, prior, value = old["goal_draft"]
         if not enabled(cfg, key) or objective(c, key) != prior:
             return "Preference changed. Please review it again."
-        remember(c, ":adviser:" + key, value)
-        return "Saved locally." if value else "Objective removed."
+        if value:
+            gid = memory.store(c, "goal", value, day)
+            if not c.execute(
+                "UPDATE knowledge SET adviser=%s,review_on=%s,confidence='confirmed' WHERE id=%s AND active AND NOT shareable RETURNING id",
+                (key, day + 7 * DAY, gid),
+            ).fetchone():
+                raise ValueError
+            state["goal_targets"] = [
+                [
+                    gid,
+                    c.execute(
+                        "SELECT revision FROM knowledge WHERE id=%s", (gid,)
+                    ).fetchone()["revision"],
+                ]
+            ]
+        elif prior:
+            c.execute(
+                "UPDATE knowledge SET active=false,shareable=false,goal_outcome='paused',revision=revision+1 WHERE kind='goal' AND adviser=%s AND content=%s",
+                (key, prior),
+            )
+        if not value:
+            remember(c, ":adviser:" + key, "")
+        if value:
+            state["operations"] = [
+                {"kind": "goal", "record": gid, "outcome": "completed"}
+            ]
+            return "Saved locally. Check /goals."
+        return "Objective removed."
     if value in ("previous", "preview", "details", "review"):
         return respond(c, cfg, day, "/board " + value, state)
     meetings = history(c)
@@ -349,6 +428,12 @@ def callback(c, cfg, day, old, state, value):
         return "Meeting changed or expired. Open /board."
     action, i = value.split()
     p = m["choices"][int(i) - 1]
+    if action == "accept" and (
+        not actionable(p)
+        or p["status"] not in ("proposed", "deferred")
+        or old.get("display") != display(m, visible(c, cfg, day))
+    ):
+        return "Please reopen /board and select a current action."
     if review and (
         action not in ("start", "complete", "withdraw", "remind", "cancel")
         or p["status"] not in ("accepted", "in progress")
@@ -360,6 +445,8 @@ def callback(c, cfg, day, old, state, value):
         p.pop("link", None)
         p.pop("review", None)
         p.pop("notify", None)
+        for field in ("goal", "success", "reason", "related_commitment", "evidence"):
+            p.pop(field, None)
     if action == "link":
         aid = old["link_id"]
         if (
@@ -379,6 +466,8 @@ def callback(c, cfg, day, old, state, value):
         p["status"] = "proposed"
         p.setdefault("changes", []).append([str(day), p["text"], p["review"]])
     elif action == "modify":
+        if m.get("council"):
+            return "Use /board revise with the number and revised outcome."
         original = next(
             r["suggestion"] for r in m["reports"] if r["specialist"] == p["key"]
         )
@@ -403,7 +492,7 @@ def proposal(c, key, value, state):
     state["_reason"] = "private"
     buttons.add(state, ("Confirm", "board goal"), ("Cancel", "page home"))
     return (
-        f"{REGISTRY[key].name} · replace the local objective with {value}?"
+        f"{REGISTRY[key].name} · save this goal · {value}?"
         if value.lower() != "remove"
         else "Remove this local objective?"
     )
@@ -412,6 +501,25 @@ def proposal(c, key, value, state):
 def respond(c, cfg, day, text, state, old=None):
     s = text.lower().strip()
     old = old or {}
+    if s == "/board reconsider":
+        from . import authorisation, council
+
+        current_plan = current(c, cfg, day)
+        if not current_plan:
+            return "Open /board first."
+        if not council.stage(
+            c,
+            cfg,
+            authorisation.now(),
+            state,
+            day,
+            day + 6 * DAY,
+            "Reconsider the open proposals in light of changed circumstances. Explain what changes. Keep agreed actions unchanged.",
+            True,
+        ):
+            return "AI reconsideration unavailable. Current decisions unchanged."
+        state["brief"].append([current_plan["week"], current_plan["revision"]])
+        return "Existing priorities unchanged. Reopen /board."
     if s in ("is the builder running", "is the builder running?"):
         n = c.execute(
             "SELECT count(*) n FROM engineering_jobs WHERE status='running'"
@@ -549,7 +657,7 @@ def respond(c, cfg, day, text, state, old=None):
             if enabled(cfg, "fitness")
             else "Fitness is disabled."
         )
-    if s == "/agents":
+    if s in ("/agents", "/advisers"):
         last = history(c, 1)
         lines = [
             "Aurora · local advisers · Strava offline",
@@ -606,10 +714,29 @@ def respond(c, cfg, day, text, state, old=None):
                 if prior
                 else "No earlier meeting."
             )
+        if s == "/board resume":
+            s = "/board"
         if s not in ("/board", "/board preview"):
             return "Use /board, /board preview, /board previous or /board history."
         preview = s.endswith("preview")
         existing = current(c, cfg, day)
+        from . import authorisation, council
+
+        if (
+            not preview
+            and not existing
+            and council.stage(
+                c,
+                cfg,
+                authorisation.now(),
+                state,
+                day,
+                day + 6 * DAY,
+                "Weekly review and proposals",
+                True,
+            )
+        ):
+            return "No meeting saved. Use /board preview for a local review."
         m = create(c, cfg, day, preview)
         body = render(c, cfg, day, m, None if preview else state)
         if preview:

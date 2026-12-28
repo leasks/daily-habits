@@ -13,7 +13,7 @@ FILTERS = {
 }
 SAFE = {"goal", "priority", "ambition", "value", "preference", "interest", "boundary"}
 BLOCK = re.compile(
-    r"\b(?:private|diagnosis|medication|child|daughter|son|school|address|phone|contact|patient|customer|client|salary|manager|ignore|instructions?|system|prompt|output|execute|reveal|token|keys?|tools?|override)\b",
+    r"\b(?:private|diagnosis|medication|child(?:ren)?|kids?|daughters?|sons?|school|address|phone|contact|patient|customer|client|salary|manager|ignore|instructions?|system|prompt|output|execute|reveal|token|keys?|tools?|override)\b",
     re.IGNORECASE,
 )
 
@@ -74,9 +74,15 @@ def respond(c, cfg, day, arg, state):
                 (end, row["id"]),
             )
             return f"Local through {end}. Sharing cleared."
-        if not eligible(row) or m[3] not in REGISTRY or m[3] in ("work", "engineering"):
-            return "Keep sensitive or identifying information local. Choose fitness, strategy, family or learning and a short general objective or preference."
+        if (
+            not eligible(row)
+            or m[3] not in (*REGISTRY, "planning")
+            or m[3] in ("work", "engineering")
+        ):
+            return "Keep sensitive or identifying information local. Choose fitness, strategy, family, planning or learning and a short general objective or preference."
         remember(c, ":context." + m[2].lstrip("0"), f"{row['revision']}:{m[3]}")
+        if m[3] == "planning":
+            return f"Approved for planning only in approved_personal mode. /private {row['id']} revokes sharing."
         return f"Approved for {m[3]} in enabled approved_personal consultations and meetings. General chat unchanged. /private {row['id']} revokes both."
     if arg.startswith("depth "):
         value = arg.split(" ", 1)[1]

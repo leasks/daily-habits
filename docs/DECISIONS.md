@@ -38,3 +38,19 @@ Use schema 15 for classification source, taxonomy fingerprint, participation and
 ### 0.10.2 · One authority for opportunity choices
 
 Migration 016 keeps historical NULL distinct from NONE and UNKNOWN. Numeric evidence is indexed over the entire owner message. Failure leaves one short-lived pending turn. Use the durable activity row for intended sport and the existing event snapshot for a reversible compound edit. Resolve current authority before HTTP and commit any reservation release independently of signalling refusal.
+
+### 0.11.0 · Verified internal outcomes and local planning
+
+Keep the existing semantic request as the only First interpreter. Separate quoted, allowlisted owner instructions from specialist advice. Persist receipts inside the owner turn transaction and use the existing inbox for replay. Keep knowledge, commitments, board preferences and daily plans authoritative. Add metadata to existing owner tables under schema 17. A single scoped coordinator can reason across permitted roles. Use managed Python role cards so snapshots and rollback carry their exact prompts. Rebuild permissions on cache use and delivery. Retain calendar evidence locally and expose confidence separately from appointment counts. See [Chief of Staff](CHIEF_OF_STAFF.md).
+
+### 0.11.1 · Explicit approval scope and bounded deliberation
+
+A receipt is local execution evidence. Generated prose has no write authority. Board approvers must identify visible proposal versions on the current meeting revision. An ambiguous singular reference confers no collective authority. Adviser goal confirmation writes private knowledge and leaves existing preference history available. Migration 018 separates review delivery from the underlying deadline.
+
+Choose specialist contributions and a separate Chair synthesis for an authorised new meeting. Reuse strict JSON, role pricing, usage reservations, calendar arithmetic, owner RLS and worker delivery. Anonymous occupancy and aggregate progress are additional disclosures gated by explicit configuration. The cost is more serial requests and potentially incomplete advice where details are private. The alternatives for recovery are factual local views, private commands and reopening the meeting. Review the [0.11.1 guide](../DAY_ELEVEN_ONE_HANDOVER.md) before activation.
+
+### 0.11.2 · Approval belongs to the displayed proposal
+
+The delivered conversation turn retains the offer, target, source revision, exact outcomes and evidence fingerprint. The accepted day remains independent so a failed amendment leaves it usable. Lock and revalidate before applying the offer, verify the new daily_plans revision, then resolve the turn within the same transaction. Weekly ordinals and day approvals have distinct subjects. A reconnect needs no model call to process an existing button.
+
+Use existing owner preferences for short-lived wording grants and bounded evidence associations. Do not broaden adviser grants when planning is enabled. Re-evaluate eligibility from current records. An edited record can invalidate a previous association. This favours a fresh review over preserving potentially incorrect attribution. No additional migration or copied activity ledger is needed.

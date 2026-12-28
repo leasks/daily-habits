@@ -1,5 +1,7 @@
 # Routing in 0.10.2
 
+For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
+
 First routes valid capture straight to persistence. Numerical coverage failure holds the batch. Only an explicit Retry AI button or /interpret ID retry requests a new classification. A callback is consumed under lock and reuses its own Telegram update ID. A deferred or private observation has no automatic route to the local parser. Use the [routing audit](SEMANTIC_ROUTING.md) for timer and opportunity choices.
 
 Use [AI First](AI_FIRST.md) and the [mapping audit](SEMANTIC_ROUTING.md). The Telegram worker handles explicit commands and workflows directly. In First even a short personal log or natural factual question needs structured classification. Quantities and reports remain local. Unresolved input is held without inferred facts. Smart can select straightforward local handling. Legacy retains earlier queues. Local blocks external text processing. Voice remains separate. General /ask uses its own personal context.

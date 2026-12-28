@@ -1220,6 +1220,29 @@ def inbox(s, rows, now, zone, q):
 def board_page(s, rows, now, zone, q):
     meetings = s.get("board", [])
     parts = [heading("Weekly board", "Decisions stay in Telegram")]
+    if duties := s.get("responsibilities"):
+        parts.append(
+            card(
+                "board",
+                "Goal reviews",
+                join(
+                    note(
+                        f"{r['adviser'].title()} · {r['total']} confirmed · next review {r['next_review'] or 'unscheduled'}"
+                    )
+                    for r in duties
+                ),
+            )
+        )
+    if goals := s.get("objectives"):
+        parts.append(
+            card(
+                "board",
+                "Goals",
+                note(
+                    f"{goals['confirmed']} confirmed · {goals['reviews']} reviews in the next seven days. Open /goals privately in Telegram."
+                ),
+            )
+        )
     if not meetings:
         parts.append(
             card(
@@ -1300,6 +1323,19 @@ def page(s, section, query, demo):
     now = datetime.fromisoformat(s["stamp"]).astimezone(zone)
     rows = [Activity.model_validate(r) for r in s["rows"]]
     content = VIEWS[section](s, rows, now, zone, query)
+    if section in ("today", "board") and (
+        s.get("daily_outcomes") or s.get("progress_links")
+    ):
+        lines = [
+            note(f"{day} · {status} · {n} outcomes · {done} completed")
+            for day, status, n, done in s["daily_outcomes"]
+        ]
+        lines.append(
+            note(
+                f"{s['progress_links']} recent progress links · check /progress privately"
+            )
+        )
+        content = join([card("today", "Daily decisions", join(lines)), content])
     if section == "today" and s.get("board"):
         meeting = s["board"][0]
         content = join(

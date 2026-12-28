@@ -3,7 +3,7 @@
 import json
 import re
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import mean
 
@@ -170,6 +170,9 @@ def operational(c, cfg, day, now):
     )
     for u in usage:
         if u["role"] not in {
+            "semantic",
+            "chair",
+            "planning",
             "voice",
             "note",
             "chat",
@@ -390,9 +393,52 @@ def collect(conn, cfg, now):
                     "late": exact < now if exact else bool(due and due < day),
                 }
             )
+        from . import board, followthrough, planning
+
+        days = []
+        for d in (day, day + DAY):
+            plan = planning.get(c, d)
+            draft = planning.active_offer(c, d)
+            if plan:
+                days.append(
+                    [
+                        str(d),
+                        "Agreed" if plan["accepted"] else "Proposed",
+                        len(plan["outcomes"]),
+                        sum(v["status"] == "done" for v in plan["outcomes"]),
+                    ]
+                )
+            if (
+                draft
+                and not draft.get("resolved_day")
+                and now - datetime.fromisoformat(draft["brief"][4])
+                <= timedelta(hours=2)
+            ):
+                days.append(
+                    [
+                        str(d),
+                        "Proposed · recheck in Telegram",
+                        len(draft["plan_values"]),
+                        0,
+                    ]
+                )
         return {
+            "daily_outcomes": days,
+            "progress_links": len(followthrough.evidence(c, cfg, day)),
             "stamp": now,
             "board": board_projection(c, cfg, day),
+            "responsibilities": c.execute(
+                """SELECT adviser,count(*) AS total,min(review_on) AS next_review FROM knowledge
+            WHERE kind='goal' AND active AND confidence='confirmed' AND (expires IS NULL OR expires>=%s) AND adviser=ANY(%s) GROUP BY adviser ORDER BY adviser""",
+                (day, list(board.visible(c, cfg, day))),
+            ).fetchall(),
+            "objectives": c.execute(
+                """SELECT count(*) AS confirmed,
+                count(*) FILTER(WHERE review_on BETWEEN %s AND %s) AS reviews
+                FROM knowledge WHERE kind='goal' AND active AND confidence='confirmed'
+                AND (expires IS NULL OR expires>=%s)""",
+                (day, day + 6 * DAY, day),
+            ).fetchone(),
             "zone": cfg.timezone,
             "name": label(cfg.preferred_name),
             "away": away,

@@ -84,7 +84,7 @@ def store(c, kind, value, day):
     expiry = day + timedelta(days=6 - day.weekday()) if kind == "priority" else None
     return c.execute(
         """INSERT INTO knowledge(user_id,kind,content,expires,verified_at) VALUES(aurora_uid(),%s,%s,%s,now())
-       ON CONFLICT(user_id,kind,content) DO UPDATE SET active=true, verified_at=now(),expires=excluded.expires,revision=knowledge.revision+1,shareable=false RETURNING id""",
+       ON CONFLICT(user_id,kind,content) DO UPDATE SET active=true, verified_at=now(),expires=excluded.expires,revision=knowledge.revision+1,shareable=false,goal_outcome=NULL RETURNING id""",
         (kind, value, expiry),
     ).fetchone()["id"]
 
@@ -171,12 +171,34 @@ def manage(c, cfg, day, text, old, state):
                 "SELECT * FROM knowledge ORDER BY id DESC LIMIT 60"
             ).fetchall()
         )
-        lines = [f"{r['id']} · {r['kind']} · {r['content']}" for r in rows]
+        if s == "/goals":
+            rows.extend(
+                c.execute(
+                    """SELECT * FROM knowledge WHERE kind='goal' AND NOT active AND goal_outcome='paused'
+            AND (expires IS NULL OR expires>=%s) ORDER BY id DESC LIMIT 10""",
+                    (day,),
+                ).fetchall()
+            )
+        lines = [
+            f"{r['id']} · {r['kind']} · {r['content']}"
+            + (" (paused)" if not r["active"] else "")
+            + (
+                f" · {r['adviser']} review {r['review_on']:%d %b}"
+                if r.get("review_on")
+                else ""
+            )
+            for r in rows
+        ]
+        if s in ("/goals", "/memory"):
+            state["goal_targets"] = [
+                [r["id"], r["revision"]] if r["kind"] == "goal" else None
+                for r in rows[:3]
+            ]
         if s == "/memory":
             lines = [
                 f"{r['id']} · {r['kind']} · {r['content']}"
                 + (
-                    " (paused)"
+                    " (" + (r.get("goal_outcome") or "paused") + ")"
                     if not r["active"]
                     else " (expired)"
                     if r["expires"] and r["expires"] < day

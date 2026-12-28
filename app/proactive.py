@@ -204,6 +204,14 @@ def valid(c, cfg, row, now, *, rebuild=False):
         cfg = cfg.model_copy(
             update={"weekly": cfg.board_time, "weekly_day": cfg.board_day}
         )
+        if state.get("invitation"):
+            from . import council
+
+            return (
+                "weekly" in due(cfg, now)
+                and not board.current(c, cfg, day)
+                and council.stage(c, cfg, now, {}, day, day, "Weekly review", True)
+            )
         meetings = board.history(c, 1)
         return bool(
             meetings
@@ -228,5 +236,12 @@ def valid(c, cfg, row, now, *, rebuild=False):
         )
     if attention.mode(c, cfg) != "off":
         attention.refresh(c, cfg, now)
+    if state.get("synthesis"):
+        from . import council
+
+        if not cfg.briefing_ai_enabled or not council.current(
+            c, cfg, state["brief"], state["synthesis"]
+        ):
+            return False
     rendered = briefings.render(c, cfg, turn["occurred"], name, {})
     return state.get("digest") == briefings.fingerprint(rendered)

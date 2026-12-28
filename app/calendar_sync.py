@@ -58,6 +58,10 @@ def expand(data, name, first, last, cfg):
         all_day = not isinstance(raw, datetime)
         start = instant(raw, zone)
         end = instant(e.decoded("DTEND"), zone) if "DTEND" in e else None
+        if all_day and end is None:
+            from datetime import timedelta
+
+            end = instant(raw + timedelta(days=1), zone)
         rid = (
             instant(
                 e.decoded("RECURRENCE-ID") if "RECURRENCE-ID" in e else raw, zone
@@ -73,7 +77,8 @@ def expand(data, name, first, last, cfg):
         return Activity(
             source_type="calendar",
             source_ref=ref,
-            title=title or "Untitled",
+            title=("Tentative · " if e.get("STATUS") == "TENTATIVE" else "")
+            + (title or "Untitled"),
             day=start.astimezone(zone).date(),
             start_at=start,
             end_at=end,
@@ -199,7 +204,7 @@ def calendar_status(cfg):
 def icloud(cfg, first, last):
     names = calendar_names(cfg.calendar_include) - calendar_names(cfg.calendar_exclude)
     if not names:
-        return []
+        return Partial()
     items = []
     matched = set()
     with client_for(cfg) as client:
@@ -220,7 +225,12 @@ def icloud(cfg, first, last):
             len(names - matched),
             len(names),
         )
+        return Partial(items)
     return items
+
+
+class Partial(list):
+    """Usable entries with missing requested sources."""
 
 
 def subscription(cfg, first, last):

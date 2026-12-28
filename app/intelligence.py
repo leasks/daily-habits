@@ -15,6 +15,7 @@ def settings(c, cfg, day):
     return (
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
+        f"Planning {cfg.planning_ai_enabled} ({cfg.planning_context_mode}) · independent council {cfg.council_ai_enabled}\n"
         f"Adviser AI {'permitted' if cfg.adviser_ai_enabled else 'off'} · board AI {'permitted' if cfg.board_ai_enabled else 'off'}\n"
         f"Question sharing · {cfg.adviser_question_context} · /pending\nContext · adviser {cfg.adviser_context_mode} · board {cfg.board_context_mode} · /profile review\n"
         f"Key and daily budget {'set' if enabled else 'missing'} · external voice {'enabled' if cfg.voice_enabled and enabled else 'off'}\n"
@@ -71,12 +72,36 @@ def explain(c):
     ).fetchone()
     subject = turn["subject"] if turn else {}
     detail = ""
+    if subject.get("brief"):
+        detail += (
+            f"\nApproved wording available · {bool(subject.get('personal_context'))}"
+        )
+        detail += f"\nDiary checked locally · synthesis {bool(subject.get('synthesis'))} · {r['route']}"
+    if subject.get("day_offer"):
+        detail += (
+            "\nDaily plan · "
+            + subject.get("resolved_day", "proposed")
+            + " · "
+            + subject["plan_day"]
+        )
+    if subject.get("calls"):
+        for call in c.execute(
+            "SELECT role,model,validated,failure FROM ai_usage WHERE split_part(ref,'/',1)=ANY(%s) ORDER BY created_at",
+            (subject["calls"],),
+        ):
+            detail += f"\n{call['role']} · {call['model']} · {call['failure'] or ('validated' if call['validated'] else 'pending')}"
+    if subject.get("contributors"):
+        detail += "\nContributors · " + ", ".join(subject["contributors"])
+    if subject.get("analysis_scope"):
+        detail += "\nQuestion shared · " + str(
+            bool(subject["analysis_scope"].get("question"))
+        )
     if subject.get("semantic_intent"):
         usage = c.execute(
             "SELECT count(*) n,count(*) FILTER(WHERE validated) valid,sum(coalesce(estimated_usd,reserved_usd)) cost FROM ai_usage WHERE split_part(ref,'/',1)=%s",
             ("semantic:" + r["ref"],),
         ).fetchone()
-        detail = f"\nAI First · {subject['semantic_intent']} · classification calls {usage['n']} · validated {usage['valid']} · USD {usage['cost'] or 0} estimated or held"
+        detail += f"\nAI First · {subject['semantic_intent']} · classification calls {usage['n']} · validated {usage['valid']} · USD {usage['cost'] or 0} estimated or held"
         if subject.get("unresolved"):
             detail += " · pending /pending"
         for row in c.execute(
@@ -84,6 +109,10 @@ def explain(c):
             (subject.get("ids", []),),
         ):
             detail += f"\n#{row['id']} · {row['category']} · {', '.join(row['domains']) or 'no additional domains'} · participation {row['participation'] or 'unspecified'} · {row['minutes'] or 'unknown'} min · {row['timing_precision']} · {row['confidence']} · source {row['mapping_source']} · opportunity {row['opportunity'] or 'unspecified'}"
+    for op in subject.get("operations", []):
+        detail += f"\n{op['kind']} · {op['outcome']} · {op['record'] or 'no record'}"
+    if subject.get("calendar_refs"):
+        detail += "\nDiary records · " + ", ".join(map(str, subject["calendar_refs"]))
     evidence = ", ".join(f"{n} {kind}" for kind, n in r["evidence"].items())
     return (
         f"{r['route']} · {r['reason']} · {reason}"
@@ -208,6 +237,10 @@ def report(c, cfg, now, period="today"):
         f"{key} {mapping.get(key, 0)}/{total}"
         for key in ("ai", "owner", "local", "historical")
     )
+    repairs = c.execute(
+        "SELECT count(*) n FROM ai_usage WHERE ref LIKE 'adviser:%%:repair/%%' AND created_at>=%s AND created_at<%s",
+        span,
+    ).fetchone()["n"]
     costs = ai.spending(c, as_of=now)
     monthly = (
         max(0, cfg.monthly_budget - costs["month"])
@@ -242,6 +275,7 @@ def report(c, cfg, now, period="today"):
                 if k in reasons
             ),
             f"{period} · {r['received']} messages · {r['eligible']} eligible",
+            f"Adviser repair attempts {repairs}",
             f"Classification requests {roles.get('semantic', 0)} · validated {semantic['valid']} · invalid {semantic['invalid']}",
             f"Retained AI First turns {turns['interpreted']} · private {turns['restricted']} · retry commands {turns['retries']} · local selections {turns['manual']}",
             f"Text/voice rows by activity day · {breakdown} · unresolved turns (all) {unresolved}",
@@ -252,6 +286,8 @@ def report(c, cfg, now, period="today"):
                 f"{k} {roles.get(k, 0)}"
                 for k in (
                     "semantic",
+                    "chair",
+                    "planning",
                     "chat",
                     "ask",
                     "coach",

@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import signal
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import monotonic, time
 
 import httpx
@@ -11,6 +11,7 @@ from . import (
     ai,
     buttons,
     correspondence,
+    council,
     db,
     engineering,
     intelligence,
@@ -223,6 +224,8 @@ async def process(conn, bot):
             ).fetchone()
             role = metric["route"] if metric else "local"
             if role not in (
+                "chair",
+                "planning",
                 "adviser",
                 "board",
                 "chat",
@@ -240,7 +243,11 @@ async def process(conn, bot):
                 )
                 finish_message(c, ref, reply, cfg)
                 return True
-        if role in ("adviser", "board"):
+        if role in ("chair", "planning"):
+            reply, reason, counts, output = await council.complete(
+                conn, cfg, ref, reply
+            )
+        elif role in ("adviser", "board"):
             reply, reason, counts, output = await adviser_ai.complete(
                 conn, cfg, ref, reply
             )
@@ -260,7 +267,7 @@ async def process(conn, bot):
             )
         with db.transaction(conn, cfg) as c:
             if (
-                role in ("adviser", "board", "opportunity")
+                role in ("board", "opportunity")
                 and reason not in ("generated", "cache")
                 and intelligence.mode(c, cfg) == "ai_first"
             ):
@@ -357,9 +364,33 @@ async def synthesise(conn, cfg, row):
         intelligence.mark(c, ref, now, role, "pending", True)
     start = monotonic()
     # Never send the local digest, which may contain email or calendar material.
-    body, reason, counts, output = await reasoning.complete(
-        conn, cfg, ref, now, name + " briefing", row["body"], role
-    )
+    with db.transaction(conn, cfg) as c:
+        state = {}
+        day = now.astimezone(cfg.zone).date()
+        rich = name in ("morning", "evening") and council.stage(
+            c,
+            cfg,
+            now,
+            state,
+            day,
+            day + timedelta(days=int(name == "evening")),
+            name + " briefing",
+        )
+        if rich:
+            from psycopg.types.json import Jsonb
+
+            c.execute(
+                "UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s",
+                (Jsonb({"brief": state["brief"]}), ref),
+            )
+    if rich:
+        body, reason, counts, output = await council.complete(
+            conn, cfg, ref, row["body"]
+        )
+    else:
+        body, reason, counts, output = await reasoning.complete(
+            conn, cfg, ref, now, name + " briefing", row["body"], role
+        )
     with db.transaction(conn, cfg) as c:
         reasoning.persist(
             c,
@@ -423,7 +454,13 @@ async def deliver(conn, bot, stats=None):
                 original = turn["original"]
                 subject = turn["subject"]
                 if (
-                    (subject.get("coach_checked") and not bot.cfg.coaching)
+                    (
+                        subject.get("synthesis")
+                        and not council.current(
+                            c, bot.cfg, subject["brief"], subject["synthesis"]
+                        )
+                    )
+                    or (subject.get("coach_checked") and not bot.cfg.coaching)
                     or (
                         subject.get("adviser_checked")
                         and (
@@ -451,6 +488,14 @@ async def deliver(conn, bot, stats=None):
                     )
                 ):
                     c.execute("DELETE FROM outbox WHERE id=%s", (row["id"],))
+                    if subject.get("operations"):
+                        from .chief import summary
+
+                        db.queue(
+                            c,
+                            summary(subject)
+                            + "\nAdditional context withheld. Check /commitments, /goals or /board.",
+                        )
                     c.execute(
                         "UPDATE reply_metrics SET reusable=false WHERE ref=%s",
                         (row["turn_ref"],),
@@ -532,6 +577,16 @@ async def deliver(conn, bot, stats=None):
             else:
                 if (row["turn_ref"] or "").startswith("job:"):
                     proactive.delivered(c, row["turn_ref"], datetime.now(UTC))
+                    turn = c.execute(
+                        "SELECT subject FROM conversation_turns WHERE ref=%s",
+                        (row["turn_ref"],),
+                    ).fetchone()
+                    for aid, due in turn["subject"].get("checks", []) if turn else []:
+                        day = datetime.now(UTC).astimezone(bot.cfg.zone).date()
+                        c.execute(
+                            "UPDATE commitments SET last_review=%s,review_on=CASE WHEN review_interval IS NULL THEN review_on ELSE %s::date+review_interval END WHERE activity_id=%s AND review_on=%s AND NOT done",
+                            (day, day, aid, due),
+                        )
                 c.execute(
                     "UPDATE reply_metrics SET delivered=now() WHERE ref=%s",
                     (row["turn_ref"],),

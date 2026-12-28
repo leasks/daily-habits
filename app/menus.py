@@ -13,7 +13,7 @@ def navigate(c, cfg, state, page="home"):
         add(
             state, *[(label, "page " + key) for key, label in capabilities.HOME.items()]
         )
-        return "Aurora · What would you like to do?"
+        return "Aurora · What would you like to do?\nTry /goals, /tomorrow or /board review."
     options = []
     for cap in capabilities.REGISTRY.values():
         if page in cap.location and cap.available(cfg):
@@ -278,6 +278,13 @@ def callback(c, payload, stamp, cfg, ref, state):
         )
         state["ids"] = [aid]
         return f"Updated #{aid} to approximately {total} minutes including the call. /undo to reverse."
+    if key == "progress":
+        from . import followthrough
+
+        try:
+            return followthrough.resolve(c, cfg, day, old, state, value)
+        except ValueError:
+            return "That activity or objective changed. Reopen /progress."
     if key == "board":
         from . import board
 

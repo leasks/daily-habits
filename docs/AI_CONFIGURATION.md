@@ -1,5 +1,11 @@
 # Configuring conversational intelligence
 
+**0.11.2** · PLANNING_CONTEXT_MODE defaults to aggregates. Use approved_personal only with separate planning grants. This may increase tokens. Restart aurora.service. Keep EVALUATION_MAX_USD=0 outside deliberate [operator trials](AI_EVALUATION_112.md). See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
+
+**0.11.1 review candidate.** Keep existing providers, role overrides, verified prices and ceilings. PLANNING_AI_ENABLED, COUNCIL_AI_ENABLED and PROFESSIONAL_QUESTIONS default to false. EVALUATION_MAX_USD defaults to zero. See [the evaluation guide](AI_EVALUATION_111.md). See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
+
+For 0.11.0 use the [Day 11 guide](../DAY_ELEVEN_HANDOVER.md) and [Chief of Staff changes and limits](CHIEF_OF_STAFF.md). Earlier release instructions below remain historical.
+
 No new persistent setting in this patch. Run make ai-first-check in the source checkout for an offline environment and schema check. After upgrade use sudo -u aurora env AURORA_CHECK_OWNER=1 make -s -C /opt/aurora ai-first-check for a read-only installed check of effective mode, limits and pending count. This process-only switch is optional. Neither check contacts the provider. A positive result cannot prove account access, model compatibility or pricing. See the [owner trial](../DAY_TEN_TWO_HANDOVER.md).
 
 In 0.10.2 set ADVISER_QUESTION_CONTEXT to intent_only (default) or screened_personal. Restart the worker after edits. This controls a second adviser request, independently of the First classifier. Use [AI First](AI_FIRST.md) to check model choices and recover pending items.

@@ -9,6 +9,7 @@ from . import (
     authorisation,
     board,
     buttons,
+    chief,
     memory,
     parsing,
     reasoning,
@@ -64,7 +65,100 @@ def save(c, cfg, ref, source, rows, state, private=False):
     ) + "\n".join(lines)
 
 
-def controls(c, cfg, text, old, state, day):
+def controls(c, cfg, text, old, state, day, *, ref=None, now=None):
+    from . import followthrough
+
+    if (
+        text.lower().strip(" .!") in ("yes", "no", "cancel")
+        and sum(
+            bool(old.get(k))
+            for k in (
+                "progress_offer",
+                "day_offer",
+                "goal_draft",
+                "semantic_draft",
+                "meeting",
+            )
+        )
+        > 1
+        and (old.get("day_offer") or old.get("progress_offer"))
+    ):
+        return "Which decision do you mean? Reopen the day, goal or /board. Nothing changed."
+    if text == "/progress":
+        return followthrough.review(c, cfg, day, state)
+    if old.get("progress_offer") and text.lower().strip(" .!") in (
+        "yes",
+        "no",
+        "partly",
+        "cancel",
+    ):
+        try:
+            return followthrough.resolve(
+                c,
+                cfg,
+                day,
+                old,
+                state,
+                {"partly": "partial", "cancel": "no"}.get(
+                    text.lower().strip(" .!"), text.lower().strip(" .!")
+                ),
+            )
+        except ValueError:
+            return "That activity or objective changed. Reopen /progress."
+    if text.startswith("/planning"):
+        state["_reason"] = "private"
+        return (
+            followthrough.manage(c, cfg, day, text, old)
+            or "Use /planning to review summary permissions."
+        )
+    if old.get("day_offer") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
+        from . import planning
+
+        return planning.answer(
+            c, cfg, now, old, state, text.lower().strip(" .!") == "yes"
+        )
+    if text == "/familycommit next week" and ref is not None:
+        title = "Family time"
+        operation = semantic.Operation(
+            kind="commitment",
+            subject="none",
+            quote=title,
+            period="next week",
+            adviser="family",
+            selection=[],
+        )
+        out = semantic.Outcome(
+            title,
+            now,
+            "text",
+            decision=semantic.Decision.model_construct(
+                operations=[operation], advisers=["family"]
+            ),
+        )
+        return chief.execute(c, cfg, now, out, ref, {}, state)
+    if old.get("goal_draft") and text.lower().strip(" .!") in ("yes", "no", "cancel"):
+        return (
+            board.callback(c, cfg, day, old, state, "goal")
+            if text.lower().strip(" .!") == "yes"
+            else "No goal saved."
+        )
+    if m := re.fullmatch(
+        r"/monitor (\d{1,18}) (stop|snooze|every)(?: ([1-9]\d?))?", text
+    ):
+        n = int(m[3] or 7)
+        if (
+            n <= 90
+            and c.execute(
+                "UPDATE commitments SET review_on=%s,review_interval=%s,last_review=NULL WHERE activity_id=%s AND NOT done RETURNING review_on",
+                (
+                    None if m[2] == "stop" else day + timedelta(days=n),
+                    n if m[2] == "every" else None,
+                    int(m[1]),
+                ),
+            ).fetchone()
+        ):
+            return "Review updated. Check /commitments."
+        return "Check the commitment and use 1–90 days."
     if text == "/pending":
         rows = c.execute(
             """SELECT ref,subject,count(*) over() n FROM conversation_turns WHERE subject ? 'unresolved' AND occurred>%s ORDER BY serial LIMIT 20""",
@@ -206,7 +300,7 @@ def advise(c, cfg, day, out, old, state):
             keys = [item["key"]]
             if keys[0] not in board.visible(c, cfg, day):
                 return "This priority is unavailable."
-            state.update(meeting=old["meeting"], selected=i)
+            state.update(meeting=old["meeting"], selected=i, display=old.get("display"))
             intro = f"Priority {i} · {item['text']} · {item['reason']}\n"
         elif (
             pick.subject in ("first", "second", "third")
@@ -214,7 +308,7 @@ def advise(c, cfg, day, out, old, state):
         ):
             return "Which recommendation do you mean? Reply to a single review."
         else:
-            keys = old["advisers"]
+            keys = keys or old["advisers"]
     reports = specialists.consult(c, cfg, day, keys)
     if not reports:
         return "No eligible adviser evidence. Check /advisers."
@@ -237,14 +331,20 @@ def advise(c, cfg, day, out, old, state):
     if pick.intent == "statistics":
         return local
     adviser_ai.stage(
-        c, cfg, day, state, "adviser", pick.intent, question=out.message, old=old
+        c,
+        cfg,
+        day,
+        state,
+        "adviser",
+        pick.intent,
+        question=out.message,
+        old=old if pick.subject != "none" else None,
     )
-    return (
-        local
-        + "\n"
-        + board.synthesis(reports)
-        + ("" if state.get("_role") else "\nLocal review only · AI unavailable.")
-    )
+    if state.get("_role"):
+        return "Advice unavailable. Please retry or check /why."
+    if cfg.adviser_question_context != "screened_personal" and cfg.adviser_ai_enabled:
+        return "Question wording is withheld. Review ADVISER_QUESTION_CONTEXT=screened_personal for tailored advice."
+    return "Local review only. Advice unavailable. Check adviser permissions and budget with /ai and /why."
 
 
 def apply(c, cfg, out, ref, now, reply, state):
@@ -285,7 +385,12 @@ def apply(c, cfg, out, ref, now, reply, state):
         return (
             info
             + "\n"
-            + f"Observation pending #{out.retry or ref} · {out.reason.replace('_', ' ')}. No classification or advice applied. /pending"
+            + (
+                "To keep details private and save only Family time for next week, send /familycommit next week.\n"
+                if out.reason == "private"
+                else ""
+            )
+            + f"Observation pending #{out.retry or ref} · {out.reason.replace('_', ' ')}. No classification or advice applied. Nothing saved. /pending"
         )
     # Keep the crash-recovery result only until the owner's turn is committed.
     c.execute(
@@ -295,6 +400,47 @@ def apply(c, cfg, out, ref, now, reply, state):
     pick = out.decision
     state["secondary"] = pick.secondary
     intent = pick.intent
+    if intent in ("act", "commitment"):
+        receipt = chief.execute(c, cfg, now, out, ref, old, state)
+        if "advice" in pick.secondary and pick.advisers:
+            return receipt + "\n" + advise(c, cfg, day, out, old, state)
+        return receipt
+    if intent == "progress":
+        from . import followthrough
+
+        return followthrough.review(c, cfg, day, state)
+    if intent == "reconsider":
+        return board.respond(c, cfg, day, "/board reconsider", state)
+    if intent == "agreed_plan":
+        from . import planning
+
+        try:
+            first, last = chief.window(
+                pick.period or old.get("plan_day", ""), day, out.message
+            )
+        except (ValueError, OverflowError):
+            return "Which date should I check?"
+        if first != last:
+            return "Choose one day to check."
+        existing = planning.get(c, first)
+        if not existing or not existing["accepted"]:
+            return "No agreed daily outcomes for that date."
+        return planning.show(c, cfg, now, first, state, True)
+    if intent == "plan":
+        try:
+            first, last = chief.window(pick.period, day, out.message)
+        except (ValueError, OverflowError):
+            return "Which day or week should I plan? Try /tomorrow."
+        from . import council
+
+        enabled = council.stage(c, cfg, now, state, first, last, out.message)
+        if pick.period.lower() in ("weekend", "this week", "coming week", "next week"):
+            state["range_only"] = True
+        return (
+            "" if enabled else "Local agenda · AI planning unavailable.\n"
+        ) + chief.agenda(c, cfg, now, first, last, state, factual=True)
+    if intent == "goals":
+        return memory.manage(c, cfg, day, "/goals", old, state)
     if intent in ("log", "start"):
         if (
             intent == "start"
@@ -320,6 +466,8 @@ def apply(c, cfg, out, ref, now, reply, state):
             cfg,
             "today" if intent == "yesterday" else intent,
         )
+    if intent == "meeting_review":
+        return board.respond(c, cfg, day, "/board", state)
     if intent == "board":
         return (
             board.respond(c, cfg, day, "/board preview", state)
@@ -482,11 +630,12 @@ def apply(c, cfg, out, ref, now, reply, state):
         buttons.watch(c, state, a.id)
         return f"Finished #{a.id} · {span['minutes']} minutes. /undo to reverse."
     if intent == "commitments":
-        return (
-            "\n".join(f"#{a.id} · {a.title}" for a in activities.promises(c))
-            or "No open commitments."
-        )
+        return chief.promises.respond(c, cfg, now, "/commitments", old, state)
     if intent == "chat":
+        if pick.secondary or out.minimised:
+            return (
+                "Nothing saved. Please specify one action or ask a separate question."
+            )
         state["_role"] = "chat"
         return "I couldn't answer that here."
     if intent == "feedback":

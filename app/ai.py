@@ -35,6 +35,8 @@ def model_for(cfg, role):
         "ask": cfg.reasoning_model or chat,
         "opportunity": cfg.reasoning_model or chat,
         "adviser": cfg.reasoning_model or chat,
+        "planning": cfg.reasoning_model or chat,
+        "chair": cfg.review_model or cfg.reasoning_model or chat,
         "board": cfg.review_model or cfg.reasoning_model or chat,
         "proactive": cfg.review_model or cfg.reasoning_model or chat,
         "review": cfg.review_model or cfg.reasoning_model or chat,
@@ -92,7 +94,7 @@ def spending(c, *, as_of=None):
         """SELECT
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now()))),0) AS today,
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role IN
-        ('chat','ask','review','work','advice','coach','proactive','opportunity','email','board','adviser','semantic')),0) AS conversation,
+        ('chat','ask','review','work','advice','coach','proactive','opportunity','email','board','adviser','semantic','planning','chair')),0) AS conversation,
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role='proactive'),0) AS proactive,
         coalesce(sum(cost),0) AS month FROM (
         SELECT created_at,role,CASE WHEN completed AND estimated_usd>0 THEN estimated_usd
@@ -121,6 +123,8 @@ def reserve_call(conn, cfg, ref, role, model, reserve, authorise=None):
                 and role
                 in (
                     "semantic",
+                    "planning",
+                    "chair",
                     "chat",
                     "ask",
                     "review",
@@ -201,6 +205,11 @@ async def request(
 ):
     from time import monotonic
 
+    from .semantic import KIN
+
+    # Final text boundary, including queued calls and legacy cached context.
+    if text and KIN.search(text):
+        raise Deferred("private")
     if not cfg.openai_api_key or (audio and not cfg.voice_enabled):
         raise Deferred("disabled")
     role = "voice" if audio else ref.partition(":")[0]

@@ -20,12 +20,13 @@ from . import (
     memory,
     prompts,
     review,
+    roles,
     workday,
 )
 from .parsing import Activity, categories
 
 PRIVATE = re.compile(
-    r"\bsk-[\w-]+|\b(?:token|credential|private key|gps|coordinates|medical|patient|raw health|work email|access code|passport|private|do not send|don.t send)\b|-----BEGIN|\b\d{6,}:|@|https?://|password|confidential|secret key|(?:api|access) key|bearer |(?:work ?day|work debrief|at work today|today at work)\b|workplace|employer|colleague|client name|mailopoly|inbox|\be-?mails?\b|\bE\d+\b|mailbox|from my mail|medical|sensitive|heart rate|healthkit|strava|bank account|verification code|^/|do(?:n't| not) share",
+    r"\b(?:child(?:ren)?|kids?|daughters?|sons?|my wife|my husband)\b|\bsk-[\w-]+|\b(?:token|credential|private key|gps|coordinates|medical|patient|raw health|work email|access code|passport|private|do not send|don.t send)\b|-----BEGIN|\b\d{6,}:|@|https?://|password|confidential|secret key|(?:api|access) key|bearer |(?:work ?day|work debrief|at work today|today at work)\b|workplace|employer|colleague|client name|mailopoly|inbox|\be-?mails?\b|\bE\d+\b|mailbox|from my mail|medical|sensitive|heart rate|healthkit|strava|bank account|verification code|^/|do(?:n't| not) share",
     re.IGNORECASE,
 )
 SIMPLE = re.compile(
@@ -59,8 +60,24 @@ class Answer(BaseModel):
     category: str
 
 
+def operational(text):
+    # Defence in depth for advice only. Execution and receipts never use generated prose.
+    return bool(
+        re.search(
+            r"\b(?:I|we)(?:['’]ll| will| shall| can| am going to) (?:treat|monitor|save|track|record|remember|schedule|add|remind|keep|mark|log|make sure)|"
+            r"\b(?:saved|scheduled|logged|recorded|booked|added|updated|marked|confirmed|created|set up|committed|cancelled|deleted|sent)\b.{0,40}\b(?:for you|your|commitment|reminder|goal|plan|calendar|successfully)\b|"
+            r"\b(?:commitment|reminder|goal|plan|it|that)\b.{0,25}\b(?:saved|scheduled|added|created|logged|confirmed|updated|recorded)\b",
+            text,
+            re.IGNORECASE,
+        )
+    )
+
+
 def guard(output, packet, cfg):
+    from .claims import proposed
+
     a = Answer.model_validate(output)
+    proposed(a.reply)
     # A refusal in the selected evidence vetoes actionable suggestions even on follow-up.
     for key, value in packet["evidence"].items():
         if (
@@ -80,6 +97,7 @@ def guard(output, packet, cfg):
     # Numeric evidence is rendered from trusted fields only. No action or arbitrary record IDs.
     if (
         not a.reply.strip()
+        or operational(a.reply)
         or len(a.reply) > 2200
         or not 1 <= len(a.references) <= 6
         or not set(a.references) <= packet["evidence"].keys()
@@ -236,6 +254,10 @@ def packet(c, cfg, now, text, role, ref, reply=None):
             ),
         ).fetchall()
         for i, t in enumerate(turns):
+            if PRIVATE.search(t["message"].removeprefix("/ask ")) or PRIVATE.search(
+                t["response"]
+            ):
+                continue
             add(
                 f"exchange{i}",
                 [t["message"].removeprefix("/ask ")[:180], t["response"][:240]],
@@ -332,7 +354,9 @@ def instruction(role):
         "chat": "Distinguish competing intentions, frustration, enjoyment and explicit refusals. Protect valued time. If materially ambiguous ask one specific clarification. Reply naturally and proportionately. Keep a simple activity acknowledgement very short.",
     }
     return (
-        prompts.PERSONALITY
+        roles.CHIEF
+        + "\n"
+        + prompts.PERSONALITY
         + "\n"
         + extra[role]
         + """
@@ -535,7 +559,7 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
             )
         ):
             body = local.rstrip(".") + ". " + body
-        if citations and role != "work":
+        if citations and role not in ("work", "chat"):
             body += (
                 "\nBased on "
                 + ", ".join(citation(x, data["evidence"][x]) for x in citations)
@@ -550,6 +574,13 @@ async def complete(conn, cfg, ref, now, text, local, role, reply=None):
             {**output, "reuse": "aggregates" not in data["evidence"]},
         )
     if role in ("chat", "ask"):
+        if role == "chat" and prose_only:
+            return (
+                "I couldn't verify an answer. Nothing saved. Please retry or use /commitments.",
+                reason,
+                {},
+                None,
+            )
         local += "\nLocal fallback · " + reason.replace("_", " ") + "."
     return local, reason, {}, None
 

@@ -245,6 +245,11 @@ def undo(c):
                 aid,
             ),
         )
+        if "window_start" in changes:
+            c.execute(
+                "UPDATE commitments SET window_start=%s,review_on=%s WHERE activity_id=%s",
+                (changes["window_start"], changes["review_on"], aid),
+            )
         update(c, aid, {"reminder_at": changes["reminder_at"]})
     elif e["action"] == "done":
         c.execute("UPDATE commitments SET done=false WHERE activity_id=%s", (aid,))
@@ -445,7 +450,14 @@ def handle(
             )
         else:
             response = semantic_dispatch.controls(
-                c, cfg, text.strip(), old, state, now.astimezone(cfg.zone).date()
+                c,
+                cfg,
+                text.strip(),
+                old,
+                state,
+                now.astimezone(cfg.zone).date(),
+                ref=ref,
+                now=now,
             )
             if response is None:
                 durations.normalise(text)

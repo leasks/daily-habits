@@ -524,7 +524,7 @@ async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
         ("The second one.", "which"),
         ("Actually yesterday.", "which"),
         ("Can you expand on that?", "which"),
-        ("/version", "0.10.2"),
+        ("/version", "0.11.2"),
         ("/mode", "balanced"),
         ("/status", "configured" if cfg.daily_budget else "disabled"),
     ],
@@ -709,7 +709,7 @@ def test_week_one_upgrade(conn, tmp_path):
                 "SELECT max(version),(SELECT cursor_value FROM integration_sync_state) FROM aurora_versions",
             ]
         ).strip()
-        == b"16|98"
+        == b"18|98"
     )
 
 
@@ -848,7 +848,7 @@ def test_day_two_upgrade(conn, tmp_path):
         FROM aurora_owner,activities,commitments,knowledge,conversation_turns,integration_sync_state,outbox""",
             ]
         ).strip()
-        == b"16|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
+        == b"18|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
     )
 
 
@@ -897,6 +897,8 @@ def test_passive_rls(conn, table):
         ("day_seven", 14),
         ("day_ten", 15),
         ("day_ten_one", 16),
+        ("day_ten_two", 17),
+        ("day_eleven", 18),
     ],
 )
 def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
@@ -933,8 +935,33 @@ def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
     INSERT INTO integration_sync_state(user_id,name,cursor_value) VALUES(1,'poll',321);
     """,
     )
+    if version >= 17:
+        psql(
+            "-d",
+            db_name,
+            "-c",
+            """INSERT INTO commitments(user_id,activity_id,due) VALUES(1,1,current_date);
+        INSERT INTO user_preferences(user_id,key,value) VALUES(1,':board:2026-12-20','{"revision": 2, "choices": []}');""",
+        )
     for _ in range(2):
         psql("-d", db_name, "-f", "sql/migrate.sql")
+    if version >= 17:
+        assert (
+            subprocess.check_output(
+                [
+                    "psql",
+                    "-XAt",
+                    "-d",
+                    db_name,
+                    "-c",
+                    """SELECT activity_id,due=current_date,
+            window_start IS NULL, review_on IS NULL, adviser IS NULL,
+            (SELECT value::json->>'revision' FROM user_preferences WHERE key=':board:2026-12-20')
+            FROM commitments""",
+                ]
+            ).strip()
+            == b"1|t|t|t|t|2"
+        )
     assert (
         subprocess.check_output(
             [
@@ -951,5 +978,5 @@ def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
     email_progress,ai_usage,integration_sync_state""",
             ]
         ).strip()
-        == b"16|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
+        == b"18|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
     )
