@@ -10,6 +10,8 @@ from pydantic import ValidationError
 FIELDS = frozenset(
     [
         "action",
+        "answer",
+        "records",
         "activities",
         "adviser",
         "advisers",
@@ -504,3 +506,21 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def repair_instruction(exc, stage):
+    """Only disclose fixed codes, schema paths and numeric limits."""
+    info = {"stage": stage}
+    reject(info, exc)
+    field = info.get("field", "")
+    if stage == "adviser_validation" and field.startswith("reasoning."):
+        info["wire_field"] = "records" if field.endswith("references") else "answer"
+    return (
+        "\nCorrect this validation failure "
+        + str(info)
+        + (
+            ". Preserve useful advice. Remove execution claims and unsupported history. "
+            "Use only listed references or omit the unsupported component. "
+            "Keep within the specified limits and return the full corrected schema."
+        )
+    )

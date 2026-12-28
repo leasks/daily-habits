@@ -70,9 +70,11 @@ def save(ref, packet, answer):
     if (
         packet.get("question") != PROBES[key]
         or packet.get("preferences")
+        or packet.get("record_options")
         or set(packet)
         - {
             "roles",
+            "record_options",
             "question",
             "preferences",
             "period",
