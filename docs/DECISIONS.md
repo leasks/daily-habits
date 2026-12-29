@@ -70,3 +70,9 @@ A classifier choosing its own permission cannot verify the owner’s intent. For
 Keep direct-v1 small. Check user attribution against the current statement. Resolve record keys and calculate diagnostic figures locally. Preserve the first failure’s allowlisted field, reason and limit across a restart. Keep the same repair key. Ordinary language screening is a safeguard with imperfect coverage.
 
 Activity links describe participation independently of clock occupancy. Keep the established historical effort and elapsed calculations separate. Derive a new manual domain projection at read time with clipped intervals, estimates and unresolved links. No backfill is necessary. Private family notes use owner preferences and short-lived delivered turns. A revision mismatch hides a note without rewriting a commitment.
+
+## 0.13.0 · Separate price, outcome and authority
+
+Use estimated_usd when known, including after failed validation. Preserve the original reserved_usd for audit. Null price keeps full exposure. Retry previews must construct the same schema and packet as the retry. The UTC allowance boundary is independent of local diary dates.
+
+Use the existing projects table with optional registration. Never automatically promote existing labels. An idea has one primary project and append-only additions. Project membership does not confer repository permissions. Incidents are backlog sources with aggregate evidence, watch candidates are projections over retained follow-ups and project reviews use the existing attention queue. No additional scheduler, authentication mechanism or disclosure grant. See [pilot details](DAY_THIRTEEN.md).

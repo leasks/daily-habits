@@ -125,3 +125,7 @@ All entries require the authenticated owner. Fixed views use a parameter-free se
 | /yesterday | Yesterday's activities | Related · yesterday |
 
 Additional typed tools include overdue, board_review, board_resume, board_previous, board_history, domain_time, productivity and diagnostics. The last two have separate [role permissions](ADVISER_TOOLS.md). Restricted wording, including some inbox questions, can block classification before any view is selected. Use the slash shortcut in that case. Builder is status only. No commissioning or approval shortcut exists.
+
+## 0.13.0 additions
+
+The classifier's fixed read tools add budget, portfolio, backlog, incubator, priorities_review, assess_idea, watchlist, incidents and incident_brief. The last two display local evidence or proposed scope. The incident list refreshes aggregate detections. No read tool approves or launches a job. Semantic writes add create_project, pause_project, resume_project, capture_idea, extend_idea, link_idea and park_idea. Local recovery commands are documented in the [portfolio guide](DAY_THIRTEEN.md). These are handler additions, not new Telegram menu registrations.

@@ -181,3 +181,9 @@ Use DAY_TWELVE_ONE_HANDOVER.md for 0.12.1, schema 19. No new dependency, service
 Keep app/family_notes.py local. Reject stale offers, including the former generalised format. Keep domain effort in review.participation separate from review.account clock unions. Do not filter out a parent before validating links. Only the application renders observed diagnostics. Count provider_completed and invalid outputs independently of completed, which is false for real rejected responses. Recover repair feedback from allowlisted metadata only.
 
 Run make reliability-acceptance reliability-demo, the Day 12 and weekly demos, make lint test and scripts/verify_units.sh. Refresh trial_packets only from the mocked demos using AURORA_PRINT_SYNTHETIC_FIXTURES=1. CASE=day121 adds independent verification and combined logs. Only ai-evaluation-preview is offline. Keep execution, scheduling, fallback, private capture and paid trials off.
+
+## Day 13 · 0.13.0 pilot
+
+Read DAY_THIRTEEN_HANDOVER.md and docs/DAY_THIRTEEN.md. Schema 20 adds portfolio fields, ideas and incidents. Next migration 021. Preserve the null state of legacy labels, distinct knowledge facts and administrator-only builder registry. Never derive authority from a project name or estimate. Keep discussion offers bound to delivered turns, revisions and independent authority. Do not expose the register, idea wording or watchlist to external tools.
+
+Use the same known estimate or unknown reservation in every budget gate. Validation success is independent of price. Keep the advisory lock. Test make day13-demo, make day13-acceptance, make lint test, scripts/verify_units.sh and the pinned remote planner. Include the optional pinned Mailopoly test dependency for full offline coverage. Do not run a paid trial or activate polling, real calendars, mail or builder services during development.

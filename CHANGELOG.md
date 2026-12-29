@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 · Day 13 pilot
+
+- Reconcile priced attempts even after validation failure. Preserve unknown exposure and show limiting allowances.
+- Add registration to project labels, linked ideas, versioned edits and estimated backlog comparisons. Migration 020 keeps labels unregistered by default.
+- Extend local attention, incident investigation drafts, watch candidates and read-only Ledger reporting. See [scope, limitations and rollout](DAY_THIRTEEN_HANDOVER.md).
+
 ## 0.8.1 · Day 8 release candidate
 
 - Correct requests, negative acknowledgements, disruption and British date handling. Preserve valid digest members during retries and allow explicitly bounded urgent overflow. Schema 14 stays unchanged from 0.8.0.

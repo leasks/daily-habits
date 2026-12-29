@@ -22,3 +22,7 @@ After a family receipt, a free-text answer stays local by default. A few explici
 Use /why immediately to see the last eligible turn, selected tool, linked models, estimates or reservations and rejection details. Request keys join semantic and adviser calls, including repairs. A cache reuse is not new model usage. These figures do not reconcile a voice transcription or every background call. Technical costs are estimates. /intelligence week and /intelligence month report wider usage.
 
 See [coverage](CAPABILITY_REGISTRY.md), [tool inputs](ADVISER_TOOLS.md), [mock conversation](DAY_TWELVE_DEMO.md) and [operator guide](../DAY_TWELVE_ONE_HANDOVER.md).
+
+### Portfolio turns
+
+An idea discussion can offer capture of the displayed message without persisting a project or a commitment. The verifier sees the current instruction, proposed effect and a boolean indication of available context. It does not receive past idea wording or the classifier's tentative estimate. The local handler verifies a delivered target and consumes the discussion offer or checks the current idea revision. In a combined activity and capture, the receipt reports each part. See [Day 13 routing and limits](DAY_THIRTEEN.md).

@@ -1,5 +1,7 @@
 # Aurora • Daily Habits
 
+**0.13.0 draft pilot** · [Day 13 handover and installation gates](DAY_THIRTEEN_HANDOVER.md) · [Portfolio and attention guide](docs/DAY_THIRTEEN.md). Run `make day13-demo` with disposable PostgreSQL. Use `/budget` for local reconciliation. No automatic project creation or builder activation.
+
 **0.12.1 review candidate** · [Controlled upgrade and verification](DAY_TWELVE_ONE_HANDOVER.md) · [Natural commands](docs/CAPABILITY_REGISTRY.md) · [Mock conversation](docs/DAY_TWELVE_DEMO.md). Run `make reliability-acceptance` and `make reliability-demo` offline.
 
 **0.11.2.1 AI diagnostics** · [Operator guide and managed upgrade](AI_DIAGNOSTICS_HANDOVER.md). Read the release status before installation. Run `make ai-diagnostics-demo` offline.

@@ -24,3 +24,7 @@ Day 4 adds [the private interview](ONBOARDING.md) and [explicit sharing and revi
 ### 0.10.2 · Recovery lifetime
 
 Pending menu choices are scoped to the owner's short-lived turn and sent Telegram message. /pending reopens a fresh menu within the original lifetime. Resolving or dismissing removes the unresolved flag. Local manual recovery creates an AI-excluded activity with ordinary activity retention. Event history supports undo independently of pending retention.
+
+## 0.13.0 · Portfolio retention
+
+A speculative offer stores a turn reference. Only a delivered recent offer can supply a previous message for confirmed capture. Ideas retain their original permitted quote and additions separately from conversation retention. Project/idea targets are ID and revision pairs. Restore and Telegram history have distinct lifetimes. See [pilot guide](DAY_THIRTEEN.md).

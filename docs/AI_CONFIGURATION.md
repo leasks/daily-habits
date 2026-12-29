@@ -56,3 +56,7 @@ In 0.10.0 ADVISER_CONTEXT_MODE and BOARD_CONTEXT_MODE accept aggregates (default
 ## Diagnostic controls in 0.11.2.1
 
 AI_DIAGNOSTICS_ENABLED=true records redacted validation stages in the existing usage ledger. It does not opt in to response inspection. Set false and restart aurora.service to disable new collection. Use [the operator guide](../AI_DIAGNOSTICS_HANDOVER.md) for private reports, probe restrictions and expiry. Existing paid roles and ceilings remain independent.
+
+### Day 13
+
+No new model or disclosure setting is required. Preserve actual configured ceilings and per-role overrides. The larger strict schema can require a larger reservation than REQUEST_RESERVE. Use [the local budget report](AI_COSTS.md#0130--reconciliation) before changing configuration. [Pilot defaults](../DAY_THIRTEEN_HANDOVER.md#pilot-settings-and-acceptance) control additional local checks.

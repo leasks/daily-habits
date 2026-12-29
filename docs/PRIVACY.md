@@ -59,3 +59,7 @@ Only an explicit revision-specific grant plus the relevant approved_personal swi
 The nullable diagnostic field on ai_usage follows its owner policy and backup lifecycle. It contains controlled metadata, including safe field locations, lengths, status and opaque request references. Normal reports omit request keys and result data. Use only the report described in the [operator guide](../AI_DIAGNOSTICS_HANDOVER.md) for sharing after review. Private Telegram explanations can include other personal evidence.
 
 Temporary response inspection defaults off. It only supports designated synthetic adviser probes with no personal evidence. The worker and local operator use a private systemd RuntimeDirectory with expiry and size limits. No persistent service, provider storage or external permission is added. Never use captured answers as a public diagnostic report.
+
+## Day 13
+
+Project names appear in the private Ledger. Omit identifying details from names. Local overview cards use IDs instead of raw ideas or emails. The classifier may see a screened current message with an idea, plus presence flags for previous targets. No permission is added to share a prior backlog, watchlist or repository. Proposal categories are untrusted. Review the [retention details](DAY_THIRTEEN.md) before capture.

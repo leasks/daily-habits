@@ -16,3 +16,7 @@ The default shared DAILY_NOTIFICATION_LIMIT is four jobs per local day. Keep a l
 An alert expires after 20 minutes or at the first deadline, whichever comes first. The worker checks eligibility again, including after optional reasoning. It drops a stale batch as a unit. Ordinary briefings retain a two-hour local window. Changes to factual content can suppress that delivery. Use /attention, /plan and /review for a fresh view. After a transport timeout Telegram may have accepted a send even if the worker never got a receipt. The system cannot guarantee exactly-once display.
 
 See [queue semantics](ATTENTION_QUEUE.md), [permissions](PRIVACY.md) and [spending](AI_COSTS.md). Changing an environment switch requires restarting the worker. The next job reads its own settings.
+
+## Day 13 pilot
+
+See [local candidates, eligibility and holiday exceptions](DAY_THIRTEEN.md#attention-and-engineering). The queue shares its existing timer, notification capacity and feedback. Response style and /proactive remain separate. Personal interventions are opt-in during ordinary leave. Do not treat a missing progress link as a missed workout.

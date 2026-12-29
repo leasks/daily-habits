@@ -51,3 +51,5 @@ The board has a single discovery question, a recent domain suppression period an
 6. /board reconsider runs a fresh authorised council and Chair within the remaining priority capacity. The meeting preserves non-proposed decisions and an outstanding discovery question. Up to six earlier versions remain in its history. Opening the normal board resumes the current meeting.
 
 Historical adviser measurements use a record component that selects a permitted metric. The application supplies the number. Generated proposals and questions remain screened language. The guard can reject useful prose or miss misleading assertions. Only a verified receipt or direct read of the record establishes a write.
+
+The [Day 13 portfolio](DAY_THIRTEEN.md) adds project and idea references, estimate comparisons and local board counts. It does not grant the council access to idea text or permission to commission work.

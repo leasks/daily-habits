@@ -41,3 +41,7 @@ Merge those fields into a complete project definition. Review all content at the
 Select inspect for investigation without tests. Other profiles run after complete results even for read-only investigations. Only the named executable and its fixed arguments are selected. Tests and configuration remain untrusted. Missing tools, missing dependencies, attempted writes or configuration conflicts may fail validation. No npm scripts, dependency installation or lifecycle hooks are part of the validation profiles.
 
 Use only already-reviewed system tooling. For React builds, Next.js, ESLint, Vitest or dependency-heavy projects, prepare dependencies in a separate disposable build environment from a reviewed lockfile with lifecycle scripts disabled. Review build steps and run offline without secrets on that isolated host. These build profiles and mounting dependency caches are future work. Do not install project packages on the Mac mini or import an operator venv.
+
+## Portfolio distinction
+
+The [personal project register](DAY_THIRTEEN.md) uses PostgreSQL. Its repository field cannot enable a mirror, add a file, change a validation profile or approve a job. An investigation draft must separately match the administrator's enabled registry. A matching label alone does not verify the remote repository.
