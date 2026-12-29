@@ -278,6 +278,31 @@ class Decision(Strict):
     def legacy(cls, data):
         if isinstance(data, dict):
             data = {"focus": None, "pending_category": None, "tool": None, **data}
+            # Pre-13.1 combined packets had neither relationship nor project
+            # quote fields. Propose a link for independent verification only
+            # when the sole named reference is in the separate activity span.
+            match data:
+                case {
+                    "intent": "log",
+                    "activities": [{"quote": str(span), "project": None} as activity],
+                    "operations": [
+                        {
+                            "kind": "capture_idea",
+                            "project": str(label),
+                            "quote": str(note),
+                            "authority": str(source),
+                        } as effect
+                    ],
+                } if (
+                    "project_quote" not in activity
+                    and "originating_activity" not in effect
+                    and label
+                    and source.count(label) == 1
+                    and span in source
+                    and label in span
+                    and note not in span
+                ):
+                    data["operations"] = [dict(effect, originating_activity=True)]
         if isinstance(data, dict) and not {"operations", "period"}.intersection(data):
             return dict(data, operations=[], period="")
         return data

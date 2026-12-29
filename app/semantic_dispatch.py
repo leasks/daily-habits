@@ -755,10 +755,10 @@ def apply(c, cfg, out, ref, now, reply, state):
             elif (
                 not row.project
                 and pick.operations
-                and pick.operations[0].originating_activity is None
+                and pick.operations[0].originating_activity is True
                 and pick.operations[0].quote not in item.quote
             ):
-                # Compatibility for pre-13.1 combined packets. Resolve a unique
+                # For a proposed origin with no project field, resolve a unique
                 # exact register label inside the separate activity span only.
                 labels = c.execute(
                     """SELECT DISTINCT n FROM projects,unnest(aliases||ARRAY[name]) n

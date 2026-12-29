@@ -165,7 +165,7 @@ def prepare(c, cfg, scope):
 
 
 def read(c, cfg, out, old, state, ref, day):
-    from . import adviser_ai, quantity
+    from . import adviser_ai, durations, quantity
 
     pick = out.decision
     focus = pick.focus
@@ -182,6 +182,16 @@ def read(c, cfg, out, old, state, ref, day):
             else portfolio.listing(c, day)
         )
     if pick.tool == "priorities_review":
+        if (
+            focus
+            and focus.duration
+            and (
+                durations.INVALID.search(out.message)
+                or focus.duration
+                not in [m[0] for m in quantity.EXPRESSION.finditer(out.message)]
+            )
+        ):
+            return portfolio.STALE
         try:
             minutes = (
                 quantity.quantity(focus.duration) if focus and focus.duration else None

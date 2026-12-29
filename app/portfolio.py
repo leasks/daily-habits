@@ -302,7 +302,7 @@ def apply(c, out, ref, old, state, day):
             op.adviser,
             state["ids"][0]
             if p
-            and op.originating_activity is not False
+            and op.originating_activity is True
             and state.get("logged_project") == p["name"]
             else None,
             estimate_for(op),
@@ -714,7 +714,10 @@ def review_date(op, day):
 
 
 def owner_estimate(c, target, state, op):
-    from . import quantity
+    from . import durations, quantity
+
+    if durations.INVALID.search(op.authority):
+        return STALE
 
     t = op.terms
     spans = [m[0] for m in quantity.EXPRESSION.finditer(op.authority)]

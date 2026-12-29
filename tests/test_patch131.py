@@ -665,3 +665,40 @@ async def test_pending_combination(conn, post):
         assert c.execute(
             "SELECT p.name,i.activity_id FROM ideas i JOIN projects p ON p.id=i.project_id"
         ).fetchall() == [{"name": "Aurora", "activity_id": None}]
+
+
+@pytest.mark.parametrize("relationship", [{}, {"originating_activity": None}])
+async def test_missing_relationship(conn, post, relationship):
+    await turn(conn, CFG, 1, "/bootstrap apply")
+    phrase = "I spent 30 minutes developing Aurora"
+    text = phrase + " and separately had an unrelated Aurora idea to review prices"
+    item = observation(
+        phrase, minutes=30, duration_quote="30 minutes", project_quote="Aurora"
+    )
+    effect = (
+        op("capture_idea", "review prices", authority=text)
+        | {"project": "Aurora"}
+        | relationship
+    )
+    post.side_effect = [
+        mock(decision(item, operations=[effect], period="")),
+        verified(),
+    ]
+    reply = await turn(conn, CFG, 2, text)
+    assert "Logged" in reply and "Captured" in reply
+    with db.transaction(conn, CFG) as c:
+        assert c.execute(
+            "SELECT a.project,i.project_id,i.activity_id FROM activities a CROSS JOIN ideas i"
+        ).fetchall() == [{"project": "Aurora", "project_id": 1, "activity_id": None}]
+
+
+async def test_filter_needs_whole_duration(conn, post):
+    await turn(conn, CFG, 1, "/idea Develop a prototype")
+    await turn(conn, CFG, 2, "/estimate 1 v1 20 45 weekly low codex")
+    post.return_value = pick(
+        "read", tool="priorities_review", focus=focus(duration="30 minutes")
+    )
+    assert "Nothing changed" in await turn(
+        conn, CFG, 3, "What can I do in 130 minutes?"
+    )
+    assert "Top 1 of 1" in await turn(conn, CFG, 4, "What can I do in 30 minutes?")
