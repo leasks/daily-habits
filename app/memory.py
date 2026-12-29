@@ -21,7 +21,7 @@ def mode(c, cfg, day):
 
 def recent(c, now, reply=None, *, consume=True):
     row = c.execute(
-        """SELECT ref,subject FROM conversation_turns WHERE occurred BETWEEN %s AND %s
+        """SELECT ref,subject,cardinality(sent_ids)>0 AS delivered FROM conversation_turns WHERE occurred BETWEEN %s AND %s
     AND (NOT subject ? 'mail_ids' OR cardinality(sent_ids)>0 OR
         (incoming_id IS NULL AND left(ref,4)!='job:' AND NOT EXISTS(SELECT 1 FROM outbox WHERE turn_ref=conversation_turns.ref)))
     AND (%s::bigint IS NULL OR incoming_id=%s OR %s=ANY(sent_ids))
@@ -30,6 +30,9 @@ def recent(c, now, reply=None, *, consume=True):
     ).fetchone()
     if not row:
         return {}
+    if not row["delivered"]:
+        for key in ("portfolio_idea", "portfolio_project", "idea_offer", "incident"):
+            row["subject"].pop(key, None)
     if consume and any(
         k in row["subject"]
         for k in (

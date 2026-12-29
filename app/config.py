@@ -121,6 +121,10 @@ class Settings(BaseModel):
     proactive_mode: Literal["off", "briefings_only", "balanced", "proactive"] = (
         "briefings_only"
     )
+    portfolio_attention: bool = False
+    personal_holiday_prompts: bool = False
+    discretionary_limit: int = Field(default=2, ge=0, le=8)
+    incident_threshold: int = Field(default=5, ge=3, le=1000)
     proactive_interval_minutes: int = Field(default=15, ge=5, le=60)
     proactive_cooldown_minutes: int = Field(default=180, ge=60, le=1440)
     preparation_minutes: int = Field(default=15, ge=0, le=180)

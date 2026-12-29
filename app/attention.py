@@ -44,6 +44,81 @@ def candidates(c, cfg, now):
             "confidence": confidence,
         }
 
+    if cfg.portfolio_attention:
+        from . import board, followthrough, portfolio
+
+        allowed = board.visible(c, cfg, day)
+        progress = {
+            token[1]
+            for token, result, *_ in followthrough.pairs(c, cfg, day)
+            if token[0] == "goal" and result in ("yes", "partial", "stop")
+        }
+        for g in memory.facts(c, day, ["goal"]):
+            key = g["adviser"]
+            if (
+                key not in allowed
+                or g["confidence"] != "confirmed"
+                or not g["review_on"]
+                or g["review_on"] > day + DAY
+                or g["id"] in progress
+            ):
+                continue
+            personal = key in ("fitness", "family", "learning")
+            action = "Review /goals and /progress"
+            if personal:
+                action += " · " + capacity.suggestion(
+                    c,
+                    cfg,
+                    day,
+                    now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1),
+                    30,
+                )
+            yield issue(
+                f"{'personal' if personal else 'goal'}:{g['id']}",
+                f"{key.title()} goal review",
+                "No confirmed progress link found in 14 days",
+                action,
+                {"revision": g["revision"], "due": str(g["review_on"])},
+                "TODAY" if personal else "NEXT_BRIEFING",
+                g["review_on"],
+            )
+        for project in portfolio.projects(c, day):
+            if project["state"] != "active" or (
+                project["adviser"] and project["adviser"] not in allowed
+            ):
+                continue
+            if project["blocker"] or (
+                project["review_on"] and project["review_on"] <= day
+            ):
+                yield issue(
+                    f"project:{project['id']}",
+                    f"Project P{project['id']}",
+                    "Blocker recorded" if project["blocker"] else "Review due",
+                    "Check /portfolio",
+                    {"revision": project["revision"]},
+                )
+        for r in c.execute(
+            "SELECT id,status,revision FROM incidents WHERE status='open' ORDER BY last_seen DESC LIMIT 3"
+        ):
+            if "engineering" in allowed:
+                yield issue(
+                    f"incident:{r['id']}",
+                    "Recurring AI failure",
+                    "Investigation suggested",
+                    "Review /incidents",
+                    {"id": r["id"]},
+                    "WEEKLY_REVIEW",
+                )
+        for i in portfolio.ideas(c)[:3]:
+            if i["stage"] == "captured":
+                yield issue(
+                    f"idea:{i['id']}",
+                    f"Idea I{i['id']}",
+                    "Awaiting assessment",
+                    "Review /ideas",
+                    {"revision": i["revision"]},
+                    "WEEKLY_REVIEW",
+                )
     for r in promises.opened(c):
         d, t = r["due"], r["due_at"]
         if r["muted"] or not d or d > day + 2 * DAY:

@@ -142,7 +142,7 @@ def initiative(c, span):
         span + span,
     ).fetchone()
     usage = c.execute(
-        """SELECT count(*) calls,coalesce(sum(CASE WHEN completed AND estimated_usd>0 THEN estimated_usd ELSE reserved_usd END),0) cost
+        """SELECT count(*) calls,coalesce(sum(coalesce(estimated_usd,reserved_usd)),0) cost
         FROM ai_usage WHERE role='proactive' AND created_at>=%s AND created_at<%s""",
         span,
     ).fetchone()
@@ -187,7 +187,7 @@ def report(c, cfg, now, period="today"):
         """SELECT count(*) attempts,count(*) FILTER(WHERE provider_completed) completed,
      count(*) FILTER(WHERE validated) validated,count(*) FILTER(WHERE failure IS NOT NULL) failures,
      coalesce(sum(input_tokens),0) incoming,coalesce(sum(output_tokens),0) outgoing,sum(cached_tokens) cached,
-     coalesce(sum(reserved_usd),0) reserved, sum(estimated_usd) estimate,
+     coalesce(sum(reserved_usd) FILTER(WHERE estimated_usd IS NULL),0) reserved, sum(estimated_usd) estimate,
      count(*) FILTER(WHERE estimated_usd IS NULL) unknown
      FROM ai_usage WHERE created_at>=%s AND created_at<%s""",
         span,
@@ -331,3 +331,17 @@ def command(c, cfg, now, s):
         return explain(c)
     if cmd == "/intelligence":
         return report(c, cfg, now, arg or "today")
+
+
+def budget_query(text):
+    # Free local controls remain reachable even with no provider or allowance.
+    return text.strip().casefold().rstrip("?.!") in {
+        "/budget",
+        "how much have i spent on ai today",
+        "why are my ai requests being blocked",
+        "how much of my budget is reserved",
+        "which part of aurora is consuming the most ai budget",
+        "ai budget",
+        "show my ai budget",
+        "how much has ai cost today",
+    }

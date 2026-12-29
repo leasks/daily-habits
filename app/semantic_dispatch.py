@@ -568,10 +568,19 @@ def apply(c, cfg, out, ref, now, reply, state):
         info = pending_options(c, cfg, state, out.retry) if out.retry else ""
         if not out.retry:
             info = pending_options(
-                c, cfg, state, str(ref), {"occurred": out.occurred, "subject": state}
+                c,
+                cfg,
+                state,
+                str(ref),
+                {"occurred": out.occurred, "subject": state, "message": out.message},
             )
         return (
-            info
+            (
+                f"Your {out.budget_limit} allowance cannot cover this request. Use local interpretation or retry later. /budget\n"
+                if out.budget_limit
+                else ""
+            )
+            + info
             + "\n"
             + (
                 "To keep details private and save only Family time for next week, send /familycommit next week.\n"
@@ -588,6 +597,31 @@ def apply(c, cfg, out, ref, now, reply, state):
     pick = out.decision
     state["secondary"] = pick.secondary
     intent = pick.intent
+    from . import portfolio
+
+    if intent == "idea_discussion" and not out.minimised and len(out.message) <= 450:
+        state.update(idea_offer=str(ref), _reason="private")
+        return "Keep this in the Incubator? Say ‘just capture that’ to save the whole message. No project or task created."
+    if intent == "read" and pick.tool == "incident_brief":
+        from . import incidents
+
+        target = old.get("incident")
+        if not target:
+            return incidents.STALE
+        return incidents.command(
+            c, cfg, now, "/brief", f"{target[0]} v{target[1]}", state
+        )
+    if intent == "read" and pick.tool == "assess_idea":
+        return (
+            portfolio.assess(c, old["portfolio_idea"], state)
+            if old.get("portfolio_idea")
+            else portfolio.STALE
+        )
+    if intent in ("act", "commitment") and any(
+        op.kind in portfolio.KINDS for op in pick.operations
+    ):
+        state["_reason"] = "private"
+        return portfolio.apply(c, out, ref, old, state, day)
     if intent == "read":
         if pick.tool not in tools.VIEWS:
             return "Which report would you like?"
@@ -689,7 +723,28 @@ def apply(c, cfg, out, ref, now, reply, state):
             return "A timer is already running. Finish it first."
         if out.retry:
             resolve(c, out.retry)
+        if (
+            pick.operations
+            and out.verdict(pick.operations[0]) == "allow"
+            and pick.operations[0].project
+        ):
+            rows = portfolio.matches(c, pick.operations[0].project)
+            if len(rows) == 1 and rows[0]["state"] and not out.rows[0].project:
+                out.rows[0].project = rows[0]["name"]
+        unresolved_project = False
+        for item, row in zip(pick.activities, out.rows, strict=True):
+            if item.project_quote and not row.project:
+                targets = portfolio.matches(c, item.project_quote)
+                if len(targets) == 1 and targets[0]["state"]:
+                    row.project = targets[0]["name"]
+                else:
+                    unresolved_project = True
         receipt = save(c, cfg, out.retry or ref, out.source, out.rows, state)
+        if unresolved_project:
+            receipt += "\nProject ambiguous or unregistered. Check /portfolio."
+
+        if pick.operations:
+            receipt += "\n" + portfolio.apply(c, out, ref, old, state, day)
         return after_write(c, cfg, day, out, old, state, receipt)
     if intent in ("today", "week", "yesterday"):
         return activities.report(
@@ -925,20 +980,8 @@ def pending_options(c, cfg, state, ref, turn=None):
         buttons.add(state, (label, f"pending {ref} {action}"))
 
     if not turn["subject"]["restricted"]:
-        from .ai import spending
-
-        costs = spending(c)
         if (
-            costs["today"] + cfg.request_reserve <= cfg.daily_budget
-            and (
-                not cfg.monthly_budget
-                or costs["month"] + cfg.request_reserve <= cfg.monthly_budget
-            )
-            and (
-                not cfg.conversation_daily_cap
-                or costs["conversation"] + cfg.request_reserve
-                <= cfg.conversation_daily_cap
-            )
+            not semantic.retry_limit(c, cfg, turn["message"], turn["occurred"])
             and mode(c, cfg) == "ai_first"
             and cfg.openai_api_key
             and cfg.daily_budget

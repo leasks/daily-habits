@@ -356,6 +356,14 @@ async def synthesise(conn, cfg, row):
     with db.transaction(conn, cfg) as c:
         from . import holidays
 
+        if (
+            role == "proactive"
+            and c.execute(
+                """SELECT 1 FROM conversation_turns t JOIN attention a ON t.subject->'surface' @> jsonb_build_array(jsonb_build_array(a.id,a.revision)) WHERE t.ref=%s AND a.source LIKE 'personal:%%'""",
+                (ref,),
+            ).fetchone()
+        ):
+            return
         if holidays.active(c, now.astimezone(cfg.zone).date())["full_mode"]:
             return
         if intelligence.mode(c, cfg) not in ("smart", "ai_first"):

@@ -299,6 +299,17 @@ def render(c, cfg, day, m, state=None, *, review=False):
     from .chief import review as monitor
 
     lines.extend(monitor(c, cfg, day))
+    if cfg.portfolio_attention:
+        summary = c.execute(
+            """SELECT (SELECT count(*) FROM projects WHERE state='active' AND (blocker IS NOT NULL OR review_on<=%s)) reviews,
+        (SELECT count(*) FROM ideas WHERE stage='captured') ideas,
+        (SELECT count(*) FROM incidents WHERE status='open') issues""",
+            (day,),
+        ).fetchone()
+        if any(summary.values()):
+            lines.append(
+                f"Portfolio review · {summary['reviews']} project decisions · {summary['ideas']} ideas awaiting assessment · {summary['issues']} open incidents. /portfolio"
+            )
     items = decisions(m, allowed)
     if items and m.get("council"):
         lines += items

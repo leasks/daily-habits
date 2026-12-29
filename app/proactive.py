@@ -19,10 +19,22 @@ def eligible(c, cfg, now):
             )
         ) and r["deadline_at"] > now + timedelta(minutes=5):
             rows.append(r)
+    if mode == "proactive" and cfg.portfolio_attention:
+        personal = [
+            r
+            for r in attention.ranked(c, True)
+            if r["source"].startswith("personal:")
+            and r["deadline"] <= now.astimezone(cfg.zone).date()
+        ]
+        if holidays.active(c, now.astimezone(cfg.zone).date())[
+            "away"
+        ] or not capacity.working(c, cfg, now.astimezone(cfg.zone).date()):
+            return personal[:1] if cfg.personal_holiday_prompts else rows
+        return rows or personal[:1]
     return rows
 
 
-def block(c, cfg, now, delivery=False):
+def block(c, cfg, now, delivery=False, personal=False):
     from .jobs import quiet
 
     local = now.astimezone(cfg.zone)
@@ -31,7 +43,10 @@ def block(c, cfg, now, delivery=False):
         return "mode"
     if quiet(cfg, now) or memory.mode(c, cfg, day) == "quiet":
         return "quiet"
-    if holidays.active(c, day)["full_mode"] or not capacity.working(c, cfg, day):
+    if holidays.active(c, day)["full_mode"] or (
+        (holidays.active(c, day)["away"] or not capacity.working(c, cfg, day))
+        and not (personal and cfg.personal_holiday_prompts)
+    ):
         return "leave"
     if any(start <= local.hour < end for start, end in capacity.protected(c, day)):
         return "protected"
@@ -56,6 +71,12 @@ def block(c, cfg, now, delivery=False):
         ).fetchone()
     ):
         return "cooldown"
+    issued = c.execute(
+        "SELECT count(*) n FROM scheduled_job_runs WHERE day=%s AND job LIKE 'job:attention:%%'",
+        (day,),
+    ).fetchone()["n"]
+    if issued - int(delivery) >= cfg.discretionary_limit:
+        return "cap"
     # Leave a place for an explicit request even if none is currently queued.
     used = c.execute(
         "SELECT count(*) n FROM scheduled_job_runs WHERE day=%s", (day,)
@@ -84,7 +105,7 @@ def cycle(c, cfg, now):
     rows = eligible(c, cfg, now)
     if not rows:
         return "idle"
-    result = block(c, cfg, now)
+    result = block(c, cfg, now, personal=rows[0]["source"].startswith("personal:"))
     ref = None
     day = now.astimezone(cfg.zone).date()
     if not result:
@@ -100,7 +121,8 @@ def cycle(c, cfg, now):
             buttons.build(state)
         body = "Coming up\n" + "\n".join(attention.line(r) for r in selected)
         expires = min(
-            now + timedelta(minutes=20), min(r["deadline_at"] for r in selected)
+            now + timedelta(minutes=20),
+            min(r["deadline_at"] or now + timedelta(minutes=20) for r in selected),
         )
         c.execute(
             "INSERT INTO scheduled_job_runs(user_id,job,day) VALUES(aurora_uid(),%s,%s)",
@@ -187,7 +209,10 @@ def valid(c, cfg, row, now, *, rebuild=False):
     if name == "attention":
         attention.refresh(c, cfg, now)
         current = [[r["id"], r["revision"]] for r in eligible(c, cfg, now)]
-        return not block(c, cfg, now, True) and all(
+        personal = bool(current) and eligible(c, cfg, now)[0]["source"].startswith(
+            "personal:"
+        )
+        return not block(c, cfg, now, True, personal) and all(
             pair in current for pair in state["surface"]
         )
     cfg = holidays.effective(c, cfg, day)

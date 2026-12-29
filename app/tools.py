@@ -36,6 +36,15 @@ VIEWS = {
     if key in capabilities.REGISTRY
 }
 VIEWS.update(
+    budget="/budget",
+    portfolio="/portfolio",
+    backlog="/backlog",
+    incubator="/incubator",
+    incidents="/incidents",
+    incident_brief="/incidentbrief",
+    watchlist="/watchlist",
+    priorities_review="/compareideas",
+    assess_idea="/assessment",
     pending="/pending",
     usage_today="/intelligence today",
     usage_week="/intelligence week",

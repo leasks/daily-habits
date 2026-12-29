@@ -25,6 +25,7 @@ def join(parts):
 
 
 ICONS = {
+    "portfolio": "M3 6h18v14H3ZM8 6V3h8v3M3 11h18",
     "board": "M4 4h16v16H4ZM8 9h8M8 13h8M8 17h4",
     "inbox": "M2 5h20v14H2ZM2 6l10 8L22 6",
     "today": "M3 10 12 3l9 7v10H15v-7H9v7H3Z",
@@ -973,6 +974,11 @@ def system(s, rows, now, zone, q):
                 else UNKNOWN,
                 f"{total('unknown')} unpriced attempts",
             ),
+            item(
+                "Accounted today · UTC",
+                f"${float(a['spent']['today']):.4f}",
+                "Includes outstanding holds",
+            ),
             item("Monthly budget left", budget("budget", "month")),
             item("Daily budget left", budget("daily", "today")),
             note(
@@ -1317,7 +1323,29 @@ def board_page(s, rows, now, zone, q):
     return h('<div class="stack">{}</div>', join(parts))
 
 
+def portfolio(s, rows, now, zone, q):
+    data = s.get("portfolio", {})
+    sections = [
+        ("projects", "Projects · monthly manual minutes may overlap"),
+        ("backlog", "Ideas and estimates"),
+        ("watch", "Watchlist · check source dates"),
+        ("issues", "Engineering"),
+        ("attention", "Proactive suggestions"),
+    ]
+    return join(
+        card(
+            "portfolio",
+            title,
+            join(item(*row) for row in data[key])
+            if data.get(key)
+            else note("No visible records in this snapshot."),
+        )
+        for key, title in sections
+    )
+
+
 VIEWS = {
+    "portfolio": portfolio,
     "today": today,
     "board": board_page,
     "inbox": inbox,

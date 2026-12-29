@@ -459,6 +459,7 @@ def collect(conn, cfg, now):
             "trials": trials(c, day),
             "jobs": assignments(c, now),
             "inbox": mail_projection(c, cfg, now, day),
+            "portfolio": portfolio_snapshot(c, cfg, day),
             "system": operational(c, cfg, day, now),
         }
 
@@ -477,6 +478,55 @@ def publish(report, path=SNAPSHOT):
             tmp.replace(path)
         finally:
             tmp.unlink(missing_ok=True)
+
+
+def portfolio_snapshot(c, cfg, day):
+    from . import correspondence, portfolio
+
+    return {
+        "projects": [
+            [
+                f"P{p['id']} · " + label(p["name"]),
+                p["state"],
+                f"{p['minutes'] if p['minutes'] is not None else 'Unknown'} min · {p['pending']} open ideas · review {p['review_on'] or 'unset'}"
+                + (" · blocked" if p["blocker"] else ""),
+            ]
+            for p in portfolio.projects(c, day)
+        ],
+        "backlog": [
+            [
+                f"I{i['id']} · " + (label(i["name"]) if i["name"] else "Incubator"),
+                i["stage"],
+                i["assessment"]["reason"] if i["assessment"] else "No estimate",
+            ]
+            for i in portfolio.ideas(c)
+        ],
+        "watch": [
+            [
+                f"E{r['id']} · {r['kind']}",
+                str(r["due"] or "Unknown"),
+                "Multiple notices" if r["versions"] > 1 else "Unverified",
+            ]
+            for r in correspondence.watch_rows(c, cfg, day)
+        ],
+        "issues": [
+            [
+                f"R{r['id']} · {r['symptom']}",
+                r["status"],
+                f"{r['occurrences']} failures in {r['sample']} attempts"
+                + (" · assignment linked" if r["job_id"] else ""),
+            ]
+            for r in c.execute(
+                "SELECT * FROM incidents ORDER BY last_seen DESC LIMIT 10"
+            )
+        ],
+        "attention": [
+            [f"A{r['id']}", r["status"], r["feedback"] or r["band"]]
+            for r in c.execute(
+                "SELECT id,status,feedback,band FROM attention WHERE status IN ('READY','SURFACED','SNOOZED') ORDER BY updated_at DESC LIMIT 10"
+            )
+        ],
+    }
 
 
 if __name__ == "__main__":

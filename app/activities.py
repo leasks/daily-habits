@@ -538,6 +538,17 @@ def handle(
 
 
 def respond(c, text, now, cfg, ref, source, state, reply):
+    from . import portfolio
+
+    if text.startswith("/") and (
+        answer := portfolio.command(c, cfg, now, text.strip(), state, ref, source)
+    ):
+        state["_reason"] = "private"
+        return answer
+    if intelligence.budget_query(text):
+        from .ai import reconciliation
+
+        return reconciliation(c, cfg)
     text = text.strip()
     day = now.astimezone(cfg.zone).date()
     old = memory.recent(c, now, reply)
@@ -724,7 +735,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue)+(SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}'::jsonb) AS waiting,
          (SELECT count(*) FROM conversation_turns WHERE subject ? 'unresolved') AS pending,
             (SELECT sum(estimated_usd) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS estimate,
-            (SELECT coalesce(sum(CASE WHEN completed AND estimated_usd>0 THEN estimated_usd ELSE reserved_usd END),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
+            (SELECT coalesce(sum(coalesce(estimated_usd,reserved_usd)),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
         metrics = c.execute(
             """SELECT count(*) calls,count(*) FILTER(WHERE NOT completed) incomplete FROM ai_usage WHERE created_at>=date_trunc('day',now())"""
         ).fetchone()

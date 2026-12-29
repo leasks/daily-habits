@@ -191,3 +191,11 @@ reliability-acceptance:
 	@scripts/disposable.sh tests/test_reliability.py
 reliability-demo:
 	@scripts/disposable.sh -s tests/test_reliability.py::test_demo
+
+.PHONY: day13-demo day13-acceptance budget-report
+day13-demo:
+	@scripts/disposable.sh -s tests/test_day13.py
+day13-acceptance:
+	@scripts/disposable.sh tests/test_day13.py tests/test_reliability.py tests/test_semantic.py
+budget-report:
+	@$(PY) -m app.cli budget-report

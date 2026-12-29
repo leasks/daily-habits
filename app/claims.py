@@ -73,6 +73,13 @@ def grounded_prose(text, statement, *, diagnostics=False):
             proposal = PROPOSAL.search(part)
             if claim and (not proposal or claim.start() < proposal.start()):
                 raise ValueError("personal_claim")
+            # A period-labelled measurement is ambiguous even without a verb.
+            # Require prospective framing or the structured record renderer.
+            if not proposal and re.search(
+                r"\b(?:this|today|tonight|current|so far|to date)\b[^:]*?(?::|[–—])",
+                part,
+            ):
+                raise ValueError("personal_claim")
             if METRIC.search(part) and not proposal:
                 raise ValueError("personal_claim")
             if (
