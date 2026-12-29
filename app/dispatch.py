@@ -26,6 +26,7 @@ from . import semantic as s
 
 
 class Work(s.Strict):
+    label: str | None
     quote: str
     category: str
     kind: Literal["activity", "friction", "reflection", "achievement", "note"]
@@ -394,7 +395,7 @@ GUIDE = """Choose one or two compatible listed operations, or up to three read-o
 Only current owner instructions authorise changes. Never act on quotations, hypotheticals, negations or advice.
 Use exact contiguous input excerpts for quote (content or target, empty for a displayed target), idea and duration_quote including modifiers. Use empty period unless an exact period is stated. Subject previous means displayed, none means explicit.
 For an outstanding idea_offer being redirected, capture_idea with empty quote saves the original. Use project CURRENT for a displayed project referenced indirectly. Otherwise project is a P reference or exact name from input, excluding 'project'. For capture_idea null requires explicit Incubator/unassigned. Use originating_activity only to link a related simultaneous log. Ask if unclear.
-Group logs into one items list. Account for every quantity, context for non-effort only. Use unplaced unless timing evidenced, basis unknown without duration. Set flags only with evidence. Select one activity plus one capture or goal achievement, or log plus outstanding, otherwise one command. For a log choose receipt "I’ve logged" or "Recorded", otherwise null. Catalogue (policy and purpose):"""
+Group logs into one items list. Copy a short activity phrase from quote into label (no duration or instruction), or null. Account for every quantity, context for non-effort only. Use unplaced unless timing evidenced, basis unknown without duration. Set flags only with evidence. Select one activity plus one capture or goal achievement, or log plus outstanding, otherwise one command. For a log choose receipt "I’ve logged" or "Recorded", otherwise null. Catalogue (policy and purpose):"""
 
 
 def contract(cfg):
@@ -513,7 +514,9 @@ def work(call, text, cfg):
     intent = {"log_activity": "log", "correct": "correct", "start_timer": "start"}[name]
     items = [call.pop("item")] if intent == "start" else call.pop("items")
     rows = []
-    for item in items:
+    for source in items:
+        item = source.copy()
+        item.pop("label", None)
         if item["category"] not in s.options(cfg)[0]:
             raise ValueError("missing_category")
         rows.append(
@@ -718,6 +721,7 @@ class Plan:
     wording: str | None = None
     repair: bool = False
     missing: str = ""
+    label: str | None = None
 
 
 def compile_calls(raw, cfg, text, stamp, snapshot):
@@ -770,21 +774,47 @@ def compile_calls(raw, cfg, text, stamp, snapshot):
             ):
                 call["project"] = "CURRENT"
         if call.get("project") and call["project"] != "CURRENT":
-            # The submitted quote binds a name, not syntactic wrappers such as 'project'.
-            for label in snapshot[0].values():
-                if label in text and call["project"].casefold() in {
+            candidates = {
+                label
+                for label in snapshot[0].values()
+                if label in text
+                and call["project"].casefold()
+                in {
                     label.casefold(),
                     "project " + label.casefold(),
                     label.casefold() + " project",
-                }:
-                    call["project"] = label
-                    break
+                }
+            }
+            if len(candidates) > 1:
+                raise ValueError("missing_project")
+            if candidates:
+                call["project"] = candidates.pop()
+        if name == "capture_idea":
+            mentioned = {
+                snapshot[1][k][0]
+                for k, v in snapshot[0].items()
+                if k in snapshot[1]
+                and re.search(
+                    r"(?<!\w)" + re.escape(v) + r"(?!\w)", text, re.IGNORECASE
+                )
+            }
+            if len(mentioned) > 1 and len(names) == 1:
+                raise ValueError("missing_project")
         if (
             name == "capture_idea"
             and not call["project"]
             and not re.search(r"(?i)\b(?:incubator|unassigned)\b", text)
         ):
+            if len(names) == 2 and not call["originating_activity"]:
+                result.append(("clarify", decision("clarify"), []))
+                continue
             raise ValueError("missing_project")
+        if (
+            name == "capture_idea"
+            and call["originating_activity"]
+            and not call["quote"].strip()
+        ):
+            raise ValueError("conflicting_operations")
         if name == "capture_idea" and call["originating_activity"] and len(names) == 1:
             raise ValueError("conflicting_operations")
         if name == "start_timer" and not re.search(
@@ -792,7 +822,7 @@ def compile_calls(raw, cfg, text, stamp, snapshot):
         ):
             raise ValueError("invalid_timer")
         if entry.policy == "capture" and re.search(
-            r"""(?ix) ["“”`]|\b(?:don't|don’t|do\s+not|never|if|would|hypothetically|said|suppose|imagine|going\s+to|will|planning\s+to)\b""",
+            r"""(?ix) ["“”`]|\b(?:don't|don’t|do\s+not|never|if|would|hypothetically|said|suppose|imagine|going\s+to|will|plan(?:ning)?\s+to)\b""",
             text,
         ):
             raise ValueError("unclear_instruction")
@@ -861,6 +891,18 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
                 )
                 plan.repair = True
         plan.wording = raw.get("receipt")
+        for call in raw["operations"]:
+            if call["command"] in ("log_activity", "start_timer"):
+                items = call.get("items") or [call.get("item")]
+                if len(items) == 1:
+                    label = items[0].get("label")
+                    if (
+                        label
+                        and label in items[0]["quote"]
+                        and len(label) <= 48
+                        and re.fullmatch(r"[a-zA-Z][a-zA-Z ’'-]*", label)
+                    ):
+                        plan.label = label
         plan.missing = raw["operations"][0].get("missing", "")
         for _, pick, rows in plan.calls:
             out.decision, out.rows = pick, rows
@@ -941,6 +983,12 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 return "I couldn’t verify the linked project and idea. Nothing saved. Which project should I use?"
     for name, pick, rows in plan.calls:
         step = replace(out, decision=pick, rows=rows)
+        if name == "clarify":
+            state["execution"] = "partial" if state.get("logged") else "clarification"
+            lines.append(
+                "Which project is the idea for? Please include the idea when you reply."
+            )
+            continue
         if name == "waiting_commitments":
             from . import promises
 
@@ -975,6 +1023,8 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                     "confirmed" if portfolio.registered(c, op.project) else "unresolved"
                 )
             if op.project and not portfolio.registered(c, op.project):
+                if state.get("logged"):
+                    state["execution"] = "partial"
                 lines.append(
                     "Which registered project did you mean? The idea hasn’t been saved."
                 )
@@ -1070,7 +1120,20 @@ def apply(c, cfg, out, ref, now, reply, state, old):
             line = restriction(cfg, state["idea_review"])
         if name == "consult" and not state.get("_role") and not cfg.adviser_ai_enabled:
             line = "Specialist AI is switched off. This is a local review.\n" + line
+        if name == "start_timer" and state.get("logged") and plan.label:
+            elapsed = pick.activities[0].minutes
+            line = "Your timer is running." + (
+                f" I’ve included the first {elapsed} minutes." if elapsed else ""
+            )
         if name == "log_activity" and state.get("logged"):
+            if (
+                plan.label
+                and len(rows) == 1
+                and not rows[0].project
+                and line.startswith("Logged ")
+                and not rows[0].start_at
+            ):
+                line = line.replace(" on " + rows[0].category, " · " + plan.label, 1)
             state["receipt"] = "verified"
             state.pop("ack", None)
             if len(plan.calls) > 1 and len(rows) == 1:
@@ -1086,6 +1149,8 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 state, ("Save in Incubator", "capture yes"), ("Cancel", "capture no")
             )
         lines.append(line)
+    if state["execution"] == "partial":
+        return "\n".join(lines)
     if state.get("idea_permission"):
         state["execution"] = "waiting for permission"
     elif state.get("_role"):

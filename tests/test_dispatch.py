@@ -31,6 +31,7 @@ def activity(text, duration="20 minutes", minutes=20, **kw):
             text,
             duration_quote=duration,
             minutes=minutes,
+            label=None,
             signals=[],
             project_quote=None,
         )
@@ -151,14 +152,25 @@ async def test_offer(conn, provider):
 
 async def test_elapsed(conn, provider):
     text = "Been preparing the dinner for 20 minutes"
-    item = activity(text, completion="ongoing")
+    item = activity(
+        text,
+        completion="ongoing",
+        category="Other",
+        topic="household",
+        domains=[],
+        label="preparing the dinner",
+    )
     provider.side_effect = [
         choose(log(item), receipt="Started a timer and sent mail"),
         choose({"command": "start_timer", "item": item}),
     ]
     answer = await turn(conn, CFG, 1, text)
     print(text, answer)
-    assert "20 minutes" in answer and "mail" not in answer
+    assert (
+        "20 minutes" in answer
+        and "mail" not in answer
+        and "preparing the dinner" in answer
+    )
     with db.transaction(conn, CFG) as c:
         assert c.execute("SELECT kind,minutes FROM activities").fetchall() == [
             {"kind": "activity", "minutes": 20}
@@ -314,7 +326,18 @@ async def test_goal(conn, provider, extra):
     )
     ops = [{"command": "achieve_goal", "quote": "strength", "subject": "none"}]
     if extra:
-        ops.append(log(activity(extra.strip(), "twenty minutes")))
+        ops.append(
+            log(
+                activity(
+                    extra.strip(),
+                    "twenty minutes",
+                    category="Health and energy",
+                    topic="exercise",
+                    domains=["fitness"],
+                    label="exercises",
+                )
+            )
+        )
     provider.side_effect = [choose(*ops), verified()]
     print(text, await turn(conn, CFG, 1, text))
     with db.transaction(conn, CFG) as c:
@@ -332,8 +355,33 @@ async def test_repair_and_report(conn, provider):
 
     text = "Log twenty minutes reading and tell me what is outstanding for today."
     provider.side_effect = [
-        choose(log(activity(text, "twenty minutes", 10)), {"command": "outstanding"}),
-        choose(log(activity(text, "twenty minutes")), {"command": "outstanding"}),
+        choose(
+            log(
+                activity(
+                    text,
+                    "twenty minutes",
+                    10,
+                    category="Learning and creativity",
+                    topic="learning",
+                    domains=["learning"],
+                    label="reading",
+                )
+            ),
+            {"command": "outstanding"},
+        ),
+        choose(
+            log(
+                activity(
+                    text,
+                    "twenty minutes",
+                    category="Learning and creativity",
+                    topic="learning",
+                    domains=["learning"],
+                    label="reading",
+                )
+            ),
+            {"command": "outstanding"},
+        ),
     ]
     result = await turn(conn, CFG, 1, text)
     print(text, result)
@@ -512,3 +560,32 @@ async def test_evaluation_guard(conn, provider, monkeypatch):
     with pytest.raises(SystemExit):
         await dispatch_eval.run(CFG, True, "activities", 1)
     assert provider.await_count == 0
+
+
+async def test_partial(conn, provider):
+    prompt = "Log 20 minutes reading and add an idea to improve voice recognition"
+    provider.side_effect = [
+        choose(
+            log(activity("Log 20 minutes reading")),
+            capture("improve voice recognition", None),
+        )
+    ]
+    result = await turn(conn, CFG, 1, prompt)
+    assert "20 minutes" in result and "Which project" in result
+    with db.transaction(conn, CFG) as c:
+        assert c.execute("SELECT minutes FROM activities").fetchall() == [
+            {"minutes": 20}
+        ]
+        assert not c.execute("SELECT FROM ideas").fetchone()
+
+
+async def test_ambiguous_project(conn, provider):
+    with db.transaction(conn, CFG) as c:
+        for name in ("Aurora", "Project Aurora"):
+            portfolio.register(c, name, DAY, {})
+    provider.side_effect = [choose(capture("better speech", "Project Aurora"))]
+    assert "Which project" in await turn(
+        conn, CFG, 1, "Save better speech for Project Aurora"
+    )
+    with db.transaction(conn, CFG) as c:
+        assert not c.execute("SELECT FROM ideas").fetchone()
