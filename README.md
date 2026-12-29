@@ -1,6 +1,8 @@
 # Aurora • Daily Habits
 
-**0.13.1 review candidate** · [Day 13.1 pin, tests and upgrade gates](DAY_THIRTEEN_ONE_HANDOVER.md) · [Specialist sharing](docs/ADVISER_TOOLS.md). Run `make day131-demo day131-acceptance` offline. New specialist access, monitoring and interruption settings default off.
+**0.13.2 review candidate** · [Pinned installation, recovery and limitations](DAY_THIRTEEN_TWO_HANDOVER.md). Use `make cos-experience-demo` for synthetic Telegram and database checks. Start with `/timer`, `/pending` and `/goals`.
+
+**0.13.1 previous candidate** · [Day 13.1 pin, tests and upgrade gates](DAY_THIRTEEN_ONE_HANDOVER.md) · [Specialist sharing](docs/ADVISER_TOOLS.md). Run `make day131-demo day131-acceptance` offline. New specialist access, monitoring and interruption settings default off.
 
 **0.13.0 original pilot** · [Day 13 handover and installation gates](DAY_THIRTEEN_HANDOVER.md) · [Portfolio and attention guide](docs/DAY_THIRTEEN.md). Run `make day13-demo` with disposable PostgreSQL. Use `/budget` for local reconciliation. No automatic project creation or builder activation.
 

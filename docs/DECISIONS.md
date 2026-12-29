@@ -83,3 +83,9 @@ Use the existing projects table with optional registration. Never automatically 
 2. Use schema 20 revisions, history and owner preferences. A displayed target is a capability for selection only. Durable edits still require the existing owner command or a verbatim instruction and independent allow verdict. The scoped adviser path shares a single approved idea with one role. No inferred move, merge or execution.
 3. Compare estimated human minutes over a disclosed 13-week horizon. Use an ordered short-scope test for broad estimates. Unknown net stays unpriced. Exact time filters require numeric effort. Keep local comparison separate from specialist proposals and measured outcomes.
 4. Separate engineering collection, portfolio attention and discretionary delivery. Fingerprint current failures by symptom, role and model identity without putting model strings into a brief. Require fresh matching evidence before offering resolution. Keep historical unscoped and accounting incidents open when recovery cannot be established.
+
+## 0.13.2 · Local recovery and bounded evidence
+
+Reuse the activity and its event log for timers. Refuse elapsed spans beyond twelve hours and ambiguous selections. Keep goal transitions separate from time and commitment accounting. Store dated outcome history by goal revision. Keep friction labels on the owner side with one effort source. Require a separate owner choice to create an investigation idea. A category reply revalidates the retained structured interpretation at the original time.
+
+A clear project operation writes null. Replacing a blocker expires prior attention while retaining explicit project mutes. Financial incident recovery needs retained symptom-specific evidence before an owner can close it. An acknowledgement suppresses attention without changing costs. See the [release findings](../DAY_THIRTEEN_TWO_HANDOVER.md).

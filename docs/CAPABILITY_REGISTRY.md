@@ -142,3 +142,7 @@ The classifier's fixed read tools add budget, portfolio, backlog, incubator, pri
 | Review a recurring issue | incidents, incident_brief | One displayed incident for conversational draft preview. Use /brief ID vREV otherwise |
 
 Use the [portfolio guide](DAY_THIRTEEN.md) for precise local commands. New handlers preserve the existing menu registration.
+
+## 0.13.2 · Owner controls
+
+The typed read views timer, achievements and friction reuse /timer, /achievements and /friction. /timerdiagnostics shows the same running records. Use /stop with optional #ID and duration or local end time, or confirm /canceltimer. /completegoal ID, /complete goal ID, /pausegoal ID, /reopengoal ID and /retiregoal ID operate on goals. /complete ID checks for ambiguity. /frictionidea ID links an eligible recent observation to an investigation idea. /clearproject ID vREV accepts blocker, milestone, next_action or review_on. /ackincident ID vREV leaves the incident open. See [the controls and examples](../DAY_THIRTEEN_TWO_HANDOVER.md).

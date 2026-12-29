@@ -36,3 +36,9 @@ Contextual idea handles carry the idea ID, idea revision, nullable project ID an
 The per-idea specialist grant lives under a private user preference with the handle, one role and a fresh nonce. It persists across restarts until revoked or made inapplicable. Revocation invalidates the inference fingerprint, including after re-granting. Retained proposals are explicit entries in idea history. Edits preserve prior proposals, which display as stale after a revision change. A current owner estimate survives an extension with a stale marker. Conversation records, AI usage, Telegram, exports and backups have independent retention. Deleting an idea makes its handle unusable. Revoke first to clear the preference as well.
 
 Notification mutes and previous incident assignment IDs also use owner preferences. Never send these private entries to a provider. See [the 0.13.1 handover](../DAY_THIRTEEN_ONE_HANDOVER.md).
+
+## 0.13.2 · Recovery and evidence
+
+Read [Day 13.2](../DAY_THIRTEEN_TWO_HANDOVER.md). A psycopg cursor is consumed by iteration. The first remote rehearsal caught a local timer regression after a new anomaly scan. Fetch locked rows once. Use SELECT 1 for existence tests with dictionary rows since a zero-column row is falsey.
+
+Owner preferences retain :goal_event.ID.REVISION for local dates and outcomes, :friction.ID for bounded vocabulary annotations, :incident_sample.ID and :incident_ack.ID for accounting evidence and feedback. :idea_once.ID is independent of :idea_grant.ID, so 13.1 cannot reuse a single-request approval. These keys are internal and persist independently of conversation text retention. Only join to eligible live records. Never use the preferences as profile context. No historical reclassification or reservation settlement during upgrade.
