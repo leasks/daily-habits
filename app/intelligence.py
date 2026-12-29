@@ -13,6 +13,7 @@ def settings(c, cfg, day):
     active = mode(c, cfg)
     enabled = bool(cfg.openai_api_key and cfg.daily_budget)
     return (
+        f"Productivity context · {cfg.productivity_context}\n"
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
         f"Planning {cfg.planning_ai_enabled} ({cfg.planning_context_mode}) · independent council {cfg.council_ai_enabled}\n"
@@ -117,6 +118,8 @@ def explain(c):
         detail += "\nQuestion shared · " + str(
             bool(subject["analysis_scope"].get("question"))
         )
+    if subject.get("signals"):
+        detail += "\nRecorded signals · " + ", ".join(subject["signals"])
     if subject.get("semantic_intent"):
         usage = c.execute(
             "SELECT count(*) n,count(*) FILTER(WHERE validated) valid,sum(coalesce(estimated_usd,reserved_usd)) cost FROM ai_usage WHERE split_part(ref,'/',1)=%s",
@@ -140,7 +143,11 @@ def explain(c):
         + (f"\nEvidence used · {evidence}." if evidence else "")
         + ("\nLocal fallback." if r["fallback"] else "")
         + detail
-        + (" Delivered." if r["delivered"] else " Delivery unconfirmed.")
+        + (
+            " Delivered. Message delivery only."
+            if r["delivered"]
+            else " Delivery unconfirmed."
+        )
     )
 
 

@@ -63,7 +63,7 @@ def packet(post):
 async def test_conversation(conn, post):
     trace = []
     print(
-        "\n# Aurora 0.13.1 · simulated conversation\n\nSynthetic PostgreSQL and mocked HTTP. No live services.\n"
+        "\n# Aurora 0.13.2 · simulated conversation\n\nSynthetic PostgreSQL and mocked HTTP. No live services.\n"
     )
 
     async def say(text, *responses, connection=conn):
@@ -174,7 +174,7 @@ async def test_conversation(conn, post):
     assert "operation_claim" in post.call_args.kwargs["json"]["instructions"]
     assert any(g["invalid"] == 5 for g in packet(post)["diagnostics"]["groups"])
     assert FAMILY not in str(post.call_args_list)
-    assert "0.13.1" in await say("Which release is this?", pick("read", tool="version"))
+    assert "0.13.2" in await say("Which release is this?", pick("read", tool="version"))
     with db.transaction(conn, CFG) as c:
         assert len(promises.opened(c)) == 1
         assert not c.execute("SELECT 1 FROM engineering_jobs").fetchone()

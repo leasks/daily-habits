@@ -154,9 +154,17 @@ def respond(c, text, now, cfg, old, state):
             )
         name = subject(" ".join(clean.split()))
         rows = c.execute(
-            "SELECT * FROM activities WHERE kind='running' AND NOT cancelled AND start_at<=%s ORDER BY start_at DESC FOR UPDATE",
-            (now,),
+            "SELECT * FROM activities WHERE kind='running' AND NOT cancelled ORDER BY start_at DESC FOR UPDATE",
         )
+        if any(
+            not r["start_at"]
+            or r["start_at"] > now
+            or r["end_at"]
+            or r["minutes"] is not None
+            or r["source_type"] not in ("text", "voice")
+            for r in rows
+        ):
+            return "Please check the running records with /timer before finishing."
         matches = [
             Activity.model_validate(r)
             for r in rows

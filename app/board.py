@@ -296,9 +296,16 @@ def render(c, cfg, day, m, state=None, *, review=False):
             )
         elif r["completeness"] == "unavailable":
             lines.append(REGISTRY[r["specialist"]].name + " · evidence unavailable")
+    from . import friction, owner_controls
     from .chief import review as monitor
 
     lines.extend(monitor(c, cfg, day))
+    if achieved := owner_controls.achievements(c, day):
+        lines.append(
+            f"Goal achievements · {len(achieved)} recently recorded · /achievements"
+        )
+    if friction.rows(c, day - 6 * DAY, day):
+        lines.append("Review recent friction before choosing more work · /friction")
     if cfg.portfolio_attention:
         summary = c.execute(
             """SELECT (SELECT count(*) FROM projects WHERE state='active' AND (blocker IS NOT NULL OR review_on<=%s)) reviews,

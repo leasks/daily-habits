@@ -481,9 +481,13 @@ def publish(report, path=SNAPSHOT):
 
 
 def portfolio_snapshot(c, cfg, day):
-    from . import correspondence, portfolio
+    from . import correspondence, friction, portfolio
 
     return {
+        "friction": [
+            [f"#{r['id']}", str(r["day"]), r["signals"] or "Review observation"]
+            for r in friction.rows(c, day - timedelta(days=6), day)[:8]
+        ],
         "projects": [
             [
                 f"P{p['id']} · " + label(p["name"]),

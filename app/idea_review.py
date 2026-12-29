@@ -84,7 +84,14 @@ def command(c, cfg, now, text, state):
     cmd, ident, rev, role = m.groups()
     ident = int(ident)
     if cmd == "idearevoke":
-        c.execute("DELETE FROM user_preferences WHERE key=%s", (":" + key(ident),))
+        c.execute(
+            "UPDATE conversation_turns SET subject=subject-'idea_permission' WHERE subject->'idea_permission'->'idea_target'->>0=%s",
+            (str(ident),),
+        )
+        c.execute(
+            "DELETE FROM user_preferences WHERE key=ANY(%s)",
+            ([":" + key(ident), f":idea_once.{ident}"],),
+        )
         return f"I{ident} · sharing off."
     row = c.execute("SELECT * FROM ideas WHERE id=%s", (ident,)).fetchone()
     if not row:
@@ -101,7 +108,11 @@ def command(c, cfg, now, text, state):
         )
     g = grant(c, ident)
     if not rev:
-        label = g.get("role") if g.get("target") == target else "off or stale"
+        label = (
+            g.get("role")
+            if g.get("target") == target and not g.get("once")
+            else "off or stale"
+        )
         return (
             portfolio.detail(c, ident, state)
             + f"\nGrant: {label}. Share this project name, original, displayed additions and screened question with one specialist using /ideashare {ident} v{target[1]} engineering (or strategy, learning, fitness). /idearevoke {ident}"
@@ -133,11 +144,16 @@ def prepare(c, cfg, scope):
         or scope["day"] != str(authorisation.today(cfg))
     ):
         return "permission", None
-    g = grant(c, row["id"])
+    g = (
+        json.loads(memory.pref(c, f"idea_once.{row['id']}", "{}"))
+        if scope.get("once")
+        else grant(c, row["id"])
+    )
     question = scope["question"]
     if (
         g.get("target") != target
         or g.get("role") != role
+        or g.get("once", scope["request"]) != scope["request"]
         or semantic.restricted(question)
         or len(question) > 600
     ):
@@ -278,6 +294,26 @@ def read(c, cfg, out, old, state, ref, day):
     state["idea_review"] = role
     if not data:
         state["_reason"] = stamp
+        from . import buttons, semantic
+
+        if (
+            stamp == "permission"
+            and permitted(cfg, role, row)
+            and not semantic.restricted(out.message)
+            and len(out.message) <= 600
+            and intelligence.mode(c, cfg) == "ai_first"
+        ):
+            state["idea_permission"] = scope | {
+                "prior": reasoning.digest(grant(c, ident))
+            }
+            buttons.add(
+                state,
+                *[
+                    (label.capitalize(), "ideapermit " + choice)
+                    for label, choice in CHOICES.items()
+                ],
+            )
+            return f"Local review only · I{ident} v{target[1]}. Share the project name, original idea, additions and question with {role} for this {'brief' if is_brief else 'assessment'}? Allow once, allow for this revision, keep local or cancel. /idearevoke {ident}"
         return (
             f"Local review only · {stamp}. No specialist call. Inspect /ideashare {ident} or use /assessment.\n"
             + local
@@ -286,3 +322,71 @@ def read(c, cfg, out, old, state, ref, day):
         _role="adviser", analysis_scope=scope | {"stamp": stamp}, advisers=[role]
     )
     return f"I{ident} · Advice unavailable. Please retry or check /why."
+
+
+CHOICES = {
+    "allow once": "once",
+    "allow for this revision": "revision",
+    "keep local": "local",
+    "cancel": "cancel",
+}
+
+
+def answer(old, text):
+    if old.get("idea_permission"):
+        return CHOICES.get(text.casefold().strip(" .!"))
+
+
+def accept(c, cfg, old, state, ref, choice, request=None):
+    from . import activities, adviser_ai
+
+    offer = old.get("idea_permission")
+    if (
+        not offer
+        or (request and request != offer["request"])
+        or choice not in CHOICES.values()
+    ):
+        return portfolio.STALE
+    if not c.execute(
+        """UPDATE conversation_turns SET subject=subject-'idea_permission'-'ui'
+        WHERE ref=%s AND subject->'idea_permission'=%s AND occurred>=now()-interval '2 hours'
+        AND cardinality(sent_ids)>0""",
+        (offer["request"], Jsonb(offer)),
+    ).rowcount:
+        return portfolio.STALE
+    if choice == "cancel":
+        return "Request cancelled."
+    target = offer["idea_target"]
+    row = portfolio.current(c, target)
+    if not row:
+        return portfolio.STALE
+    if choice == "local":
+        return portfolio.assess(c, target[:2], state)
+    role = offer["keys"][0]
+    scope = offer.copy()
+    if (
+        scope.pop("prior") != reasoning.digest(grant(c, target[0]))
+        or scope["day"] != str(authorisation.today(cfg))
+        or intelligence.mode(c, cfg) != "ai_first"
+        or not permitted(cfg, role, row)
+    ):
+        return portfolio.STALE
+    scope["request"] = str(ref)
+    g = {"target": target, "role": role, "nonce": secrets.token_hex(12)}
+    if choice == "once":
+        g["once"] = str(ref)
+        scope["once"] = True
+    name = f":idea_once.{target[0]}" if choice == "once" else ":" + key(target[0])
+    activities.remember(c, name, json.dumps(g))
+    stamp, data = adviser_ai.prepare(c, cfg, authorisation.today(cfg), scope)
+    if not data:
+        c.execute("DELETE FROM user_preferences WHERE key=%s", (name,))
+        return portfolio.STALE
+    state.update(
+        _role="adviser",
+        analysis_scope=scope | {"stamp": stamp},
+        advisers=[role],
+        portfolio_idea=target,
+        idea_review=role,
+    )
+    return "Advice unavailable. Please retry or check /why."

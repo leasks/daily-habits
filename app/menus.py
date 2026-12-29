@@ -242,6 +242,23 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "ideapermit" and old.get("idea_permission"):
+        state["_permit"] = f"/ideaapproval {value} {old['idea_permission']['request']}"
+        return "Checking approval."
+    if key == "timer":
+        from . import owner_controls
+
+        action, ident = value.split()
+        if action == "keep":
+            return "Timer unchanged."
+        if ident not in old.get("versions", {}):
+            return reconcile.STALE
+        return owner_controls.timers(c, cfg, stamp, state, action, ident)
+    if key == "completegoal":
+        from . import owner_controls
+
+        ident, rev = map(int, value.split())
+        return owner_controls.goal(c, day, ident, rev, "achieved", state)
     if key == "ask_minutes":
         from . import sessions
 

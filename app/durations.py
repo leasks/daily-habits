@@ -31,7 +31,8 @@ GAP = r"[-‑ ]*"
 FRACTION = (
     r"(?-x:(?:half(?: an?)?|(?:a )?quarter(?: of an?)?|three quarters(?: of an?)?))"
 )
-AMOUNT = rf"(?:{NUMBER}{GAP}(?:{HOUR}|{MINUTE})|{FRACTION}{GAP}{HOUR})\b"
+UNIT_GAP = rf"(?:\s+more\s+|{GAP})"
+AMOUNT = rf"(?:{NUMBER}{UNIT_GAP}(?:{HOUR}|{MINUTE})|{FRACTION}{GAP}{HOUR})\b"
 # Only collapse a compound when its units are adjacent. An intervening
 # activity name ("hour reading and ...") must remain a split point.
 COMPLEX = re.compile(
@@ -46,7 +47,7 @@ COMPLEX = re.compile(
 )\b""",
     re.VERBOSE | re.IGNORECASE,
 )
-SIMPLE = re.compile(rf"(?<![\w.])({NUMBER}){GAP}({HOUR}|{MINUTE})\b")
+SIMPLE = re.compile(rf"(?<![\w.])({NUMBER}){UNIT_GAP}({HOUR}|{MINUTE})\b")
 INVALID = re.compile(
     rf"(?<!\w)(?:[+-]\d+(?:\.\d+)?|[\d.]+\.\.[\d.]*|\d+\.\d+\.[\d.]*|\.\d+|\d+\.|\d+[,/]\d+|\d+\.\s+\d+|\d+\s+\.\d+){GAP}(?:{HOUR}|{MINUTE})\b",
     re.IGNORECASE,
@@ -122,6 +123,12 @@ def range_minutes(match):
 
 
 def normalise(text):
+    text = re.sub(
+        rf"\b({NUMBER})\s+more\s+(?=(?:{MINUTE}|{HOUR})\b)",
+        r"\1 ",
+        text,
+        flags=re.IGNORECASE,
+    )
     text = re.sub(
         r"\b(?:another |a )?couple of hours\b",
         "about 120 minutes",

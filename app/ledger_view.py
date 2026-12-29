@@ -1327,6 +1327,7 @@ def portfolio(s, rows, now, zone, q):
     data = s.get("portfolio", {})
     sections = [
         ("projects", "Projects · monthly manual minutes may overlap"),
+        ("friction", "Friction · last seven days"),
         ("backlog", "Ideas and estimates"),
         ("watch", "Watchlist · check source dates"),
         ("issues", "Engineering"),

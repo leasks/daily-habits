@@ -69,6 +69,10 @@ def report(c, day, cfg, mode, save=False):
             section := workday.summary([a for a in work if a.day == day])
         ):
             body = body.replace("\nNothing recorded here yet.", "") + "\n" + section
+        from . import friction
+
+        if mode == "today" and friction.rows(c, day, day):
+            body += "\nReview friction · /friction"
         return body + (
             correspondence.digest(c, cfg, day)
             if mode in ("morning", "evening", "today")
@@ -99,7 +103,13 @@ def report(c, day, cfg, mode, save=False):
             ON CONFLICT(user_id,topic) DO UPDATE SET details=excluded.details,updated_at=now()""",
                 (p["topic"], Jsonb(p)),
             )
+    from . import friction, owner_controls
+
     body = weekly(rows, day, cfg, proposals)
+    if achieved := owner_controls.achievements(c, day):
+        body += f"\nGoal achievements · {len(achieved)} · /achievements"
+    if friction.rows(c, day - timedelta(days=6), day):
+        body += "\nReview friction · /friction"
     section = workday.summary(
         [a for a in work if a.day >= day - timedelta(days=6)], True
     )
@@ -538,8 +548,10 @@ def handle(
 
 
 def respond(c, text, now, cfg, ref, source, state, reply):
-    from . import portfolio
+    from . import owner_controls, portfolio
 
+    if text in ("/timer", "/achievements", "/friction"):
+        return owner_controls.command(c, cfg, now, text, state, {})
     if text.startswith("/") and (
         answer := portfolio.command(c, cfg, now, text.strip(), state, ref, source)
     ):

@@ -138,7 +138,12 @@ async def process(conn, bot):
                     )
                 else:
                     result = menus.callback(c, payload, stamp, cfg, ref, state)
-                if retry := state.pop("_retry", None):
+                if permit := state.pop("_permit", None):
+                    c.execute(
+                        """UPDATE personal_logs SET payload=jsonb_build_object('text',%s::text,'reply',%s::bigint),received=%s WHERE update_id=%s""",
+                        (permit, payload["message_id"], stamp, ref),
+                    )
+                elif retry := state.pop("_retry", None):
                     # Consume the owner callback once. Reuse its update ID through the ordinary async worker.
                     c.execute(
                         "UPDATE personal_logs SET payload=jsonb_build_object('text',%s::text),received=%s WHERE update_id=%s",
@@ -273,6 +278,13 @@ async def process(conn, bot):
                 and intelligence.mode(c, cfg) == "ai_first"
             ):
                 reply += "\nLocal review only · AI unavailable (" + reason + ")."
+            if role == "adviser":
+                local = c.execute(
+                    "SELECT subject->>'local_productivity' note FROM conversation_turns WHERE ref=%s",
+                    (str(ref),),
+                ).fetchone()
+                if local and local["note"]:
+                    reply += "\n" + local["note"]
             reasoning.persist(
                 c,
                 ref,

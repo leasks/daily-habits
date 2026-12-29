@@ -47,6 +47,7 @@ def observe(c, cfg, now):
             window,
         ).fetchone()
         record(c, cfg, project["id"], "Accounting", symptom, r)
+    financial(c, cfg, now, project["id"])
 
 
 def record(c, cfg, project, component, symptom, r):
@@ -62,7 +63,16 @@ def record(c, cfg, project, component, symptom, r):
     ):
         if old and r["last"] <= old["last_seen"]:
             return
-        if old and old["status"] != "open" and old["job_id"]:
+        if old and old["status"] == "resolved":
+            c.execute(
+                "DELETE FROM user_preferences WHERE key=ANY(%s)",
+                ([f":incident_sample.{old['id']}", f":incident_ack.{old['id']}"],),
+            )
+            c.execute(
+                "UPDATE attention SET status='EXPIRED',revision=revision+1 WHERE source=%s",
+                (f"incident:{old['id']}",),
+            )
+        if old and old["status"] == "resolved" and old["job_id"]:
             name = f"prior_briefs.{old['id']}"
             remember(
                 c,
@@ -74,7 +84,7 @@ def record(c, cfg, project, component, symptom, r):
             VALUES(aurora_uid(),%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT(user_id,project_id,component,symptom) DO UPDATE SET
             last_seen=excluded.last_seen,occurrences=excluded.occurrences,sample=excluded.sample,status='open',
-            revision=incidents.revision+1,job_id=CASE WHEN incidents.status='open' THEN incidents.job_id END
+            revision=incidents.revision+1,job_id=CASE WHEN incidents.status<>'resolved' THEN incidents.job_id END
             WHERE excluded.last_seen>incidents.last_seen""",
             (*key, r["first"], r["last"], r["n"], r["sample"]),
         )
@@ -101,6 +111,8 @@ def brief(r):
 
 
 def command(c, cfg, now, cmd, arg, state):
+    if cmd == "/resolveincident":
+        observe(c, cfg, now)
     if cmd == "/incidents":
         observe(c, cfg, now)
         rows = c.execute(
@@ -125,6 +137,18 @@ def command(c, cfg, now, cmd, arg, state):
     ).fetchone()
     if not r:
         return STALE
+    if cmd == "/ackincident":
+        if r["status"] != "open":
+            return STALE
+        from .activities import remember
+
+        remember(c, f":incident_ack.{r['id']}", str(r["last_seen"]))
+        c.execute("UPDATE incidents SET revision=revision+1 WHERE id=%s", (r["id"],))
+        c.execute(
+            "UPDATE attention SET status='DISMISSED',feedback='acknowledged',revision=revision+1 WHERE source=%s",
+            (f"incident:{r['id']}",),
+        )
+        return "Acknowledged. Incident remains open."
     if cmd == "/brief":
         return (
             f"Draft investigation · {r['name']} · {r['repository']} (metadata)\n"
@@ -133,6 +157,12 @@ def command(c, cfg, now, cmd, arg, state):
             + memory.pref(c, f"prior_briefs.{r['id']}", "none")
         )
     if cmd == "/resolveincident":
+        if r["component"] == "Accounting" and (
+            r["name"] != "Aurora"
+            or r["state"] != "active"
+            or r["repository"] != portfolio.REPO
+        ):
+            return STALE
         if r["status"] != "recovering":
             return "Insufficient recovery evidence."
         c.execute(
@@ -172,3 +202,103 @@ def command(c, cfg, now, cmd, arg, state):
     return (
         f"Draft assignment {job['id']} · review /assignments. No approval or execution."
     )
+
+
+def financial(c, cfg, now, project):
+    """Missing observations never settle a hold. Check every affected role."""
+    import json
+
+    from . import activities, ai
+
+    for row in c.execute(
+        """SELECT * FROM incidents WHERE project_id=%s AND component='Accounting'
+        AND status<>'resolved' FOR UPDATE""",
+        (project,),
+    ).fetchall():
+        name = f"incident_sample.{row['id']}"
+        snapshot = json.loads(memory.pref(c, name, "{}"))
+        if snapshot.get("last") != str(row["last_seen"]):
+            lower = row["last_seen"] - timedelta(hours=24)
+            if row["symptom"] == "aged_holds":
+                entries = c.execute(
+                    """SELECT ref FROM ai_usage WHERE created_at BETWEEN %s AND %s AND estimated_usd IS NULL
+                    AND failure IS NULL AND NOT provider_completed AND reserved_usd>0 LIMIT 501""",
+                    (lower, row["last_seen"]),
+                ).fetchall()
+                sample = [e["ref"] for e in entries]
+            else:
+                entries = c.execute(
+                    """SELECT route,count(*) n FROM reply_metrics WHERE stamp BETWEEN %s AND %s
+                    AND reason='budget' GROUP BY route LIMIT 32""",
+                    (lower, row["last_seen"]),
+                ).fetchall()
+                sample = {
+                    e["route"]: ai.model_for(cfg, e["route"])
+                    for e in entries
+                    if e["route"] in diagnostics.ROLES
+                }
+                if (
+                    len(sample) != len(entries)
+                    or sum(e["n"] for e in entries) < row["occurrences"]
+                ):
+                    sample = {}
+            if (
+                not sample
+                or len(sample) > 500
+                or (isinstance(sample, list) and len(sample) < row["occurrences"])
+            ):
+                continue
+            if isinstance(sample, list):
+                sample = sorted(set(sample + snapshot.get("sample", [])))
+                if len(sample) > 500:
+                    continue
+            else:
+                sample = snapshot.get("sample", {}) | sample
+            snapshot = {"last": str(row["last_seen"]), "sample": sample}
+            activities.remember(c, ":" + name, json.dumps(snapshot))
+        sample = snapshot["sample"]
+        if row["symptom"] == "aged_holds":
+            ok = c.execute(
+                "SELECT count(*) n FROM ai_usage WHERE ref=ANY(%s) AND estimated_usd IS NOT NULL",
+                (sample,),
+            ).fetchone()["n"] == len(sample)
+            ok = (
+                ok
+                and not c.execute(
+                    """SELECT 1 FROM ai_usage WHERE estimated_usd IS NULL AND reserved_usd>0 AND NOT provider_completed
+                AND failure IS NULL AND created_at<%s LIMIT 1""",
+                    (now - timedelta(hours=1),),
+                ).fetchone()
+            )
+        else:
+            ok = not c.execute(
+                "SELECT 1 FROM reply_metrics WHERE reason='budget' AND stamp>%s AND stamp<=%s LIMIT 1",
+                (row["last_seen"], now),
+            ).fetchone()
+            costs = ai.spending(c, as_of=now)
+            for role, model in sample.items():
+                stats = c.execute(
+                    """SELECT count(*) n,max(reserved_usd) hold,max(created_at)-min(created_at) span FROM ai_usage
+                WHERE role=%s AND model=%s AND validated AND estimated_usd IS NOT NULL AND created_at>%s AND created_at<=%s""",
+                    (
+                        role,
+                        model,
+                        max(row["last_seen"], now - timedelta(hours=24)),
+                        now,
+                    ),
+                ).fetchone()
+                ok = (
+                    ok
+                    and model == ai.model_for(cfg, role)
+                    and stats["n"] >= cfg.incident_threshold
+                    and stats["span"] >= timedelta(hours=1)
+                    and not ai.limiting(
+                        costs, cfg, role, max(cfg.request_reserve, stats["hold"])
+                    )
+                )
+        status = "recovering" if ok else "open"
+        if status != row["status"]:
+            c.execute(
+                "UPDATE incidents SET status=%s,revision=revision+1 WHERE id=%s",
+                (status, row["id"]),
+            )

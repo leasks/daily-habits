@@ -86,7 +86,7 @@ def block(c, cfg, now, delivery=False, personal=False):
         "SELECT count(*) n FROM scheduled_job_runs WHERE day=%s AND job LIKE 'job:attention:%%'",
         (day,),
     ).fetchone()["n"]
-    if issued - int(delivery) >= cfg.discretionary_limit:
+    if issued - int(delivery) >= min(2, cfg.discretionary_limit):
         return "cap"
     # Leave a place for an explicit request even if none is currently queued.
     used = c.execute(

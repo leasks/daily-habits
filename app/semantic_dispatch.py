@@ -19,7 +19,6 @@ from . import (
     reconcile,
     semantic,
     specialists,
-    timing,
     tools,
 )
 
@@ -31,7 +30,7 @@ def resolve(c, ref):
     )
 
 
-def save(c, cfg, ref, source, rows, state, private=False):
+def save(c, cfg, ref, source, rows, state, private=False, items=None):
     from .activities import insert
 
     ids = []
@@ -60,11 +59,28 @@ def save(c, cfg, ref, source, rows, state, private=False):
                 + (" · enjoyed" if a.enjoyment else "")
                 + (" · included" if a.relation == "inside" else "")
             )
+        if items:
+            from . import friction
+
+            detail += friction.annotate(c, a, items[i])
+            if items[i].signals:
+                state["signals"] = list(items[i].signals)
         lines.append(
             f"#{a.id} · {a.category}{length}{detail} · {a.timing_precision or 'unknown'}"
             + (" · estimated" if a.confidence == "estimated" else "")
             + (" · planned" if a.status == "PLANNED" else "")
         )
+    if (
+        len(rows) == 1
+        and a.kind == "activity"
+        and a.minutes
+        and not a.relation
+        and not a.start_at
+        and a.status == "CONFIRMED"
+    ):
+        lines = [
+            f"{'about ' if a.confidence == 'estimated' else ''}{a.minutes} minutes · {a.category}{detail}"
+        ]
     state.update(ids=ids, logged=True)
     return (
         "Started tracking " if rows[0].kind == "running" else "Logged "
@@ -85,8 +101,32 @@ def owner_create(c, cfg, now, ref, state, operation):
 
 
 def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=False):
-    from . import attention, followthrough
+    from . import attention, followthrough, owner_controls
 
+    if now:
+        from . import idea_review
+
+        if choice := idea_review.answer(old, text):
+            return idea_review.accept(c, cfg, old, state, ref, choice)
+        if text.startswith("/ideaapproval "):
+            tokens = text.split()
+            return (
+                idea_review.accept(c, cfg, old, state, ref, *tokens[1:])
+                if len(tokens) == 3
+                else "Request expired."
+            )
+        if result := owner_controls.command(c, cfg, now, text, state, old):
+            state["_reason"] = "private"
+            return result
+        if label := semantic.category_reply(cfg, text, old):
+            return controls(
+                c,
+                cfg,
+                f"/interpret {old['category_ref']} category {label}",
+                {},
+                state,
+                day,
+            )
     if now and (action := attention.feedback(old, text)):
         state["_reason"] = "private"
         return attention.reply(c, cfg, now, old, state, action)
@@ -280,9 +320,28 @@ def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=Fal
                     pick.activities[0].completion = "completed"
                 pick.activities[0].category = m[3]
                 rows = semantic.records(pick, turn["message"], turn["occurred"], cfg)
+                from . import portfolio
+
+                item = pick.activities[0]
+                if item.project_quote:
+                    project = portfolio.registered(c, item.project_quote)
+                    rows[0].project = (
+                        project["name"]
+                        if project and rows[0].project in (None, project["name"])
+                        else None
+                    )
                 rows[0].mapping_source = "owner"
                 resolve(c, m[1])
-                return save(c, cfg, m[1], turn["subject"]["source"], rows, state, True)
+                return save(
+                    c,
+                    cfg,
+                    m[1],
+                    turn["subject"]["source"],
+                    rows,
+                    state,
+                    True,
+                    pick.activities,
+                )
             rows = [
                 parsing.Activity(
                     day=turn["occurred"].astimezone(cfg.zone).date(),
@@ -405,6 +464,44 @@ def advise(c, cfg, day, out, old, state):
             return "Which recommendation do you mean? Reply to a single review."
         else:
             keys = keys or old["advisers"]
+    if pick.tool == "productivity":
+        from . import friction
+
+        try:
+            first, last = tools.dates(pick.period, day)
+        except (ValueError, OverflowError):
+            return "Which date or week should I review?"
+        local_time = tools.time_evidence(c, cfg, first, last, False)
+        minutes = local_time["recorded_effort"]
+        review = (
+            f"{minutes} recorded minutes. Coverage may be partial. Time alone cannot establish outcomes.\n"
+            + friction.report(c, first, last, 3)
+        )
+        state["tool"] = "productivity"
+        if "strategy" not in keys or not specialists.enabled(cfg, "strategy"):
+            return "This review needs the Strategy adviser.\n" + review
+        if len(keys) > 1:
+            if set(keys) & {"work", "engineering"} and not cfg.professional_questions:
+                return "Professional question sharing is disabled.\n" + review
+            keys = ["strategy"]
+            review = "Strategy leads this combined review.\n" + review
+        if not minutes:
+            return "Insufficient recorded effort to assess productivity.\n" + review
+        if (
+            not cfg.productivity_context
+            or cfg.adviser_question_context != "screened_personal"
+            or not cfg.adviser_ai_enabled
+        ):
+            state["_reason"] = "permission"
+            why = (
+                "PRODUCTIVITY_CONTEXT is off. Enable it to share eligible time aggregates."
+                if not cfg.productivity_context
+                else "Screened adviser questions are disabled."
+                if cfg.adviser_question_context != "screened_personal"
+                else "Adviser AI is off."
+            )
+            return review + "\nLocal review. " + why
+        state["local_productivity"] = review
     reports = specialists.consult(c, cfg, day, keys)
     if not reports:
         return "No eligible adviser evidence. Check /advisers."
@@ -443,9 +540,6 @@ def advise(c, cfg, day, out, old, state):
                 "until": authorisation.now().isoformat(),
             }
         else:
-            if keys != ["strategy"] or not cfg.productivity_context:
-                state["_reason"] = "permission"
-                return "The Strategy time review needs PRODUCTIVITY_CONTEXT. Your activity breakdown remains local."
             try:
                 state["tool_args"] = {
                     "dates": list(map(str, tools.dates(pick.period, day)))
@@ -563,13 +657,27 @@ def apply(c, cfg, out, ref, now, reply, state):
         if out.reason == "insufficient" and out.category_draft and not out.retry:
             state.update(category_ref=str(ref), category_data=out.category_draft)
             item = out.category_draft["activities"][0]
+            if out.amount_offer:
+                buttons.add(
+                    state,
+                    ("Log this time", f"pending {ref} category {item['category']}"),
+                    ("Dismiss", f"pending {ref} dismiss"),
+                )
+                return f"Did you mean another {item['minutes']} minutes for {item['project'] or item['category']}? Still pending."
             if item["completion"] == "unknown":
                 state["completion_ref"] = state.pop("category_ref")
-                return f"Was “{item['quote'][:200]}” completed? Reply yes to log it under {item['category']}, or no to discard."
-            return (
-                f"Which category should I use for “{item['quote'][:200]}”? It’s pending until you choose. "
-                + ", ".join(parsing.categories(cfg))
+                return f"Was this activity completed? Reply yes to log it under {item['category']}, or no to discard."
+            labels = parsing.categories(cfg)
+            labels = sorted(
+                labels, key=lambda v: v not in item.get("category_choices", [])
             )
+            for label in labels[:3]:
+                buttons.add(state, (label, f"pending {ref} category {label}"))
+            buttons.add(state, ("More categories", f"pending {ref} categories"))
+            amount = (
+                f"{item['minutes']} minutes" if item["minutes"] else "this activity"
+            )
+            return f"Which category fits {amount}? It’s pending until you reply or choose below."
         info = pending_options(c, cfg, state, out.retry) if out.retry else ""
         if not out.retry:
             info = pending_options(
@@ -579,6 +687,8 @@ def apply(c, cfg, out, ref, now, reply, state):
                 str(ref),
                 {"occurred": out.occurred, "subject": state, "message": out.message},
             )
+        if out.retry:
+            info = ""
         return (
             (
                 f"Your {out.budget_limit} allowance cannot cover this request. Use local interpretation or retry later. /budget\n"
@@ -734,13 +844,15 @@ def apply(c, cfg, out, ref, now, reply, state):
     if intent == "goals":
         return memory.manage(c, cfg, day, "/goals", old, state)
     if intent in ("log", "start"):
+        if intent == "start" and not pick.timing_requested:
+            return "Did you want to start a timer or update a goal? Nothing changed."
         if (
             intent == "start"
             and c.execute(
                 "SELECT 1 FROM activities WHERE kind='running' AND NOT cancelled"
             ).fetchone()
         ):
-            return "A timer is already running. Finish it first."
+            return "A timer is already running. Check /timer to finish or discard it."
         if out.retry:
             resolve(c, out.retry)
         unresolved_project = False
@@ -778,7 +890,9 @@ def apply(c, cfg, out, ref, now, reply, state):
                     row.project = project["name"]
             if pick.operations and row.project:
                 state["logged_project"] = row.project
-        receipt = save(c, cfg, out.retry or ref, out.source, out.rows, state)
+        receipt = save(
+            c, cfg, out.retry or ref, out.source, out.rows, state, items=pick.activities
+        )
         if unresolved_project:
             receipt += "\nActivity project unclear or unregistered. Which project? Check /portfolio."
 
@@ -934,25 +1048,25 @@ def apply(c, cfg, out, ref, now, reply, state):
         "cancel_timer",
         "change_timer",
     ):
+        from . import owner_controls
+
         rows = c.execute(
-            "SELECT * FROM activities WHERE kind='running' AND NOT cancelled AND source_type IN ('voice','text') FOR UPDATE"
+            "SELECT * FROM activities WHERE kind='running' AND NOT cancelled FOR UPDATE"
         ).fetchall()
         if (
             len(rows) != 1
-            or not rows[0]["start_at"]
-            or (
-                intent != "cancel_timer"
-                and not 0 <= (now - rows[0]["start_at"]).total_seconds() <= 43200
-            )
+            or rows[0]["source_type"] not in ("voice", "text")
             or old.get("promise")
             or (old.get("ids") and old["ids"] != [rows[0]["id"]])
             or not buttons.current(c, old)
         ):
-            return "Which timer? Check /today."
+            return "Which timer? Check /timer."
         a = parsing.Activity.model_validate(rows[0])
         if intent == "cancel_timer":
-            activities.change(c, a, "cancel timer", cancelled=True)
-            return f"Cancelled timer #{a.id}. /undo to reverse."
+            bound = old.get("ids") == [a.id] and str(a.id) in old.get("versions", {})
+            return owner_controls.timers(
+                c, cfg, now, state, "discard" if bound else "confirm", a.id
+            )
         if intent == "change_timer":
             row = out.rows[0]
             if row.participation in ("none", "unknown"):
@@ -968,21 +1082,10 @@ def apply(c, cfg, out, ref, now, reply, state):
             state["ids"] = [a.id]
             buttons.watch(c, state, a.id)
             return f"Timer #{a.id} · {row.participation}. /undo to reverse."
-        end = now
-        if pick.timer_quote:
-            from .quantity import quantity
-
-            delta = timedelta(minutes=quantity(pick.timer_quote))
-            end = a.start_at + delta if intent == "finish_after" else now - delta
-        if end > now or end - a.start_at < timedelta(minutes=1):
-            return "Check the finish time. Timer unchanged."
-        span = timing.interval(a.start_at, end, cfg.zone, "relative")
-        if not reconcile.compatible(c, a.model_copy(update=span), cfg.zone):
-            return "Check the linked times first with /edit."
-        activities.change(c, a, "finish", kind="activity", **span)
-        state.update(ids=[a.id], logged=True)
-        buttons.watch(c, state, a.id)
-        return f"Finished #{a.id} · {span['minutes']} minutes. /undo to reverse."
+        arg = (pick.timer_quote or "").lower() + (
+            " ago" if intent == "finish_ago" else ""
+        )
+        return owner_controls.timers(c, cfg, now, state, "finish", a.id, arg)
     if intent == "commitments":
         return chief.promises.respond(c, cfg, now, "/commitments", old, state)
     if intent == "chat":
@@ -1100,5 +1203,6 @@ def pending_action(c, cfg, state, value, now):
                 buttons.add(state, ("Enter duration", f"ask_minutes {aid}"))
         buttons.add(state, ("Edit details", f"edit {aid}"))
         buttons.offer_undo(c, state, aid)
-        result += f"\nSet duration with /correct {aid} followed by minutes."
+        if len(state["ids"]) == 1 and row and row.minutes is None:
+            result += f"\nSet duration with /correct {aid} followed by minutes."
     return result

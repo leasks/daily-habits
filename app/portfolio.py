@@ -11,7 +11,10 @@ SEEDS = {
     "calendar": "Test an isolated calendar write adapter offline",
     "benefit": "Verify time returned against a manual baseline",
 }
+CLEAR = {"blocker", "next_action", "review_on", "milestone"}
 KINDS = {
+    "project_next_action",
+    *("clear_" + k for k in CLEAR),
     "estimate_idea",
     "stage_idea",
     "correct_idea",
@@ -248,7 +251,10 @@ def apply(c, out, ref, old, state, day):
         return register(c, quote, day, state, adviser=op.adviser, outcome=op.authority)
     rows = matches(c, op.project) if op.project else []
     p = rows[0] if len(rows) == 1 and rows[0]["state"] else None
-    if op.kind.startswith("project_") or op.kind in ("pause_project", "resume_project"):
+    if op.kind.startswith(("project_", "clear_")) or op.kind in (
+        "pause_project",
+        "resume_project",
+    ):
         if op.subject not in ("none", "previous") or op.idea:
             return STALE
         if not op.project and op.subject == "previous" and old.get("portfolio_project"):
@@ -258,6 +264,10 @@ def apply(c, out, ref, old, state, day):
 
         if not p or old.get("portfolio_project") != [p["id"], p["revision"]]:
             return "Select the project with /project NAME first."
+        if op.kind.startswith("clear_"):
+            if quote or op.period:
+                return STALE
+            return edit_project(c, p["id"], p["revision"], op.kind[6:], None, state)
         if op.kind.startswith("project_"):
             key = op.kind.removeprefix("project_")
             if key == "review":
@@ -365,7 +375,8 @@ def edit_project(c, ident, version, key, value, state):
             "review_on",
             "alias",
         }
-        or not value.isprintable()
+        or (value is None and key not in CLEAR)
+        or (value is not None and (not value.strip() or not value.isprintable()))
     ):
         return STALE
     if key == "state" and value not in {
@@ -383,7 +394,7 @@ def edit_project(c, ident, version, key, value, state):
         return "Use owner/repository metadata only."
     if key == "priority" and value not in list("12345"):
         return STALE
-    if key == "review_on":
+    if key == "review_on" and value is not None:
         try:
             value = date.fromisoformat(value)
         except ValueError:
@@ -395,10 +406,17 @@ def edit_project(c, ident, version, key, value, state):
         f"""UPDATE projects SET {assignment},updated_at=now(),revision=revision+1,
     history=history||jsonb_build_object('at',now(),'field',%s::text,'revision',revision,'value',%s::text)
     WHERE id=%s AND revision=%s AND state IS NOT NULL RETURNING *""",
-        (value, key, str(value), ident, version),
+        (value, key, str(value) if value is not None else None, ident, version),
     ).fetchone()
     if not p:
         return STALE
+    if key in CLEAR and p[key] != value:
+        raise ValueError
+    if key == "blocker":
+        c.execute(
+            "UPDATE attention SET status='EXPIRED',revision=revision+1 WHERE source=%s",
+            (f"project:{ident}",),
+        )
     state["portfolio_project"] = [p["id"], p["revision"]]
     return f"P{ident} v{p['revision']} · {p['name']} · {key} updated"
 
@@ -461,6 +479,11 @@ def command(c, cfg, now, text, state, ref, source):
         return result
     if cmd == "/project":
         return register(c, arg.strip(), day, state)
+    if cmd == "/clearproject":
+        m = re.fullmatch(
+            r"(\d{1,9}) v(\d{1,9}) (blocker|milestone|review_on|next_action)", arg
+        )
+        return edit_project(c, *m.groups(), None, state) if m else STALE
     if cmd == "/editproject":
         m = re.fullmatch(r"(\d{1,9}) v(\d{1,9}) (\w+) (.{1,160})", arg)
         return (
@@ -528,7 +551,13 @@ def command(c, cfg, now, text, state, ref, source):
         return assess(c, target[:2], state) if current(c, target) else STALE
     if cmd == "/compareideas":
         return compare(c)
-    if cmd in ("/incidents", "/brief", "/draftincident", "/resolveincident"):
+    if cmd in (
+        "/ackincident",
+        "/incidents",
+        "/brief",
+        "/draftincident",
+        "/resolveincident",
+    ):
         from . import incidents
 
         return incidents.command(c, cfg, now, cmd, arg, state)

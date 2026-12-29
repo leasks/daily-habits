@@ -39,6 +39,9 @@ def recent(c, now, reply=None, *, consume=True):
         hours=12 if reply else 2
     ):
         for key in (
+            "idea_permission",
+            "category_ref",
+            "goal_targets",
             "portfolio_idea",
             "portfolio_project",
             "idea_offer",

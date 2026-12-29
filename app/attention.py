@@ -45,8 +45,18 @@ def candidates(c, cfg, now):
         }
 
     if cfg.portfolio_attention:
-        from . import board, followthrough, portfolio
+        from . import board, followthrough, friction, portfolio
 
+        for item in friction.rows(c, day - 6 * DAY, day):
+            if "leave interrupted" in (item["signals"] or ""):
+                yield issue(
+                    f"friction:{item['id']}",
+                    "Leave interruption",
+                    "Reported interruption",
+                    "Review /friction",
+                    {"id": item["id"]},
+                    "WEEKLY_REVIEW",
+                )
         allowed = board.visible(c, cfg, day)
         progress = {
             token[1]
@@ -111,7 +121,9 @@ def candidates(c, cfg, now):
         for r in c.execute(
             "SELECT id,status,revision,job_id,occurrences FROM incidents WHERE status='open' ORDER BY last_seen DESC LIMIT 3"
         ):
-            if "engineering" in allowed:
+            if "engineering" in allowed and not memory.pref(
+                c, f"incident_ack.{r['id']}"
+            ):
                 yield issue(
                     f"incident:{r['id']}",
                     f"Recurring AI issue R{r['id']}",
