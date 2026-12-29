@@ -10,10 +10,12 @@ def mode(c, cfg):
 
 
 def settings(c, cfg, day):
+    from . import acknowledgements
+
     active = mode(c, cfg)
     enabled = bool(cfg.openai_api_key and cfg.daily_budget)
     return (
-        f"Productivity context · {cfg.productivity_context}\n"
+        f"{acknowledgements.status(c, cfg)}\nProductivity context · {cfg.productivity_context}\n"
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
         f"Planning {cfg.planning_ai_enabled} ({cfg.planning_context_mode}) · independent council {cfg.council_ai_enabled}\n"
@@ -118,6 +120,8 @@ def explain(c):
         detail += "\nQuestion shared · " + str(
             bool(subject["analysis_scope"].get("question"))
         )
+    if subject.get("ack"):
+        detail += "\nAcknowledgement · " + subject["ack"]
     if subject.get("signals"):
         detail += "\nRecorded signals · " + ", ".join(subject["signals"])
     if subject.get("semantic_intent"):

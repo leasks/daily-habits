@@ -59,10 +59,12 @@ def save(c, cfg, ref, source, rows, state, private=False, items=None):
                 + (" · enjoyed" if a.enjoyment else "")
                 + (" · included" if a.relation == "inside" else "")
             )
+        flag = ""
         if items:
             from . import friction
 
-            detail += friction.annotate(c, a, items[i])
+            flag = friction.annotate(c, a, items[i])
+            detail += flag
             if items[i].signals:
                 state["signals"] = list(items[i].signals)
         lines.append(
@@ -78,8 +80,13 @@ def save(c, cfg, ref, source, rows, state, private=False, items=None):
         and not a.start_at
         and a.status == "CONFIRMED"
     ):
+        subject = f"{a.project} ({a.category})" if a.project else a.category
+        if a.participation not in (None, "none", "unknown"):
+            subject += f" · {a.participation}"
+        if a.perceived_value == "protected" or a.opportunity == "PROTECT":
+            flag += " · protected time"
         lines = [
-            f"{'about ' if a.confidence == 'estimated' else ''}{a.minutes} minutes · {a.category}{detail}"
+            f"{'about ' if a.confidence == 'estimated' else ''}{a.minutes} {'minute' if a.minutes == 1 else 'minutes'} on {subject}{flag}."
         ]
     state.update(ids=ids, logged=True)
     return (
@@ -752,6 +759,12 @@ def apply(c, cfg, out, ref, now, reply, state):
     ):
         state["_reason"] = "private"
         return portfolio.apply(c, out, ref, old, state, day)
+    if intent == "read" and pick.tool == "friction":
+        from . import friction
+
+        return friction.query(
+            c, day, pick.friction_filter or "all", pick.period, out.message
+        )
     if intent == "read":
         if pick.tool not in tools.VIEWS:
             return "Which report would you like?"
@@ -849,7 +862,7 @@ def apply(c, cfg, out, ref, now, reply, state):
         if (
             intent == "start"
             and c.execute(
-                "SELECT 1 FROM activities WHERE kind='running' AND NOT cancelled"
+                "SELECT 1 FROM activities WHERE kind='running' AND NOT cancelled AND source_type IN ('text','voice')"
             ).fetchone()
         ):
             return "A timer is already running. Check /timer to finish or discard it."
@@ -893,6 +906,19 @@ def apply(c, cfg, out, ref, now, reply, state):
         receipt = save(
             c, cfg, out.retry or ref, out.source, out.rows, state, items=pick.activities
         )
+        if (
+            cfg.cos_acknowledgement_mode != "local"
+            and intent == "log"
+            and len(out.rows) == 1
+            and not (
+                out.retry
+                or out.minimised
+                or pick.operations
+                or pick.secondary
+                or unresolved_project
+            )
+        ):
+            state["ack"] = "eligible"
         if unresolved_project:
             receipt += "\nActivity project unclear or unregistered. Which project? Check /portfolio."
 
@@ -1051,7 +1077,7 @@ def apply(c, cfg, out, ref, now, reply, state):
         from . import owner_controls
 
         rows = c.execute(
-            "SELECT * FROM activities WHERE kind='running' AND NOT cancelled FOR UPDATE"
+            "SELECT * FROM activities WHERE kind='running' AND NOT cancelled AND source_type IN ('text','voice') FOR UPDATE"
         ).fetchall()
         if (
             len(rows) != 1

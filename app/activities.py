@@ -303,6 +303,20 @@ def correct(c, text, cfg):
     if not row:
         return "Which record? Try /today for IDs."
     a = Activity.model_validate(row)
+    if a.kind == "running" and a.source_type not in ("text", "voice"):
+        return "Imported running record. Review at source."
+    if (
+        a.kind == "running"
+        and minutes is not None
+        and (
+            not a.start_at
+            or a.end_at
+            or a.minutes is not None
+            or not 0 < minutes <= 720
+            or a.start_at + timedelta(minutes=minutes) > datetime.now(UTC)
+        )
+    ):
+        return "Check /timer and supply the actual duration with /stop."
     exact = text.split(maxsplit=2)
     category = next(
         (
@@ -835,6 +849,14 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         items = parse(text, now, cfg)
     except (ValueError, OverflowError):
         return "Stored the original. Please check the date or duration."
+    if (
+        any(a.kind == "running" for a in items)
+        and c.execute(
+            """SELECT 1 FROM activities WHERE kind='running' AND NOT cancelled AND source_type IN ('text','voice') AND (lower(title)=ANY(%s) OR start_at IS NULL OR end_at IS NOT NULL OR minutes IS NOT NULL) LIMIT 1""",
+            ([a.title.lower() for a in items if a.kind == "running"],),
+        ).fetchone()
+    ):
+        return "Check /timer before starting another timer."
     logged = []
     known_projects = memory.facts(c, day, ["project"])
     for i, a in enumerate(items):

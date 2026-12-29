@@ -276,6 +276,7 @@ COLUMNS = """created_at,role,model,failure,validated,input_tokens,output_tokens,
 latency_ms,estimated_usd,reserved_usd,diagnostic"""
 ROLES = frozenset(
     [
+        "ack",
         "advice",
         "adviser",
         "ask",
@@ -323,7 +324,7 @@ WHY = {
 
 
 def why(c, row, subject):
-    keys = [f"{role}:{row['ref']}" for role in ("semantic", row["route"])]
+    keys = [f"{role}:{row['ref']}" for role in ("semantic", "ack", row["route"])]
     keys.extend(subject.get("calls", []))
     scope = subject.get("analysis_scope")
     if scope and scope.get("stamp") and scope.get("role") in ("board", "adviser"):

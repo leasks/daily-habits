@@ -247,8 +247,36 @@ async def process(conn, bot):
                     "UPDATE reply_metrics SET latency_ms=%s WHERE ref=%s",
                     (round(1000 * (monotonic() - started)), str(ref)),
                 )
+                if (
+                    role != "semantic"
+                    or cfg.cos_acknowledgement_mode == "local"
+                    or not c.execute(
+                        "SELECT 1 FROM conversation_turns WHERE ref=%s AND subject->>'ack'='eligible'",
+                        (str(ref),),
+                    ).fetchone()
+                ):
+                    finish_message(c, ref, reply, cfg)
+                    return True
+        if role == "semantic":
+            from . import acknowledgements
+
+            comment, outcome = await acknowledgements.compose(conn, cfg, ref)
+            with db.transaction(conn, cfg) as c:
+                if not c.execute(
+                    "SELECT 1 FROM personal_logs WHERE update_id=%s AND NOT processed FOR UPDATE",
+                    (ref,),
+                ).fetchone():
+                    return True
+                if comment and not acknowledgements.packet(c, cfg, ref):
+                    comment, outcome = "", "private"
+                if comment:
+                    reply += " " + comment
+                c.execute(
+                    "UPDATE conversation_turns SET response=%s,subject=jsonb_set(subject,'{ack}',to_jsonb(%s::text)) WHERE ref=%s",
+                    (reply[:500], outcome, str(ref)),
+                )
                 finish_message(c, ref, reply, cfg)
-                return True
+            return True
         if role in ("chair", "planning"):
             reply, reason, counts, output = await council.complete(
                 conn, cfg, ref, reply

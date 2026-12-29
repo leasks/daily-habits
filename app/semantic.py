@@ -293,6 +293,20 @@ class Operation(Strict):
 
 
 class Decision(Strict):
+    friction_filter: (
+        Literal[
+            "all",
+            "frustrated",
+            "leave",
+            "repeated",
+            "delegate",
+            "automate",
+            "simplify",
+            "unresolved",
+            "avoidable",
+        ]
+        | None
+    )
     timing_requested: bool
     focus: Focus | None
     tool: Literal[tools.TOOLS] | None
@@ -305,6 +319,7 @@ class Decision(Strict):
     def legacy(cls, data):
         if isinstance(data, dict):
             data = {
+                "friction_filter": None,
                 "timing_requested": data.get("intent") == "start",
                 "focus": None,
                 "pending_category": None,
@@ -370,6 +385,7 @@ def contract(labels, projects):
 
 
 PROMPT = """Act as Chief of Staff.
+For retrospective frustration, unwanted interruptions, holiday interruptions and improvement or delegation candidates use read tool friction. Choose friction_filter frustrated, leave, repeated (interruptions), delegate, automate, simplify, unresolved, avoidable (effort), or all. Set period today, this week, last week, rolling seven days, or copy ISO dates separated by " to ". Use empty for no specified period. Other tools have friction_filter null.
 Set timing_requested true only for an explicit instruction to time an ongoing activity now, otherwise false. Start a timer ONLY on a present ongoing timing instruction. A routine starting, past event or goal achievement is not a timer. Prefer achieve_goal for explicit completion. Use subject none and quote the exact goal number (digits only) or unique descriptive phrase for explicit goal identities. Previous means one displayed goal. Use reopen_goal for reopening. Use read timer, achievements or friction for those views. For clear_blocker, clear_milestone, clear_review_on and clear_next_action use empty quote and the named or previous project. Never replace a field with a cleared status word. For replacement use project_next_action or the corresponding project operation.
 When the category is uncertain, supply up to three relevant configured category labels in category_choices, otherwise []. Each activity can carry multiple signals only if evidenced, otherwise []. Frustration alone does not imply low value. Preserve essential or rewarding activity and explicit vetoes. For duration_quote include internal modifiers such as ten more minutes. Never log remaining, comparison or target minutes as effort. Use clarify if an increment applies to a previous entry rather than a new observation. For combined productivity and automation questions use consult strategy with productivity and answer both parts.
 Use read select_idea or select_project to open a named item. For portfolio reads including assess_idea and idea_brief copy any project and distinctive idea phrase or I-number verbatim to focus. Choose a single adviser when assessing. Use previous or a displayed ordinal when appropriate. For priorities_review choose the requested filter and copy any duration verbatim. Otherwise focus is null.
@@ -1167,7 +1183,7 @@ def classification_packet(c, cfg, text, occurred, old):
             "pending_category": bool(old.get("category_ref")),
             "outstanding_adviser_question": bool(old.get("asked")),
             "running_timers": c.execute(
-                "SELECT count(*) n FROM activities WHERE kind='running' AND NOT cancelled"
+                "SELECT count(*) n FROM activities WHERE kind='running' AND NOT cancelled AND source_type IN ('text','voice')"
             ).fetchone()["n"],
             "activity_count": len(old.get("ids", [])),
             "profile_subject": bool(old.get("fact")),

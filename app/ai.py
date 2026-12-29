@@ -58,6 +58,8 @@ def payload(cfg, role, text, coach, contract):
         ],
         "max_output_tokens": cfg.response_tokens if coach else 600,
     }
+    if role == "ack":
+        body["max_output_tokens"] = min(160, cfg.response_tokens)
     if contract or not coach:
         body["text"] = {
             "format": {
@@ -121,6 +123,7 @@ def reserve_call(conn, cfg, ref, role, model, reserve, authorise=None):
                 and role
                 in (
                     "semantic",
+                    "ack",
                     "planning",
                     "chair",
                     "chat",
@@ -137,6 +140,12 @@ def reserve_call(conn, cfg, ref, role, model, reserve, authorise=None):
         ):
             raise Deferred("duplicate")
         limit = limiting(spending(c), cfg, role, reserve)
+        if role == "ack":
+            cost = c.execute(
+                """SELECT coalesce(sum(coalesce(estimated_usd,reserved_usd)),0) cost FROM ai_usage WHERE role='ack' AND created_at>=date_trunc('day',now())"""
+            ).fetchone()["cost"]
+            if cost + reserve > cfg.cos_acknowledgement_daily_cap:
+                limit = "acknowledgement"
         if limit:
             error = Deferred("budget")
             error.limit = limit

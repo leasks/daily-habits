@@ -749,7 +749,7 @@ def owner_estimate(c, target, state, op):
         return STALE
 
     t = op.terms
-    spans = [m[0] for m in quantity.EXPRESSION.finditer(op.authority)]
+    spans = quantity.whole_quotes(op.authority)
     phrases = (t.recurrence_quote, t.risk_quote, t.route_quote)
     if len(set(phrases)) != 3 or any(
         not s.strip() or s not in op.authority for s in phrases

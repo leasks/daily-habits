@@ -25,6 +25,8 @@ APPROX = re.compile(
 
 def quantity(raw):
     text = raw.lower()
+    if not EXPRESSION.fullmatch(text):
+        raise ValueError("duration_extraction")
     if text.endswith("hour and three quarters"):
         return 105
     if text.endswith("couple of hours"):
@@ -39,13 +41,27 @@ def quantity(raw):
     match = d.SIMPLE.fullmatch(text)
     if not match:
         raise ValueError("duration_extraction")
-    return int(d.number(match[1])) * (60 if match[2].startswith("h") else 1)
+    return d.minutes_for(match)
+
+
+def whole_quotes(text):
+    """Return no usable spans if any candidate is an unsupported suffix."""
+    try:
+        matches = list(EXPRESSION.finditer(text))
+        for m in matches:
+            d.verify_prefix(text, m)
+    except d.InvalidDuration:
+        return []
+    return [m[0] for m in matches]
 
 
 def coverage(text, pick):
     if d.INVALID.search(text):
         raise ValueError("duration_extraction")
-    spans = {m.span(): m[0] for m in EXPRESSION.finditer(text)}
+    spans = {}
+    for m in EXPRESSION.finditer(text):
+        d.verify_prefix(text, m)
+        spans[m.span()] = m[0]
     clocks = {m.span() for m in CLOCK.finditer(text)}
     cursor = 0
 
@@ -69,6 +85,24 @@ def coverage(text, pick):
         left = text.index(item.quote, cursor)
         cursor = left + len(item.quote)
         if item.duration_quote:
+            start = text.find(item.duration_quote, left, cursor)
+            if (
+                item.completion == "completed"
+                and start >= 0
+                and (
+                    re.search(
+                        r"\b(?:target|goal|aim|plan|budget)(?:\s+(?:is|was|of|for|to spend))?\s*[:=]?\s*$",
+                        text[:start],
+                        re.IGNORECASE,
+                    )
+                    or re.match(
+                        r"\s+(?:left|remaining|longer than expected)\b",
+                        text[start + len(item.duration_quote) :],
+                        re.IGNORECASE,
+                    )
+                )
+            ):
+                raise ValueError("duration_mismatch")
             claim(
                 item.duration_quote,
                 left,

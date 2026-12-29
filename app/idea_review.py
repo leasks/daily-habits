@@ -203,8 +203,7 @@ def read(c, cfg, out, old, state, ref, day):
             and focus.duration
             and (
                 durations.INVALID.search(out.message)
-                or focus.duration
-                not in [m[0] for m in quantity.EXPRESSION.finditer(out.message)]
+                or focus.duration not in quantity.whole_quotes(out.message)
             )
         ):
             return portfolio.STALE

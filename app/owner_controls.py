@@ -15,9 +15,6 @@ ALIASES = {
     "discard the running timer": "/canceltimer",
     "i started that by mistake": "/timer",
     "show me the goals i've achieved": "/achievements",
-    "what frustrated me this week": "/friction",
-    "what have you flagged as friction": "/friction",
-    "what work interrupted my holiday": "/friction",
 }
 
 
@@ -29,7 +26,7 @@ def timers(c, cfg, now, state, action="", ident=None, arg=""):
     from . import activities, quantity
 
     rows = c.execute(
-        "SELECT * FROM activities WHERE kind='running' AND NOT cancelled ORDER BY id FOR UPDATE"
+        "SELECT * FROM activities WHERE kind='running' AND NOT cancelled AND source_type IN ('text','voice') ORDER BY id FOR UPDATE"
     ).fetchall()
     if not rows:
         return "No active timer."
@@ -169,7 +166,15 @@ def achievements(c, day, days=7):
 def command(c, cfg, now, text, state, old):
     day = now.astimezone(cfg.zone).date()
     s = alias(text) or text.strip().lower()
-    if s in ("/timer", "/timers", "/timerdiagnostics"):
+    if s == "/timerdiagnostics":
+        imported = c.execute(
+            """SELECT count(*) n FROM activities WHERE kind='running' AND NOT cancelled AND source_type NOT IN ('text','voice')"""
+        ).fetchone()["n"]
+        return (
+            timers(c, cfg, now, state)
+            + f"\nImported running rows excluded from owner timers · {imported}. Review at source."
+        )
+    if s in ("/timer", "/timers"):
         return timers(c, cfg, now, state)
     if m := re.fullmatch(r"/(stop|canceltimer)(?: #(\d{1,18}))?(?: (.+))?", s):
         if m[1] == "canceltimer" and m[3]:
@@ -246,7 +251,9 @@ def command(c, cfg, now, text, state, old):
             project["id"] if project else None,
             activity=item["id"],
         )
-    if s == "/friction":
+    if s == "/friction" or s.startswith("/friction report "):
         from . import friction
 
-        return friction.report(c, day - timedelta(days=6), day)
+        query = s.removeprefix("/friction report ") if s != "/friction" else "all"
+        kind, _, period = query.partition(" ")
+        return friction.query(c, day, kind, period, s)

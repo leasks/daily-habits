@@ -208,4 +208,4 @@ day131-acceptance:
 
 .PHONY: cos-experience-demo
 cos-experience-demo:
-	@scripts/disposable.sh -s tests/test_experience.py
+	@scripts/disposable.sh -s tests/test_experience.py tests/test_day133.py
