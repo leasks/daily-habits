@@ -11,3 +11,9 @@ The classifier has counts and booleans, no registered project identity. An unmat
 ## Proposed flow
 
 Keep ingress, explicit controls, financial and delivery boundaries. In AI First tools mode select only screened current input, safe context flags and bounded references. Use the existing provider's strict JSON with an array of operation-specific models generated from registrations. Resolve local quotes and revisions, recheck the snapshot, retain independent verification for durable portfolio and chief effects and invoke shared typed execution directly. No second intent parser. Validate quantity coverage across a whole observation batch. Compose bounded compatible actions under the turn lock. Use returned records for receipts and private local retrieval. Reuse adviser grant and resumption paths. Bind direct acceptance to a delivered, unconsumed proposal. Keep clarification separate from observation storage. Legacy stays available on schema 20.
+
+## Implemented boundaries
+
+The pilot derives strict command groups from dispatch.registry and shares the execution portion of semantic_dispatch with legacy. The adapter uses semantic.Decision and Operation as internal values. It never sends a generated natural-language command back through semantic.interpret. semantic.records and quantity.coverage remain application validators. AuthorityCheck remains a separate paid role call for chief and portfolio effects. The server constructs the original evidence from the current message. Confirmation text and nonce callbacks use dispatch.confirm, and permissions for specialist assessments still resume through idea_review.accept.
+
+The aggregate report includes selection, repair and authority usage. Existing /why and ai_usage remain authoritative for linked role calls. A separate [pilot guide](AI_DISPATCHER.md) describes the deliberately bounded combinations, local-only paths and entity coverage.

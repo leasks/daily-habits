@@ -1,6 +1,8 @@
 # Aurora • Daily Habits
 
-**0.13.3 review candidate** · [Ubuntu pilot, exact pin and regression matrix](DAY_THIRTEEN_THREE_HANDOVER.md). Run `make cos-experience-demo` offline. Optional acknowledgement calls default off.
+**0.14.0 draft** · [Day 14 handover](DAY_FOURTEEN_HANDOVER.md) · [Conversational dispatcher](docs/AI_DISPATCHER.md) · [Synthetic evaluation](docs/CONVERSATIONAL_EVALUATION.md). Start with `make dispatcher-demo` offline. The tools pilot is opt-in.
+
+**0.13.3 previous candidate** · [Ubuntu pilot, exact pin and regression matrix](DAY_THIRTEEN_THREE_HANDOVER.md). Run `make cos-experience-demo` offline. Optional acknowledgement calls default off.
 
 **0.13.2 previous candidate** · [Pinned installation, recovery and limitations](DAY_THIRTEEN_TWO_HANDOVER.md). Use `make cos-experience-demo` for synthetic Telegram and database checks. Start with `/timer`, `/pending` and `/goals`.
 
