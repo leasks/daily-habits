@@ -155,7 +155,7 @@ def respond(c, text, now, cfg, old, state):
         name = subject(" ".join(clean.split()))
         rows = c.execute(
             "SELECT * FROM activities WHERE kind='running' AND NOT cancelled ORDER BY start_at DESC FOR UPDATE",
-        )
+        ).fetchall()
         if any(
             not r["start_at"]
             or r["start_at"] > now
