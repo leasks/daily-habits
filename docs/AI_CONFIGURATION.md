@@ -70,3 +70,9 @@ Use [the evidence guide](ADVISER_TOOLS.md) before opting in. A plain-English rev
 ## 0.13.2 · Strategy and permission offers
 
 No new variables. PRODUCTIVITY_CONTEXT remains false by default. /ai shows its configured value. The Strategy productivity tool requires adviser access and screened questions. It sends aggregate dates, manual effort and clock coverage, category and domain breakdowns, agreement and due counts and end-date leave status under existing exclusions. The local friction review is appended in the worker. See [exact fields and gates](../DAY_THIRTEEN_TWO_HANDOVER.md#productivity-and-privacy). AI First classification of an eligible current question is independent. Preserve existing model overrides and budget limits. With idea advice enabled, a delivered offer can resume one request after owner approval. No grant is created by installation.
+
+## 0.13.3 · Optional Chief of Staff wording
+
+COS_ACKNOWLEDGEMENT_MODE defaults to local. Selective considers eligible current AI First activities with project, frustration, protection or enjoyment flags. Always considers all eligible ordinary logs. Use lowercase local, selective or always. COS_ACKNOWLEDGEMENT_DAILY_CAP defaults to 0 USD. A positive cap must cover the reservation. Both controls are environment settings. Quiet mode and local processing still suppress calls. The existing daily, monthly and conversation budgets remain in force.
+
+The ack role uses the conversational model override and configured prices. Only four booleans leave the application for this optional call. No raw text, identifiers or historical context. The receipt remains local even if a comment succeeds. Use /ai, /why, /budget and make ai-errors ROLE=ack. See [pilot limits and cost arithmetic](../DAY_THIRTEEN_THREE_HANDOVER.md#pilot-choices).

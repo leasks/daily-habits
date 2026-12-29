@@ -89,3 +89,9 @@ Use the existing projects table with optional registration. Never automatically 
 Reuse the activity and its event log for timers. Refuse elapsed spans beyond twelve hours and ambiguous selections. Keep goal transitions separate from time and commitment accounting. Store dated outcome history by goal revision. Keep friction labels on the owner side with one effort source. Require a separate owner choice to create an investigation idea. A category reply revalidates the retained structured interpretation at the original time.
 
 A clear project operation writes null. Replacing a blocker expires prior attention while retaining explicit project mutes. Financial incident recovery needs retained symptom-specific evidence before an owner can close it. An acknowledgement suppresses attention without changing costs. See the [release findings](../DAY_THIRTEEN_TWO_HANDOVER.md).
+
+## 0.13.3 · One receipt, optional commentary
+
+The model that proposes an activity cannot verify persistence. Render the receipt locally, then optionally request one short comment after the transaction closes. Keep source context local and recheck the activity revision and effective permission. Unknown cost remains reserved. Acknowledgements use an additional UTC cap within the existing budgets. The local default needs no extra call.
+
+Friction filters are typed model choices with explicit local report equivalents. Apply evidence filters before the result limit. Imported running records are logically isolated by source rather than changed during installation. The existing schema and grants suffice.

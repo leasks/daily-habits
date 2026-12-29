@@ -197,3 +197,9 @@ The sole exception to the historical idea disclosure restriction is the revision
 ## Day 13.2 · 0.13.2
 
 Read DAY_THIRTEEN_TWO_HANDOVER.md. Retain schema 20. Run make cos-experience-demo and the Day 13.1 gates. Materialise locked timer rows before checking anomalies and selecting a match. Test local finishes as well as AI First and exact recovery controls. Keep delivery, resource revision and financial evidence checks independent. A one-time specialist grant must never become a revision grant, including on downgrade. Never export friction preferences or include them in a provider packet. Check the final Git archive with the pinned planner.
+
+## Day 13.3 · 0.13.3
+
+Read DAY_THIRTEEN_THREE_HANDOVER.md. Keep schema 20. Apply the whole quantity grammar across semantic, local, timer and estimate paths. Multiply Decimal hours before rounding. Preserve original spans for evidence. Include tests for cropped, attributed and reused quotes. Only text and voice running records participate in owner timer operations.
+
+Keep optional wording off by default. Commit the log before the optional request, preserve its receipt, use the shared budget lock and role cap, and never pass source text or historical records into the acknowledgement packet. Filter friction by evidence and date before limiting rows. Run make cos-experience-demo, make day131-acceptance and the pinned remote release rehearsal.

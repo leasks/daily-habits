@@ -1,6 +1,8 @@
 # Aurora • Daily Habits
 
-**0.13.2 review candidate** · [Pinned installation, recovery and limitations](DAY_THIRTEEN_TWO_HANDOVER.md). Use `make cos-experience-demo` for synthetic Telegram and database checks. Start with `/timer`, `/pending` and `/goals`.
+**0.13.3 review candidate** · [Ubuntu pilot, exact pin and regression matrix](DAY_THIRTEEN_THREE_HANDOVER.md). Run `make cos-experience-demo` offline. Optional acknowledgement calls default off.
+
+**0.13.2 previous candidate** · [Pinned installation, recovery and limitations](DAY_THIRTEEN_TWO_HANDOVER.md). Use `make cos-experience-demo` for synthetic Telegram and database checks. Start with `/timer`, `/pending` and `/goals`.
 
 **0.13.1 previous candidate** · [Day 13.1 pin, tests and upgrade gates](DAY_THIRTEEN_ONE_HANDOVER.md) · [Specialist sharing](docs/ADVISER_TOOLS.md). Run `make day131-demo day131-acceptance` offline. New specialist access, monitoring and interruption settings default off.
 

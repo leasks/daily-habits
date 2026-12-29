@@ -146,3 +146,7 @@ Use the [portfolio guide](DAY_THIRTEEN.md) for precise local commands. New handl
 ## 0.13.2 · Owner controls
 
 The typed read views timer, achievements and friction reuse /timer, /achievements and /friction. /timerdiagnostics shows the same running records. Use /stop with optional #ID and duration or local end time, or confirm /canceltimer. /completegoal ID, /complete goal ID, /pausegoal ID, /reopengoal ID and /retiregoal ID operate on goals. /complete ID checks for ambiguity. /frictionidea ID links an eligible recent observation to an investigation idea. /clearproject ID vREV accepts blocker, milestone, next_action or review_on. /ackincident ID vREV leaves the incident open. See [the controls and examples](../DAY_THIRTEEN_TWO_HANDOVER.md).
+
+## 0.13.3 · Friction retrieval
+
+Use read with tool friction, friction_filter and period. The offline equivalent is /friction report FILTER PERIOD. Filters include all, frustrated, leave, repeated, delegate, automate, simplify, unresolved and avoidable. A missing period means the rolling seven dates. Calendar weeks start on Monday. Use YYYY-MM-DD to YYYY-MM-DD for explicit dates. /timerdiagnostics additionally reports the count of imported running rows excluded from owner actions. See [usage and recovery](../DAY_THIRTEEN_THREE_HANDOVER.md#recovery-and-local-review).

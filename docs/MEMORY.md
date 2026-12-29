@@ -42,3 +42,11 @@ Notification mutes and previous incident assignment IDs also use owner preferenc
 Read [Day 13.2](../DAY_THIRTEEN_TWO_HANDOVER.md). A psycopg cursor is consumed by iteration. The first remote rehearsal caught a local timer regression after a new anomaly scan. Fetch locked rows once. Use SELECT 1 for existence tests with dictionary rows since a zero-column row is falsey.
 
 Owner preferences retain :goal_event.ID.REVISION for local dates and outcomes, :friction.ID for bounded vocabulary annotations, :incident_sample.ID and :incident_ack.ID for accounting evidence and feedback. :idea_once.ID is independent of :idea_grant.ID, so 13.1 cannot reuse a single-request approval. These keys are internal and persist independently of conversation text retention. Only join to eligible live records. Never use the preferences as profile context. No historical reclassification or reservation settlement during upgrade.
+
+## 0.13.3 · Ordinary logging
+
+The original written number grammar matched the suffix of twenty-five. Decimal amounts with “more” reached integer conversion before scaling. Use durations.number, minutes_for and quantity.coverage on complete expressions. The local range fixture “between two and four hours” must remain ambiguous. See [duration matrix and pilot](../DAY_THIRTEEN_THREE_HANDOVER.md).
+
+The owner timer boundary is source_type text or voice. Exclude imports consistently from interpretation counts, session matching and recovery, including discard. Keep friction attached to its original activity. Do not count an included child again. Similarity uses structured evidence and cannot establish cause.
+
+The optional ack role receives four booleans only. It is post-commit, separately capped and uses the same UTC accounting lock as other conversational roles. Verify an HTTP failure cannot erase a log or duplicate a reply. Do not use the eligible marker to initiate background work.
