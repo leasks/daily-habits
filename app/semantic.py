@@ -688,9 +688,16 @@ def records(decision, text, stamp, cfg):
             or item.completion not in ("completed", "ongoing")
         ):
             raise ValueError("invalid_completion")
-        if item.completion == "ongoing" and decision.intent not in (
-            "start",
-            "change_timer",
+        if (
+            item.completion == "ongoing"
+            and decision.intent not in ("start", "change_timer")
+            and not (
+                decision.intent == "log"
+                and item.minutes
+                and item.day == "today"
+                and item.kind == "activity"
+                and item.placement == "unplaced"
+            )
         ):
             raise ValueError("invalid_completion")
         day = stamp.astimezone(cfg.zone).date() + timedelta(
@@ -747,11 +754,24 @@ def records(decision, text, stamp, cfg):
             if (
                 item.day != "today"
                 or item.completion != "ongoing"
-                or n
+                or (
+                    n
+                    and (
+                        decision.intent != "start"
+                        or not decision.timing_requested
+                        or n > 720
+                        or item.basis != "explicit"
+                    )
+                )
                 or item.placement != "unplaced"
             ):
                 raise ValueError("invalid_timer")
-            span = {"day": day, "start_at": stamp, "timing_precision": "relative"}
+            begin = stamp - timedelta(minutes=n or 0)
+            span = {
+                "day": begin.astimezone(cfg.zone).date(),
+                "start_at": begin,
+                "timing_precision": "relative",
+            }
         elif item.placement == "just_finished":
             if not n or item.day != "today" or item.completion != "completed":
                 raise ValueError("invalid_duration")
@@ -920,6 +940,7 @@ class Outcome:
     permissions: dict | None = None
     check_ref: str = ""
     check_failure: str = ""
+    plan: object | None = None
     budget_limit: str = ""
 
     def verdict(self, op):
@@ -980,6 +1001,8 @@ def pending(c, ref, cfg=None):
 
 
 async def interpret(conn, cfg, text, stamp, ref, source, reply):
+    from . import dispatch, specialists
+
     text = text.strip()
     with db.transaction(conn, cfg) as c:
         if c.execute(
@@ -998,7 +1021,17 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
                 return None
             text, source = turn["message"], turn["subject"]["source"]
             old = {}
-        elif not automatic(c, cfg, text, old):
+        elif dispatch.bound(text, old) or not automatic(
+            c,
+            cfg,
+            text,
+            {}
+            if cfg.cos_dispatch_mode == "tools"
+            and dispatch.protected(old)
+            and not reply
+            and dispatch.standalone(text)
+            else old,
+        ):
             return None
         result = Outcome(
             text,
@@ -1012,8 +1045,22 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
         result.minimised = text != result.message
         result.message = text
         labels, projects = options(cfg)
+        use_tools = (
+            cfg.cos_dispatch_mode == "tools" and not retry and not result.minimised
+        )
+        isolated = bool(
+            use_tools
+            and dispatch.protected(old)
+            and not reply
+            and dispatch.standalone(text)
+        )
+        if isolated:
+            old = {}
+        if use_tools:
+            result.plan = dispatch.Plan([], ({}, {}), isolated)
         if (
-            old.get("work_day")
+            (use_tools and dispatch.protected(old))
+            or old.get("work_day")
             or old.get("work_prompt")
             or old.get("mail_ids")
             or restricted(text)
@@ -1038,7 +1085,27 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             result.reason = "unpriced"
             return result
         packet = classification_packet(c, cfg, text, result.occurred, old)
-        schema = contract(labels, projects)
+        if use_tools:
+            snapshot = dispatch.resources(c, cfg, text, old)
+            packet.update(
+                categories=labels,
+                projects=snapshot[0],
+                selected_project=next(
+                    (
+                        k
+                        for k in snapshot[0]
+                        if snapshot[1][k] == old.get("portfolio_project")
+                    ),
+                    None,
+                ),
+                active_goals=len(snapshot[1]["goals"]),
+                open_commitments=len(snapshot[1]["commitments"]),
+                enabled_advisers=[
+                    k for k in specialists.REGISTRY if specialists.enabled(cfg, k)
+                ],
+            )
+        else:
+            schema = contract(labels, projects)
 
     def current(c):
         return (
@@ -1048,6 +1115,18 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             and (not old.get("versions") or buttons.current(c, old))
             and reasoning.shared_scope(c, cfg, authorisation.today(cfg)) == result.scope
             and (not retry or bool(pending(c, retry[1], cfg)))
+        )
+
+    if use_tools:
+        return await dispatch.select(
+            conn,
+            cfg,
+            ref,
+            result,
+            packet,
+            snapshot,
+            isolated,
+            lambda c: current(c) and dispatch.resources(c, cfg, text, old) == snapshot,
         )
 
     def validate(raw):

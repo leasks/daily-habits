@@ -242,6 +242,14 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "fresh":
+        from .dispatch import fresh
+
+        return fresh(c, state)
+    if key == "capture":
+        from . import dispatch
+
+        return dispatch.confirm(c, cfg, stamp, old, value, state, payload["message_id"])
     if key == "ideapermit" and old.get("idea_permission"):
         state["_permit"] = f"/ideaapproval {value} {old['idea_permission']['request']}"
         return "Checking approval."

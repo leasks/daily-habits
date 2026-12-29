@@ -23,6 +23,7 @@ def recent(c, now, reply=None, *, consume=True):
     row = c.execute(
         """SELECT ref,subject,occurred,cardinality(sent_ids)>0 AND EXISTS(
         SELECT 1 FROM outbox WHERE turn_ref=conversation_turns.ref AND sent_at IS NOT NULL) AS delivered FROM conversation_turns WHERE occurred BETWEEN %s AND %s
+    AND NOT subject ? 'context_inspection'
     AND (NOT subject ? 'mail_ids' OR cardinality(sent_ids)>0 OR
         (incoming_id IS NULL AND left(ref,4)!='job:' AND NOT EXISTS(SELECT 1 FROM outbox WHERE turn_ref=conversation_turns.ref)))
     AND (%s::bigint IS NULL OR incoming_id=%s OR %s=ANY(sent_ids))

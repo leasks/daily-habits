@@ -87,7 +87,7 @@ def coverage(text, pick):
         if item.duration_quote:
             start = text.find(item.duration_quote, left, cursor)
             if (
-                item.completion == "completed"
+                item.completion in ("completed", "ongoing")
                 and start >= 0
                 and (
                     re.search(

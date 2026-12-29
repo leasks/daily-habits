@@ -21,6 +21,8 @@ class Settings(BaseModel):
     builder_window_end: time = time(5)
     builder_max_runtime_minutes: int = Field(default=30, ge=1, le=60)
     preferred_name: str = Field(default="Stephen", max_length=50)
+    cos_dispatch_mode: Literal["legacy", "tools"] = "legacy"
+    cos_project_labels: str = ""
     cos_acknowledgement_mode: Literal["local", "selective", "always"] = "local"
     cos_acknowledgement_daily_cap: Decimal = Field(default=Decimal(0), ge=0)
     response_mode: Literal["quiet", "balanced", "chief"] = "balanced"
