@@ -121,7 +121,11 @@ class Settings(BaseModel):
     proactive_mode: Literal["off", "briefings_only", "balanced", "proactive"] = (
         "briefings_only"
     )
+    idea_advice_enabled: bool = False
     portfolio_attention: bool = False
+    engineering_monitoring: bool = False
+    project_interruptions: bool = False
+    incident_interruptions: bool = False
     personal_holiday_prompts: bool = False
     discretionary_limit: int = Field(default=2, ge=0, le=8)
     incident_threshold: int = Field(default=5, ge=3, le=1000)

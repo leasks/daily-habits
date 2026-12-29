@@ -199,3 +199,9 @@ day13-acceptance:
 	@scripts/disposable.sh tests/test_day13.py tests/test_reliability.py tests/test_semantic.py
 budget-report:
 	@$(PY) -m app.cli budget-report
+
+.PHONY: day131-demo day131-acceptance
+day131-demo:
+	@scripts/disposable.sh -s tests/test_patch131.py
+day131-acceptance:
+	@scripts/disposable.sh tests/test_patch131.py tests/test_day13.py tests/test_reliability.py tests/test_semantic.py

@@ -12,6 +12,14 @@ SEEDS = {
     "benefit": "Verify time returned against a manual baseline",
 }
 KINDS = {
+    "estimate_idea",
+    "stage_idea",
+    "correct_idea",
+    "project_outcome",
+    "project_milestone",
+    "project_blocker",
+    "project_priority",
+    "project_review",
     "create_project",
     "capture_idea",
     "extend_idea",
@@ -124,10 +132,11 @@ def detail(c, ident, state):
     ).fetchone()
     if not i:
         return STALE
-    state["portfolio_idea"] = [i["id"], i["revision"]]
+    state["portfolio_idea"] = token(c, i)
     return (
         f"I{i['id']} v{i['revision']} · {i['name'] or 'Incubator'} · {i['stage']}\n"
         + "\n".join([i["original"], *i["notes"][-4:]])
+        + (f"\nReview {i['review_on']}" if i["review_on"] else "")
         + ("\nEstimate · " + i["assessment"]["reason"] if i["assessment"] else "")
     )
 
@@ -176,21 +185,36 @@ def capture(
 
 
 def revise(
-    c, target, state, action, *, note=None, project=None, stage=None, assessment=None
+    c,
+    target,
+    state,
+    action,
+    *,
+    note=None,
+    project=None,
+    stage=None,
+    assessment=None,
+    review_on=None,
 ):
     if not target:
         return STALE
     row = c.execute(
         """UPDATE ideas SET revision=revision+1,updated_at=now(),
+    review_on=CASE WHEN %s::text IS NULL THEN review_on ELSE %s END,
     notes=notes||%s,project_id=coalesce(%s,project_id),stage=coalesce(%s,stage),
     history=history||jsonb_build_object('at',now(),'revision',revision,'action',%s::text,'project',project_id,'stage',stage,'estimate',assessment),
-    assessment=CASE WHEN %s THEN NULL ELSE coalesce(%s,assessment) END
+    assessment=CASE WHEN %s AND assessment ? 'net' THEN
+    assessment||jsonb_build_object('stale',true,'reason','Stale · '||(assessment->>'reason'))
+    WHEN %s THEN NULL ELSE coalesce(%s,assessment) END
     WHERE id=%s AND revision=%s AND (%s::int IS NULL OR project_id IS NULL OR project_id=%s) AND (NOT %s OR cardinality(notes)<50) RETURNING id""",
         (
+            stage,
+            review_on,
             [note] if note else [],
             project,
             stage,
             action,
+            bool(note or project),
             bool(note and not assessment),
             Jsonb(assessment) if assessment else None,
             *target,
@@ -208,7 +232,15 @@ def apply(c, out, ref, old, state, day):
         return "No portfolio change authorised. Use /idea TEXT or /project NAME."
     op = ops[0]
     quote = op.quote.strip()
-    if op.period or op.selection or (op.project and op.project not in op.authority):
+    if (
+        (op.originating_activity and not state.get("logged"))
+        or (op.period and op.kind not in ("park_idea", "project_review"))
+        or op.selection
+        or (op.project and op.project not in op.authority)
+        or (op.idea and op.idea not in op.authority)
+        or (op.terms and op.kind != "estimate_idea")
+        or (op.stage and op.kind != "stage_idea")
+    ):
         return "Please confirm the exact scope separately. Nothing changed."
     if op.kind == "create_project":
         if op.subject != "none" or not quote:
@@ -216,9 +248,24 @@ def apply(c, out, ref, old, state, day):
         return register(c, quote, day, state, adviser=op.adviser, outcome=op.authority)
     rows = matches(c, op.project) if op.project else []
     p = rows[0] if len(rows) == 1 and rows[0]["state"] else None
-    if op.kind in ("pause_project", "resume_project"):
+    if op.kind.startswith("project_") or op.kind in ("pause_project", "resume_project"):
+        if op.subject not in ("none", "previous") or op.idea:
+            return STALE
+        if not op.project and op.subject == "previous" and old.get("portfolio_project"):
+            p = c.execute(
+                "SELECT * FROM projects WHERE id=%s", (old["portfolio_project"][0],)
+            ).fetchone()
+
         if not p or old.get("portfolio_project") != [p["id"], p["revision"]]:
             return "Select the project with /project NAME first."
+        if op.kind.startswith("project_"):
+            key = op.kind.removeprefix("project_")
+            if key == "review":
+                key = "review_on"
+                quote = review_date(op, day)
+            if not quote or len(quote) > 160:
+                return STALE
+            return edit_project(c, p["id"], p["revision"], key, quote, state)
         return edit_project(
             c,
             p["id"],
@@ -228,6 +275,8 @@ def apply(c, out, ref, old, state, day):
             state,
         )
     if op.kind == "capture_idea":
+        if op.idea or (op.subject == "previous" and state.get("logged")):
+            return STALE
         if op.subject == "previous":
             if quote or op.project or not old.get("idea_offer"):
                 return STALE
@@ -243,7 +292,7 @@ def apply(c, out, ref, old, state, day):
             )
         if op.subject != "none":
             return STALE
-        return capture(
+        receipt = capture(
             c,
             ref,
             out.source,
@@ -251,24 +300,51 @@ def apply(c, out, ref, old, state, day):
             state,
             p and p["id"],
             op.adviser,
-            (state.get("ids") or [None])[0],
+            state["ids"][0]
+            if p
+            and op.originating_activity is not False
+            and state.get("logged_project") == p["name"]
+            else None,
             estimate_for(op),
         )
-    if op.subject != "previous":
+        return receipt + (
+            "\nProject unclear. Select the project before linking."
+            if op.project and not p
+            else ""
+        )
+    if op.kind == "link_idea" and op.project and not p:
         return STALE
-    target = old.get("portfolio_idea")
-    if op.kind == "extend_idea" and quote:
+    target = selected(
+        c,
+        old,
+        op.subject,
+        op.idea,
+        None if op.kind == "link_idea" else op.project,
+        out.message,
+    )
+    if not target:
+        return STALE
+    if op.kind in ("extend_idea", "correct_idea") and quote:
+        if op.kind == "correct_idea":
+            quote = "Correction · " + quote
         return revise(
             c,
             target,
             state,
-            "extend",
+            op.kind,
             note=quote,
             stage="captured",
             assessment=estimate_for(op),
         )
+    if op.kind == "estimate_idea" and op.terms:
+        return owner_estimate(c, target, state, op)
+    if op.kind == "stage_idea" and op.stage:
+        return revise(c, target, state, "stage", stage=op.stage)
     if op.kind == "park_idea":
-        return revise(c, target, state, "park", stage="parked")
+        when = review_date(op, day) if op.period else None
+        if op.period and not when:
+            return STALE
+        return revise(c, target, state, "park", stage="parked", review_on=when)
     if op.kind == "link_idea" and p:
         return revise(c, target, state, "link", project=p["id"])
     return STALE
@@ -330,6 +406,15 @@ def edit_project(c, ident, version, key, value, state):
 def command(c, cfg, now, text, state, ref, source):
     day = now.astimezone(cfg.zone).date()
     cmd, _, arg = text.partition(" ")
+    if cmd in ("/ideashare", "/idearevoke", "/keepassessment", "/assessments"):
+        from . import idea_review
+
+        return idea_review.command(c, cfg, now, text, state)
+    if cmd == "/unmuteproject" and re.fullmatch(r"[1-9]\d{0,8}", arg):
+        c.execute(
+            "DELETE FROM user_preferences WHERE key=%s", (":mute.project:" + arg,)
+        )
+        return f"P{arg} · mute removed. Existing dismissals and notification limits still apply."
     if cmd == "/portfolio":
         if arg:
             return project_detail(c, arg, state, day)
@@ -431,23 +516,8 @@ def command(c, cfg, now, text, state, ref, source):
         if not m:
             return "/estimate ID vREV effort_minutes benefit_minutes once|weekly|monthly low|medium|high owner|delegate|codex"
         ident, rev, effort, benefit, frequency, risk, route = m.groups()
-        span = int(benefit) * {"once": 1, "weekly": 13, "monthly": 3}[frequency] - int(
-            effort
-        )
-        reason = f"Owner estimate · {effort} min effort, {benefit} min returned {frequency} · net {span} min over 13 weeks · {risk} risk · {route}. No verified savings."
-        return revise(
-            c,
-            [ident, rev],
-            state,
-            "estimate",
-            stage="assessed",
-            assessment={
-                "reason": reason,
-                "net": span,
-                "route": route,
-                "risk": risk,
-                "effort": int(effort),
-            },
+        return save_estimate(
+            c, [ident, rev], state, int(effort), int(benefit), frequency, risk, route
         )
     if cmd == "/assessment":
         from . import memory
@@ -455,31 +525,9 @@ def command(c, cfg, now, text, state, ref, source):
         target = memory.recent(c, now, consume=False).get("portfolio_idea")
         if not target:
             return STALE
-        return assess(c, target, state)
+        return assess(c, target[:2], state) if current(c, target) else STALE
     if cmd == "/compareideas":
-        rows = [
-            i
-            for i in ideas(c)
-            if i["assessment"]
-            and i["stage"] in ("captured", "assessed", "ready", "prioritised")
-        ]
-        rows.sort(
-            key=lambda i: (
-                i["assessment"]["risk"] in ("high", "unknown"),
-                -i["assessment"].get("net", 0),
-                i["assessment"]["effort"] != "single session",
-            )
-        )
-        return (
-            "Recent estimates · high or unknown risk last. Rank by estimated net minutes, then single-session scope. Missing estimates unranked at zero. Check dependencies and obtain approval before delegation.\n"
-            + (
-                "\n".join(
-                    f"I{i['id']} {i['name'] or 'Incubator'} · {i['assessment']['reason']}"
-                    for i in rows[:5]
-                )
-                or "Insufficient evidence. Open /idea ID then /estimate."
-            )
-        )
+        return compare(c)
     if cmd in ("/incidents", "/brief", "/draftincident", "/resolveincident"):
         from . import incidents
 
@@ -502,7 +550,11 @@ def assess(c, target, state):
     line = detail(c, target[0], state)
     if row["blocker"]:
         return line + "\nDecision needed · " + row["blocker"]
-    if row["assessment"] and "net" in row["assessment"]:
+    if (
+        row["assessment"]
+        and "net" in row["assessment"]
+        and not row["assessment"].get("stale")
+    ):
         return (
             line
             + "\n"
@@ -557,3 +609,195 @@ def project_detail(c, name, state, day):
         )
     )
     return "\n".join(lines)
+
+
+def registered(c, name):
+    rows = matches(c, name) if name else []
+    return rows[0] if len(rows) == 1 and rows[0]["state"] else None
+
+
+def token(c, row):
+    project = c.execute(
+        "SELECT revision FROM projects WHERE id=%s", (row["project_id"],)
+    ).fetchone()
+    return [
+        row["id"],
+        row["revision"],
+        row["project_id"],
+        project and project["revision"],
+    ]
+
+
+def current(c, target):
+    if not target or len(target) != 4:
+        return None
+    row = c.execute(
+        """SELECT i.*,p.name,p.category,p.revision project_revision,p.adviser project_adviser
+    FROM ideas i LEFT JOIN projects p ON p.id=i.project_id WHERE i.id=%s AND i.revision=%s""",
+        target[:2],
+    ).fetchone()
+    if row and [row["project_id"], row["project_revision"]] == target[2:]:
+        return row
+
+
+def candidates(c, idea, project):
+    p = registered(c, project)
+    if project and not p:
+        return []
+    ident = re.fullmatch(r"I(\d{1,18})", idea or "", re.IGNORECASE)
+    return c.execute(
+        """SELECT * FROM ideas WHERE (%s::int IS NULL OR project_id=%s)
+    AND CASE WHEN %s::bigint IS NULL THEN strpos(lower(original),lower(%s))>0 ELSE id=%s END
+    ORDER BY updated_at DESC,id LIMIT 4""",
+        (
+            p and p["id"],
+            p and p["id"],
+            ident and ident[1],
+            idea or "",
+            ident and ident[1],
+        ),
+    ).fetchall()
+
+
+def selected(c, old, subject, idea, project, message):
+    from .chief import INDEX
+
+    if subject in INDEX:
+        choices = old.get("idea_choices", [])
+        if INDEX[subject] >= len(choices):
+            return None
+        target = choices[INDEX[subject]]
+    elif subject == "previous":
+        target = old.get("portfolio_idea")
+    else:
+        return None
+    row = current(c, target)
+    if not row:
+        return None
+    if project:
+        p = registered(c, project)
+        if not p or row["project_id"] != p["id"]:
+            return None
+    if any(
+        int(n) != row["id"]
+        for n in re.findall(r"\bI(\d{1,18})\b", message, re.IGNORECASE)
+    ):
+        return None
+    if idea:
+        rows = candidates(c, idea, project)
+        if len(rows) != 1 or rows[0]["id"] != row["id"]:
+            return None
+    return target[:2]
+
+
+def review_date(op, day):
+    from calendar import day_name, month_name
+    from datetime import timedelta
+
+    from .chief import window
+
+    if not op.period or op.period not in op.authority:
+        return None
+    key = op.period.casefold()
+    for i, name in enumerate(day_name):
+        if key == "next " + name.lower():
+            return (day + timedelta(days=(i - day.weekday()) % 7 or 7)).isoformat()
+    for i, name in enumerate(month_name):
+        if i and key == name.lower():
+            return date(day.year + int(i <= day.month), i, 1).isoformat()
+    try:
+        first, last = window(op.period, day, op.authority)
+        if first == last and first >= day:
+            return first.isoformat()
+    except (ValueError, OverflowError):
+        return None
+
+
+def owner_estimate(c, target, state, op):
+    from . import quantity
+
+    t = op.terms
+    spans = [m[0] for m in quantity.EXPRESSION.finditer(op.authority)]
+    phrases = (t.recurrence_quote, t.risk_quote, t.route_quote)
+    if len(set(phrases)) != 3 or any(
+        not s.strip() or s not in op.authority for s in phrases
+    ):
+        return "Please specify recurrence, risk and who should do it. Nothing changed."
+    if sorted(spans) != sorted([t.effort, t.benefit]):
+        return "Please supply both whole durations. Nothing changed."
+    try:
+        effort, benefit = quantity.quantity(t.effort), quantity.quantity(t.benefit)
+    except (ValueError, OverflowError):
+        return STALE
+    if not 0 < effort <= 99999 or not 0 <= benefit <= 99999:
+        return STALE
+    return save_estimate(
+        c, target, state, effort, benefit, t.recurrence, t.risk, t.route
+    )
+
+
+def compare(c, project=None, route="all", limit_minutes=None):
+    p = registered(c, project)
+    if (project and not p) or (
+        limit_minutes is not None and not 0 < limit_minutes <= 99999
+    ):
+        return STALE
+    rows = c.execute(
+        """SELECT i.id,left(i.original,70) title,i.assessment,p.name,p.blocker IS NOT NULL blocked,
+    count(*) OVER() total FROM ideas i LEFT JOIN projects p ON p.id=i.project_id
+    WHERE (p.state='active' OR i.project_id IS NULL) AND (assessment->>'stale') IS DISTINCT FROM 'true' AND (%s::int IS NULL OR p.id=%s) AND i.stage IN ('captured','exploring','assessed','ready','prioritised')
+    AND (%s::int IS NULL OR CASE WHEN jsonb_typeof(assessment->'effort')='number' THEN (assessment->'effort')::numeric<=%s ELSE false END)
+    AND CASE %s WHEN 'codex' THEN assessment->>'route' IN ('codex','codex investigation')
+    WHEN 'decision' THEN p.blocker IS NOT NULL OR assessment->>'route'='owner'
+    WHEN 'automation' THEN p.state='active' AND assessment->>'route' IN ('codex','codex investigation','delegate') ELSE true END
+    ORDER BY (p.blocker IS NOT NULL),coalesce(assessment->>'risk','unknown') IN ('high','unknown'),
+    (assessment->'net')::numeric DESC NULLS LAST,
+    CASE WHEN jsonb_typeof(assessment->'effort')='number' THEN (assessment->'effort')::numeric<=60
+    ELSE assessment->>'effort'='single session' END DESC NULLS LAST,i.id LIMIT 3""",
+        (p and p["id"], p and p["id"], limit_minutes, limit_minutes, route),
+    ).fetchall()
+    if not rows:
+        return "No eligible active project items with those filters. Review /ideas and /estimate."
+    scope = (
+        p["name"]
+        if p
+        else "active projects"
+        if route == "automation"
+        else "active projects and Incubator"
+    )
+    basis = {
+        "automation": "Delegation or Codex candidates only. Confirm automation feasibility. ",
+        "decision": "Blocked or owner-routed. ",
+        "codex": "Codex candidates. ",
+    }.get(route, "")
+    return (
+        basis
+        + f"Top {len(rows)} of {rows[0]['total']} eligible ideas across {scope} (stale estimates excluded) · blocked and risky last, then known 13-week net, then short scope (≤60 min or AI hypothesis). Unknown is unpriced. No execution.\n"
+        + "\n".join(
+            f"I{r['id']} {r['name'] or 'Incubator'} · {r['title']} · {'decision needed · ' if r['blocked'] else ''}{r['assessment']['reason'] if r['assessment'] else 'estimate unknown'}"
+            for r in rows
+        )
+    )
+
+
+def save_estimate(c, target, state, effort, benefit, frequency, risk, route):
+    if not 0 < int(effort) <= 99999 or not 0 <= int(benefit) <= 99999:
+        return STALE
+    span = int(benefit) * {"once": 1, "weekly": 13, "monthly": 3}[frequency] - int(
+        effort
+    )
+    reason = f"Owner estimate · {effort} min effort, {benefit} min returned {frequency} · net {span} min over 13 weeks (1 once, 13 weekly or 3 monthly returns) · {risk} risk · {route}. No verified savings."
+    return revise(
+        c,
+        target,
+        state,
+        "estimate",
+        stage="assessed",
+        assessment={
+            "reason": reason,
+            "net": span,
+            "route": route,
+            "risk": risk,
+            "effort": int(effort),
+        },
+    )

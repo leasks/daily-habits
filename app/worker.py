@@ -359,7 +359,8 @@ async def synthesise(conn, cfg, row):
         if (
             role == "proactive"
             and c.execute(
-                """SELECT 1 FROM conversation_turns t JOIN attention a ON t.subject->'surface' @> jsonb_build_array(jsonb_build_array(a.id,a.revision)) WHERE t.ref=%s AND a.source LIKE 'personal:%%'""",
+                """SELECT 1 FROM conversation_turns t WHERE t.ref=%s AND (t.subject ? 'discretionary' OR EXISTS (
+                SELECT FROM attention a WHERE t.subject->'surface' @> jsonb_build_array(jsonb_build_array(a.id,a.revision)) AND a.source LIKE 'personal:%%'))""",
                 (ref,),
             ).fetchone()
         ):

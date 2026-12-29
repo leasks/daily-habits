@@ -151,8 +151,8 @@ def pin(target):
     sha = output("git", "rev-parse", "FETCH_HEAD^{commit}")
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
-        'VERSION = "0.13.0"' in metadata and "SCHEMA = 20" in metadata,
-        "Expected an Aurora 0.13.0 release",
+        'VERSION = "0.13.1"' in metadata and "SCHEMA = 20" in metadata,
+        "Expected an Aurora 0.13.1 release",
     )
     return sha
 
@@ -165,7 +165,7 @@ def plan(command, target):
     )
     sha = pin(target)
     installed = version()
-    print("Installed", installed, "\nProposed", sha, "0.13.0 · schema 20")
+    print("Installed", installed, "\nProposed", sha, "0.13.1 · schema 20")
     previous = installed.split()[0]
     if re.fullmatch("[a-f0-9]{40}", previous):
         run("git", "diff", "--stat", previous, sha)
@@ -227,6 +227,7 @@ def plan(command, target):
                 "sql/migrations/019_diagnostics.sql",
                 "sql/migrations/020_portfolio.sql",
                 "app/portfolio.py",
+                "app/idea_review.py",
                 "app/incidents.py",
                 "sql/migrations/018_reviews.sql",
                 "sql/migrations/017_chief.sql",
@@ -615,7 +616,7 @@ def apply(args):
             files(candidate)["requirements.txt"] == before["requirements.txt"],
             "Dependencies changed",
         )
-        label = sha + " 0.13.0"
+        label = sha + " 0.13.1"
     else:
         candidate = STORE / (STORE / "previous").read_text().strip()
         require(
@@ -659,7 +660,7 @@ if __name__ == "__main__":
         action = sys.argv[1]
         if action == "version":
             print(
-                "Aurora 0.13.0 · source",
+                "Aurora 0.13.1 · source",
                 output("git", "rev-parse", "--short", "HEAD")
                 if Path(".git").exists()
                 else "installed files",

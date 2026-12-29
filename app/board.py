@@ -310,6 +310,7 @@ def render(c, cfg, day, m, state=None, *, review=False):
             lines.append(
                 f"Portfolio review · {summary['reviews']} project decisions · {summary['ideas']} ideas awaiting assessment · {summary['issues']} open incidents. /portfolio"
             )
+            lines.extend(portfolio_questions(c, day, allowed))
     items = decisions(m, allowed)
     if items and m.get("council"):
         lines += items
@@ -1087,3 +1088,51 @@ def review_due(c, cfg, day):
                 and p["review"] <= str(day)
             ):
                 yield f"{m['week']}:{i}:{p['review']}"
+
+
+def portfolio_questions(c, day, allowed):
+    """One local discussion prompt outside the accepted priority list."""
+    from . import portfolio
+
+    if "engineering" in allowed:
+        issue = c.execute(
+            "SELECT id,job_id FROM incidents WHERE status='open' ORDER BY last_seen DESC LIMIT 1"
+        ).fetchone()
+        if issue:
+            action = (
+                "review the linked draft"
+                if issue["job_id"]
+                else "preview an investigation"
+            )
+            return [
+                f"R{issue['id']} · Should we {action} before taking on more development? /incidents"
+            ]
+    for p in portfolio.projects(c, day):
+        if p["state"] != "active" or (p["adviser"] and p["adviser"] not in allowed):
+            continue
+        if p["blocker"] or (p["review_on"] and p["review_on"] <= day):
+            evidence = (
+                f"{p['minutes']} recorded minutes this month (may overlap)"
+                if p["minutes"] is not None
+                else "investment unknown"
+            )
+            action = (
+                "clear the blocker or pause"
+                if p["blocker"]
+                else "review the next milestone"
+            )
+            return [f"P{p['id']} · {evidence}. Should we {action}?"]
+    idea = c.execute(
+        """SELECT i.id FROM ideas i LEFT JOIN projects p ON p.id=i.project_id
+        WHERE i.stage='captured' AND (p.state='active' OR i.project_id IS NULL)
+        AND (i.adviser IS NULL OR i.adviser=ANY(%s)) AND (p.adviser IS NULL OR p.adviser=ANY(%s))
+        ORDER BY p.priority DESC NULLS LAST,i.updated_at DESC,i.id LIMIT 1""",
+        (list(allowed), list(allowed)),
+    ).fetchone()
+    return (
+        [
+            f"I{idea['id']} · Worth assessing before accepting more work? /idea {idea['id']}"
+        ]
+        if idea
+        else []
+    )

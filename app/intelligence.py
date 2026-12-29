@@ -98,6 +98,21 @@ def explain(c):
             detail += f"\n{call['role']} · {call['model']} · {call['failure'] or ('validated' if call['validated'] else 'pending')}"
     if subject.get("contributors"):
         detail += "\nContributors · " + ", ".join(subject["contributors"])
+    if subject.get("idea_review"):
+        scope = subject.get("analysis_scope", {})
+        stamp = scope.get("stamp", "")
+        usage = c.execute(
+            "SELECT count(*) n,sum(coalesce(estimated_usd,reserved_usd)) cost FROM ai_usage WHERE split_part(ref,'/',1)=ANY(%s)",
+            (["adviser:" + stamp, "adviser:" + stamp + ":repair"],),
+        ).fetchone()
+        detail += (
+            f"\nIdea · {subject['idea_review']} · adviser attempts {usage['n']} · USD {usage['cost'] or 0} estimated or held · "
+            + (
+                "screened idea, additions, project name and question"
+                if stamp
+                else "local only"
+            )
+        )
     if subject.get("analysis_scope"):
         detail += "\nQuestion shared · " + str(
             bool(subject["analysis_scope"].get("question"))

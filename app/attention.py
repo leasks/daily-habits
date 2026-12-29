@@ -66,12 +66,21 @@ def candidates(c, cfg, now):
             personal = key in ("fitness", "family", "learning")
             action = "Review /goals and /progress"
             if personal:
-                action += " · " + capacity.suggestion(
-                    c,
-                    cfg,
-                    day,
-                    now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1),
-                    30,
+                action = (
+                    {
+                        "fitness": "Would a short session fit your programme and recovery?",
+                        "family": "Would you like to plan some time together?",
+                        "learning": "Would a short study session help?",
+                    }[key]
+                    + " /progress · "
+                    + capacity.suggestion(
+                        c,
+                        cfg,
+                        day,
+                        now.replace(minute=0, second=0, microsecond=0)
+                        + timedelta(hours=1),
+                        30,
+                    )
                 )
             yield issue(
                 f"{'personal' if personal else 'goal'}:{g['id']}",
@@ -94,19 +103,23 @@ def candidates(c, cfg, now):
                     f"project:{project['id']}",
                     f"Project P{project['id']}",
                     "Blocker recorded" if project["blocker"] else "Review due",
-                    "Check /portfolio",
+                    "Decide whether to unblock or pause · /portfolio"
+                    if project["blocker"]
+                    else "Review next step · /portfolio",
                     {"revision": project["revision"]},
                 )
         for r in c.execute(
-            "SELECT id,status,revision FROM incidents WHERE status='open' ORDER BY last_seen DESC LIMIT 3"
+            "SELECT id,status,revision,job_id,occurrences FROM incidents WHERE status='open' ORDER BY last_seen DESC LIMIT 3"
         ):
             if "engineering" in allowed:
                 yield issue(
                     f"incident:{r['id']}",
-                    "Recurring AI failure",
-                    "Investigation suggested",
-                    "Review /incidents",
-                    {"id": r["id"]},
+                    f"Recurring AI issue R{r['id']}",
+                    f"{r['occurrences']} observations · review investigation",
+                    "Draft linked · /assignments"
+                    if r["job_id"]
+                    else f"Preview /brief {r['id']} v{r['revision']}",
+                    {"id": r["id"], "revision": r["revision"]},
                     "WEEKLY_REVIEW",
                 )
         for i in portfolio.ideas(c)[:3]:
@@ -265,6 +278,16 @@ def refresh(c, cfg, now):
             or row["evidence"] != item["evidence"]
             or row["title"] != item["title"]
         )
+        if (
+            row
+            and key.startswith(("incident:", "project:"))
+            and (
+                row["status"] in ("DISMISSED", "SURFACED")
+                or (row["status"] == "SNOOZED" and row["snooze_until"] > now)
+            )
+        ):
+            # A higher occurrence count or unrelated project edit cannot undo feedback.
+            changed = False
         if row and not changed:
             status = row["status"]
             if (
@@ -442,4 +465,57 @@ def respond(c, cfg, now, s, old, state):
     return (
         "\n".join(lines)
         + f"\nActions apply to A{r['id']}. Choose another with /attention A…"
+    )
+
+
+def feedback(old, text):
+    if not old.get("discretionary") or len(old.get("surface", [])) != 1:
+        return None
+    return {
+        "later": "snooze",
+        "already done": "already done",
+        "remind me tomorrow": "tomorrow",
+        "don't suggest that again this week": "next week",
+        "stop interrupting me about this project": "mute",
+        "why did you suggest this": "reason",
+    }.get(text.casefold().replace("’", "'").strip(" .!?"))
+
+
+def reply(c, cfg, now, old, state, action):
+    from .activities import remember
+
+    refresh(c, cfg, now)
+    ident, rev = old["surface"][0]
+    row = c.execute(
+        "SELECT * FROM attention WHERE id=%s AND revision=%s AND status='SURFACED' FOR UPDATE",
+        (ident, rev),
+    ).fetchone()
+    if not row or not row["source"].startswith(("personal:", "project:", "incident:")):
+        return "Suggestion changed. Check /attention."
+    if action == "reason":
+        state.update(discretionary=True, surface=old["surface"])
+        return line(row) + " · based on current local records only."
+    if action == "mute":
+        if not row["source"].startswith("project:"):
+            return "Select a project notification first."
+        remember(c, ":mute." + row["source"], "yes")
+    local = now.astimezone(cfg.zone)
+    until = {
+        "snooze": now + timedelta(hours=1),
+        "tomorrow": local + DAY,
+        "next week": local + DAY * (7 - local.weekday()),
+    }.get(action)
+    c.execute(
+        """UPDATE attention SET feedback=%s,status=%s,snooze_until=%s,revision=revision+1,updated_at=%s WHERE id=%s AND revision=%s""",
+        (action, "SNOOZED" if until else "DISMISSED", until, now, ident, rev),
+    )
+    if until:
+        return f"A{ident} · snoozed until {until.astimezone(cfg.zone):%a %d %b %H:%M}. Delivery limits still apply."
+    if action == "mute":
+        return (
+            "Project interruptions muted. Briefings may still include project updates. /unmuteproject "
+            + row["source"].split(":")[1]
+        )
+    return (
+        "Feedback recorded. Suggestion dismissed. No activity or completion recorded."
     )

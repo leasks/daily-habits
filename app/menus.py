@@ -315,6 +315,13 @@ def callback(c, payload, stamp, cfg, ref, state):
         from . import planning
 
         return planning.respond(c, cfg, stamp, "", "/plan " + value, old, state)
+    if key == "choose_idea":
+        from . import portfolio
+
+        choices = old.get("idea_choices", [])
+        if int(value) >= len(choices) or not portfolio.current(c, choices[int(value)]):
+            return portfolio.STALE
+        return portfolio.detail(c, choices[int(value)][0], state)
     if key == "issue":
         from . import attention
 

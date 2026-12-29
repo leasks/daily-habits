@@ -30,7 +30,18 @@ def eligible(c, cfg, now):
             "away"
         ] or not capacity.working(c, cfg, now.astimezone(cfg.zone).date()):
             return personal[:1] if cfg.personal_holiday_prompts else rows
-        return rows or personal[:1]
+        work = [
+            r
+            for r in attention.ranked(c, True)
+            if (
+                cfg.project_interruptions
+                and r["source"].startswith("project:")
+                and r["reason"] == "Blocker recorded"
+                and not memory.pref(c, "mute." + r["source"])
+            )
+            or (cfg.incident_interruptions and r["source"].startswith("incident:"))
+        ]
+        return rows or personal[:1] or work[:1]
     return rows
 
 
@@ -114,7 +125,11 @@ def cycle(c, cfg, now):
         result = "queued"
         ref = f"job:attention:{slot}"
         state = {"surface": [[r["id"], r["revision"]] for r in selected]}
+        if prefix in ("personal:", "project:", "incident:"):
+            state["discretionary"] = True
         if buttons.preference(c) != "minimal":
+            if state.get("discretionary"):
+                attention.options(state, selected[0])
             buttons.add(
                 state, ("Review items", "run attention"), ("Settings", "run proactive")
             )

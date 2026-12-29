@@ -50,6 +50,8 @@ def save(c, cfg, ref, source, rows, state, private=False):
         buttons.watch(c, state, a.id)
         length = f" · {a.minutes} minutes" if a.minutes else ""
         detail = ""
+        if a.project:
+            detail += " · project " + a.project
         if a.participation not in (None, "none", "unknown"):
             detail += " · " + a.participation
         if memory.mode(c, cfg, a.day) != "quiet":
@@ -83,8 +85,11 @@ def owner_create(c, cfg, now, ref, state, operation):
 
 
 def controls(c, cfg, text, old, state, day, *, ref=None, now=None, confirmed=False):
-    from . import followthrough
+    from . import attention, followthrough
 
+    if now and (action := attention.feedback(old, text)):
+        state["_reason"] = "private"
+        return attention.reply(c, cfg, now, old, state, action)
     if (
         text.lower().strip(" .!") in ("yes", "no", "cancel")
         and sum(
@@ -606,17 +611,32 @@ def apply(c, cfg, out, ref, now, reply, state):
         from . import incidents
 
         target = old.get("incident")
-        if not target:
+        if not target or any(
+            int(n) != target[0]
+            for n in re.findall(r"\bR(\d{1,18})\b", out.message, re.IGNORECASE)
+        ):
             return incidents.STALE
         return incidents.command(
             c, cfg, now, "/brief", f"{target[0]} v{target[1]}", state
         )
-    if intent == "read" and pick.tool == "assess_idea":
-        return (
-            portfolio.assess(c, old["portfolio_idea"], state)
-            if old.get("portfolio_idea")
-            else portfolio.STALE
-        )
+    if intent == "read" and pick.tool in (
+        "select_idea",
+        "select_project",
+        "assess_idea",
+        "idea_brief",
+        "priorities_review",
+    ):
+        from . import idea_review
+
+        if out.minimised:
+            return portfolio.STALE
+        if (
+            pick.focus
+            and pick.focus.project
+            and not portfolio.registered(c, pick.focus.project)
+        ):
+            return portfolio.STALE
+        return idea_review.read(c, cfg, out, old, state, ref, day)
     if intent in ("act", "commitment") and any(
         op.kind in portfolio.KINDS for op in pick.operations
     ):
@@ -723,25 +743,44 @@ def apply(c, cfg, out, ref, now, reply, state):
             return "A timer is already running. Finish it first."
         if out.retry:
             resolve(c, out.retry)
-        if (
-            pick.operations
-            and out.verdict(pick.operations[0]) == "allow"
-            and pick.operations[0].project
-        ):
-            rows = portfolio.matches(c, pick.operations[0].project)
-            if len(rows) == 1 and rows[0]["state"] and not out.rows[0].project:
-                out.rows[0].project = rows[0]["name"]
         unresolved_project = False
         for item, row in zip(pick.activities, out.rows, strict=True):
-            if item.project_quote and not row.project:
-                targets = portfolio.matches(c, item.project_quote)
-                if len(targets) == 1 and targets[0]["state"]:
-                    row.project = targets[0]["name"]
-                else:
+            if item.project_quote:
+                project = portfolio.registered(c, item.project_quote)
+                if project and (not row.project or row.project == project["name"]):
+                    row.project = project["name"]
+                elif not row.project or row.project != item.project_quote:
+                    row.project = None
                     unresolved_project = True
+            elif (
+                not row.project
+                and pick.operations
+                and pick.operations[0].originating_activity is None
+                and pick.operations[0].quote not in item.quote
+            ):
+                # Compatibility for pre-13.1 combined packets. Resolve a unique
+                # exact register label inside the separate activity span only.
+                labels = c.execute(
+                    """SELECT DISTINCT n FROM projects,unnest(aliases||ARRAY[name]) n
+                    WHERE state IS NOT NULL AND strpos(%s,n)>0 LIMIT 8""",
+                    (item.quote,),
+                ).fetchall()
+                found = [
+                    r["n"]
+                    for r in labels
+                    if re.search(r"(?<!\w)" + re.escape(r["n"]) + r"(?!\w)", item.quote)
+                ]
+                if (
+                    len(labels) < 8
+                    and len(found) == 1
+                    and (project := portfolio.registered(c, found[0]))
+                ):
+                    row.project = project["name"]
+            if pick.operations and row.project:
+                state["logged_project"] = row.project
         receipt = save(c, cfg, out.retry or ref, out.source, out.rows, state)
         if unresolved_project:
-            receipt += "\nProject ambiguous or unregistered. Check /portfolio."
+            receipt += "\nActivity project unclear or unregistered. Which project? Check /portfolio."
 
         if pick.operations:
             receipt += "\n" + portfolio.apply(c, out, ref, old, state, day)

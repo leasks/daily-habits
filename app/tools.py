@@ -38,6 +38,9 @@ VIEWS = {
 VIEWS.update(
     budget="/budget",
     portfolio="/portfolio",
+    select_idea="/idea",
+    select_project="/portfolio",
+    idea_brief="/assessment",
     backlog="/backlog",
     incubator="/incubator",
     incidents="/incidents",

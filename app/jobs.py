@@ -208,7 +208,7 @@ def tick(c, cfg, now):
                     subject.update(ids=plans[:1], pending="calendar")
             memory.record(c, ref, now, "", response, subject)
             queue(c, response, expires, ref, subject.get("keyboard"))
-    if cfg.portfolio_attention:
+    if cfg.engineering_monitoring:
         from . import incidents
 
         incidents.observe(c, cfg, now)
