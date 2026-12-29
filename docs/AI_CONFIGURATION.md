@@ -60,3 +60,9 @@ AI_DIAGNOSTICS_ENABLED=true records redacted validation stages in the existing u
 ### Day 13
 
 No new model or disclosure setting is required. Preserve actual configured ceilings and per-role overrides. The larger strict schema can require a larger reservation than REQUEST_RESERVE. Use [the local budget report](AI_COSTS.md#0130--reconciliation) before changing configuration. [Pilot defaults](../DAY_THIRTEEN_HANDOVER.md#pilot-settings-and-acceptance) control additional local checks.
+
+## 0.13.1 idea assessments
+
+IDEA_ADVICE_ENABLED defaults to false. An operator choosing this optional path must also review ADVISER_AI_ENABLED, ADVISER_CONTEXT_MODE=approved_personal, ADVISER_QUESTION_CONTEXT=screened_personal, the enabled specialists, configured model prices and spending limits. Engineering also requires PROFESSIONAL_QUESTIONS=true. Those existing settings affect other adviser workflows too. Keep the current settings unless the wider effects have been reviewed. The effective Telegram mode must be AI First. A profile grant and a per-idea grant are separate. No automatic permission on upgrade.
+
+Use [the evidence guide](ADVISER_TOOLS.md) before opting in. A plain-English review can incur a classifier call and, when eligible, one adviser request with at most one targeted repair. Each goes through the existing budget reservation and diagnostics. There is no new project background inference. /assessment, /ideashare ID, /idearevoke ID and /assessments ID are local controls. Revocation cannot withdraw an already transmitted request.

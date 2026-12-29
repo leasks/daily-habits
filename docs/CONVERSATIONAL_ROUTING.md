@@ -26,3 +26,9 @@ See [coverage](CAPABILITY_REGISTRY.md), [tool inputs](ADVISER_TOOLS.md), [mock c
 ### Portfolio turns
 
 An idea discussion can offer capture of the displayed message without persisting a project or a commitment. The verifier sees the current instruction, proposed effect and a boolean indication of available context. It does not receive past idea wording or the classifier's tentative estimate. The local handler verifies a delivered target and consumes the discussion offer or checks the current idea revision. In a combined activity and capture, the receipt reports each part. See [Day 13 routing and limits](DAY_THIRTEEN.md).
+
+## 0.13.1 portfolio routing
+
+The classifier receives presence flags and a choice count for recent portfolio subjects. The exact project and idea phrases in a new request resolve locally. A contextual change must agree with the displayed ID, current revision and project association. One origin relationship can accompany a combined log and capture. A valid activity is independent of the separately authorised capture.
+
+A read can select a candidate, request comparison or ask a single specialist for an assessment or development proposal. The separate [idea grant](ADVISER_TOOLS.md) governs any historical wording in that last step. An ordinary recommendation carries no write authority. Use /keepassessment on a delivered, still valid answer to preserve a version in history. Old choices and expired or incomplete deliveries require reselection.

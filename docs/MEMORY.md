@@ -28,3 +28,11 @@ Pending menu choices are scoped to the owner's short-lived turn and sent Telegra
 ## 0.13.0 · Portfolio retention
 
 A speculative offer stores a turn reference. Only a delivered recent offer can supply a previous message for confirmed capture. Ideas retain their original permitted quote and additions separately from conversation retention. Project/idea targets are ID and revision pairs. Restore and Telegram history have distinct lifetimes. See [pilot guide](DAY_THIRTEEN.md).
+
+## 0.13.1 · Context and disclosure
+
+Contextual idea handles carry the idea ID, idea revision, nullable project ID and nullable project revision. Delivery requires a Telegram ID and a finished outbox row. Ordinary continuity lasts two hours, direct replies up to twelve. Reopen old two-field handles after upgrading. The project register is local. Exact references from the current message resolve against the owner’s records.
+
+The per-idea specialist grant lives under a private user preference with the handle, one role and a fresh nonce. It persists across restarts until revoked or made inapplicable. Revocation invalidates the inference fingerprint, including after re-granting. Retained proposals are explicit entries in idea history. Edits preserve prior proposals, which display as stale after a revision change. A current owner estimate survives an extension with a stale marker. Conversation records, AI usage, Telegram, exports and backups have independent retention. Deleting an idea makes its handle unusable. Revoke first to clear the preference as well.
+
+Notification mutes and previous incident assignment IDs also use owner preferences. Never send these private entries to a provider. See [the 0.13.1 handover](../DAY_THIRTEEN_ONE_HANDOVER.md).

@@ -129,3 +129,16 @@ Additional typed tools include overdue, board_review, board_resume, board_previo
 ## 0.13.0 additions
 
 The classifier's fixed read tools add budget, portfolio, backlog, incubator, priorities_review, assess_idea, watchlist, incidents and incident_brief. The last two display local evidence or proposed scope. The incident list refreshes aggregate detections. No read tool approves or launches a job. Semantic writes add create_project, pause_project, resume_project, capture_idea, extend_idea, link_idea and park_idea. Local recovery commands are documented in the [portfolio guide](DAY_THIRTEEN.md). These are handler additions, not new Telegram menu registrations.
+
+## 0.13.1 additions
+
+| Owner intent | Typed capability | Boundary |
+|---|---|---|
+| Open a project or idea | select_project, select_idea | Exact registered name or alias, I-number or unique quoted phrase. Up to three choices |
+| Edit a selected project | project_outcome, project_milestone, project_blocker, project_priority, project_review | Current project revision and independent authorisation |
+| Correct, estimate or advance a selected idea | correct_idea, estimate_idea, stage_idea, park_idea | Delivered idea and project context, verified terms and supported transition |
+| Compare | priorities_review | Local totals and optional scope, route or time filters |
+| Assess or draft | assess_idea, idea_brief | [One approved specialist](ADVISER_TOOLS.md) or explicitly labelled local review |
+| Review a recurring issue | incidents, incident_brief | One displayed incident for conversational draft preview. Use /brief ID vREV otherwise |
+
+Use the [portfolio guide](DAY_THIRTEEN.md) for precise local commands. New handlers preserve the existing menu registration.
