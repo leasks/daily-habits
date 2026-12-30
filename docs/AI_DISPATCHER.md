@@ -1,5 +1,7 @@
 # Conversational dispatch pilot
 
+For 0.15.0 read [the new handover](../DAY_FIFTEEN_HANDOVER.md). The Day 14 instructions below apply to schema 20. Schema 21 adds define_objective, complete_objective and objective_review. A definition is a proposal. The model cannot install a rule or execute its own calculation. Optional related_goal is a reference to a screened, approved candidate. The application chooses the eligible source, applies the rule and renders numbers locally. The existing paid commentary switches can apply to eligible project and frustration receipts. A progress decision takes precedence.
+
 Use [Stephen’s handover](../DAY_FOURTEEN_HANDOVER.md) for the exact installation and rollback steps. Schema 20, services and dependencies stay unchanged.
 
 ## Activation

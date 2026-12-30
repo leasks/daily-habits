@@ -1,5 +1,7 @@
 # Conversational evaluation
 
+Day 15 extends the corpus to 367 prompts. Use `make dispatcher-eval-plan GROUP=objectives SAMPLE=5` or `GROUP=continuity` for offline previews. The new groups use invented questions and pending action/type pairs. Local mail aliases are checked without a model. Use `make objectives-demo` for actual multi-turn persistence, correction, privacy and delivery assertions with mocked HTTP. Selection-only trial scores cannot establish completion accuracy, permission enforcement or live usefulness. The Day 14 measurements below remain historical.
+
 Use `make dispatcher-demo` and `scripts/disposable.sh tests/test_dispatch.py` on a development checkout. These use synthetic updates, PostgreSQL and mocked HTTP. The 253 distinct messages in app/dispatch_cases.py encode an expected operation set, optional minutes, project or adviser and a synthetic context. The corpus integrity check covers every row. Selected rows run as worker cases with injected model choices. Registry, privacy, validation and persistence tests cannot establish the deployed model's language accuracy.
 
 ## Optional operator trial

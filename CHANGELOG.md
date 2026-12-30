@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0 · Day 15 draft
+
+- Add delivered objective decisions, linked daily and weekly results and recalculated progress to the tools dispatcher.
+- Preserve the activity receipt on an optional assessment failure. Offer one decision with the log and retain owner judgement after corrections.
+- Route selected mailbox questions locally. Add opt-in, bounded goal matching and Engineering Manager evidence. No service or budget changes.
+- Add migration 021, restore coverage and a synthetic evaluation extension. See [release notes](DAY_FIFTEEN_HANDOVER.md).
+
 ## 0.13.0 · Day 13 pilot
 
 - Reconcile priced attempts even after validation failure. Preserve unknown exposure and show limiting allowances.
