@@ -28,9 +28,11 @@ def post(monkeypatch):
     return provider
 
 
-def op(kind, quote="", period="", subject="none", adviser="family"):
+def op(kind, quote="", period="", subject="none", adviser="family", authority=None):
     return {
         "kind": kind,
+        "permission": "persist",
+        "authority": quote if authority is None else authority,
         "quote": quote,
         "period": period,
         "subject": subject,
@@ -53,6 +55,10 @@ def opinion(text):
         "reasoning": [{"kind": "programme", "text": text, "references": []}],
         "question": "",
     }
+
+
+def verified(count=1):
+    return mock({"verdicts": ["allow"] * count})
 
 
 def family():
@@ -83,8 +89,18 @@ async def test_transcript(conn, post):
         mock(opinion(ROUTINE)),
         advice("previous"),
         mock(opinion(SHORT)),
-        pick("act", op("goal", subject="previous", adviser="fitness")),
+        pick(
+            "act",
+            op(
+                "goal",
+                authority="Make that my goal",
+                subject="previous",
+                adviser="fitness",
+            ),
+        ),
+        verified(),
         family(),
+        verified(),
         pick("plan", period="tomorrow"),
         pick("meeting_review"),
         pick(
@@ -95,7 +111,11 @@ async def test_transcript(conn, post):
                 subject="first",
             ),
         ),
-        pick("act", op("agree_board", subject="first")),
+        verified(),
+        pick(
+            "act", op("agree_board", authority="Let's agree the plan", subject="first")
+        ),
+        verified(),
         pick("plan", period="this week"),
     ]
 
@@ -195,8 +215,19 @@ async def test_partial_and_followup(conn, post):
         pick(
             "act", op("commitment", "Visit park", "tomorrow"), op("goal", "fabrication")
         ),
-        pick("act", op("move", period="next week", subject="previous")),
-        pick("act", op("complete", subject="previous")),
+        verified(),
+        pick(
+            "act",
+            op(
+                "move",
+                authority="Move that to next week",
+                period="next week",
+                subject="previous",
+            ),
+        ),
+        verified(),
+        pick("act", op("complete", authority="Mark it done", subject="previous")),
+        verified(),
     ]
     reply = await turn(conn, CFG, 1, "Visit park tomorrow and set a goal")
     assert "Commitment saved" in reply and "not saved" in reply
@@ -213,7 +244,7 @@ async def test_failed_write(conn, post, monkeypatch):
         raise psycopg.IntegrityError()
 
     monkeypatch.setattr(activities, "insert", fail)
-    post.side_effect = [family()]
+    post.side_effect = [family(), verified()]
     assert "not saved" in await turn(conn, CFG, 1, FAMILY)
 
 
@@ -289,7 +320,7 @@ async def test_discovery(conn, post):
     assert "achieve" in reply
     with fixture() as restart:
         assert "achieve" in await turn(restart, CFG, 2, "/board resume")
-        post.side_effect = [pick("act", op("answer", "Protect evenings"))]
+        post.side_effect = [pick("act", op("answer", "Protect evenings")), verified()]
         assert "Protect evenings" in await turn(restart, CFG, 3, "Protect evenings")
         with db.transaction(restart, CFG) as c:
             assert not board.objective(c, "strategy")
@@ -302,7 +333,10 @@ async def test_discovery(conn, post):
 
 async def test_dismiss(conn, post):
     await turn(conn, CFG, 1, "/board")
-    post.side_effect = [pick("act", op("dismiss"))]
+    post.side_effect = [
+        pick("act", op("dismiss", authority="Dismiss that")),
+        verified(),
+    ]
     assert "set aside" in await turn(conn, CFG, 2, "Dismiss that")
     with db.transaction(conn, CFG) as c:
         assert memory.pref(c, "discovery:strategy") == "dismiss"
@@ -311,8 +345,14 @@ async def test_dismiss(conn, post):
 async def test_multi(conn, post):
     post.side_effect = [
         pick("act", op("commitment", "Visit park"), op("commitment", "Walk home")),
-        pick("act", op("cancel", subject="previous")),
-        pick("act", op("complete", subject="second")),
+        verified(2),
+        pick("act", op("cancel", authority="Cancel that", subject="previous")),
+        verified(),
+        pick(
+            "act",
+            op("complete", authority="Mark the second one done", subject="second"),
+        ),
+        verified(),
     ]
     reply = await turn(conn, CFG, 1, "Visit park then Walk home")
     assert reply.count("Commitment saved") == 2
@@ -327,7 +367,9 @@ async def test_reminder(conn, post):
     cfg = config(daily_notification_limit=3)
     post.side_effect = [
         family(),
+        verified(),
         pick("act", op("remind", "12:30", "tomorrow", "previous")),
+        verified(),
     ]
     await turn(conn, cfg, 1, FAMILY)
     assert "Reminder set" in await turn(conn, cfg, 2, "Remind me tomorrow at 12:30")
@@ -343,6 +385,7 @@ async def test_combined_timeout(conn, post):
             secondary=["advice"],
             advisers=["family"],
         ),
+        verified(),
         httpx.ReadTimeout("canary"),
     ]
     message = await turn(conn, CFG, 1, "Visit park and suggest an activity")
@@ -360,7 +403,12 @@ async def test_combined_timeout(conn, post):
 
 
 async def test_stale(conn, post):
-    post.side_effect = [family(), pick("act", op("cancel", subject="previous"))]
+    post.side_effect = [
+        family(),
+        verified(),
+        pick("act", op("cancel", authority="Cancel that", subject="previous")),
+        verified(),
+    ]
     await turn(conn, CFG, 1, FAMILY)
     with db.transaction(conn, CFG) as c:
         c.execute("UPDATE commitments SET waiting=true")
@@ -380,7 +428,9 @@ async def test_stale(conn, post):
 async def test_outcome(conn, post, kind, result):
     post.side_effect = [
         pick("act", op("goal", "More time outside")),
-        pick("act", op(kind, subject="previous")),
+        verified(),
+        pick("act", op(kind, subject="previous", authority="Mark that " + result)),
+        verified(),
     ]
     assert "Goal saved" in await turn(conn, CFG, 1, "Make More time outside my goal")
     assert result in await turn(conn, CFG, 2, "Mark that " + result)

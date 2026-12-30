@@ -386,6 +386,8 @@ add("assignments", "Assignments", "auto delegate", "show assignments")
 add("commission", "New assignment", "auto delegate", "prepare a brief")
 add("agents", "Specialist advisers", "insight")
 add("board", "Weekly board meeting", "insight")
+add("new", "Start a fresh conversation")
+add("context", "Show the current conversation topic")
 
 for identifier, spec in ADVISERS.items():
     add(identifier, spec.name)
@@ -433,7 +435,7 @@ def route(text):
 
 def help_text(cfg):
     return (
-        "/goals · /plan next week · /tomorrow · /board review · /why. Try “Make that a commitment”.\n"
+        "Ask an adviser directly or ask how you spent today. /goals · /plan next week · /tomorrow · /board review · /why. Try “Make that a commitment”.\n"
         "/pending · recover unclassified observations. Try “Show me my options”, “Spent the last hour reading” or “Undo that”.\n"
         + "\n".join(
             (cap.handler + " " + cap.parameters).strip() + " · " + cap.description

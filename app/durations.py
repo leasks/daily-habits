@@ -23,15 +23,43 @@ WORDS = {
         1,
     )
 }
-WORDS.update(another=1, fifteen=15, twenty=20, thirty=30, forty=40, ninety=90)
-NUMBER = r"(?:\d+(?:\.\d+)?|an?(?=[ ‑-])|forty[- ]five|" + "|".join(WORDS) + ")"
+WORDS.update(
+    {
+        word: n
+        for n, word in enumerate(
+            [
+                "thirteen",
+                "fourteen",
+                "fifteen",
+                "sixteen",
+                "seventeen",
+                "eighteen",
+                "nineteen",
+            ],
+            13,
+        )
+    }
+)
+TENS = {
+    word: n * 10
+    for n, word in enumerate(
+        ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"],
+        2,
+    )
+}
+ONES = "(?:" + "|".join(list(WORDS)[:9]) + ")"
+SEP = r"(?:\s+|[-‑])"
+SMALL = "(?:(?:" + "|".join(TENS) + ")(?:" + SEP + ONES + ")?|" + "|".join(WORDS) + ")"
+WORDS.update(TENS, another=1)
+NUMBER = rf"(?:\d+(?:\.\d+)?|(?:{ONES}|a){SEP}hundred(?:{SEP}(?:and{SEP})?{SMALL})?|{SMALL}|another|an?(?=[ ‑-]))"
 HOUR = r"(?:hours?|hrs?|h)"
 MINUTE = r"(?:minutes?|mins?|m)"
 GAP = r"[-‑ ]*"
 FRACTION = (
     r"(?-x:(?:half(?: an?)?|(?:a )?quarter(?: of an?)?|three quarters(?: of an?)?))"
 )
-AMOUNT = rf"(?:{NUMBER}{GAP}(?:{HOUR}|{MINUTE})|{FRACTION}{GAP}{HOUR})\b"
+UNIT_GAP = rf"(?:\s+more\s+|{GAP})"
+AMOUNT = rf"(?:{NUMBER}{UNIT_GAP}(?:{HOUR}|{MINUTE})|{FRACTION}{GAP}{HOUR})\b"
 # Only collapse a compound when its units are adjacent. An intervening
 # activity name ("hour reading and ...") must remain a split point.
 COMPLEX = re.compile(
@@ -41,14 +69,14 @@ COMPLEX = re.compile(
         \s+and\s+(?:a\s+)?(?P<part>half|quarter)\b
         |(?:\s+and\s+|\s*,?\s*)(?P<mins>{NUMBER}){GAP}{MINUTE}
     )
-    |(?P<decimal>\d+\.\d+){GAP}(?P<unit>{HOUR}|{MINUTE})
+    |(?P<decimal>\d+\.\d+){UNIT_GAP}(?P<unit>{HOUR}|{MINUTE})
     |(?P<fraction>{FRACTION}){GAP}{HOUR}
 )\b""",
     re.VERBOSE | re.IGNORECASE,
 )
-SIMPLE = re.compile(rf"(?<![\w.])({NUMBER}){GAP}({HOUR}|{MINUTE})\b")
+SIMPLE = re.compile(rf"(?<![\w.])({NUMBER}){UNIT_GAP}({HOUR}|{MINUTE})\b")
 INVALID = re.compile(
-    rf"(?<!\w)(?:[+-]\d+(?:\.\d+)?|[\d.]+\.\.[\d.]*|\d+\.\d+\.[\d.]*|\.\d+|\d+\.|\d+[,/]\d+|\d+\.\s+\d+|\d+\s+\.\d+){GAP}(?:{HOUR}|{MINUTE})\b",
+    rf"(?<!\w)(?:[+-]\d+(?:\.\d+)?|[\d.]+\.\.[\d.]*|\d+\.\d+\.[\d.]*|\.\d+|\d+\.|\d+[,/]\d+|\d+\.\s+\d+|\d+\s+\.\d+){UNIT_GAP}(?:{HOUR}|{MINUTE})\b",
     re.IGNORECASE,
 )
 
@@ -61,8 +89,14 @@ def number(token):
     token = token.lower().replace("-", " ")
     if token in ("a", "an"):
         return Decimal(1)
-    if token == "forty five":
-        return Decimal(45)
+    if re.fullmatch(NUMBER, token) and not token[0].isdigit():
+        total = 0
+        for word in re.split(SEP, token):
+            if word == "hundred":
+                total *= 100
+            elif word != "and":
+                total += 1 if word == "a" else WORDS[word]
+        return Decimal(total)
     if token in WORDS:
         return Decimal(WORDS[token])
     if len(token) > 16:
@@ -121,7 +155,40 @@ def range_minutes(match):
     return f"{low}–{high} minutes"
 
 
+# An unsupported compound must never leave a valid-looking suffix.
+PREFIX = re.compile(
+    rf"\b(?:{'|'.join(w for w in WORDS if w != 'another')}|zero|hundred|thousand|million|point)(?:{SEP}and)?{SEP}$",
+    re.IGNORECASE,
+)
+
+
+def verify_prefix(text, match):
+    if PREFIX.search(text[: match.start()]):
+        raise InvalidDuration("duration_extraction")
+
+
+def minutes_for(match):
+    factor = 60 if match[2].lower().startswith("h") else 1
+    value = int((number(match[1]) * factor).to_integral_value(rounding=ROUND_HALF_UP))
+    if not 0 < value <= 525600:
+        raise InvalidDuration("duration_extraction")
+    return value
+
+
 def normalise(text):
+    for m in SIMPLE.finditer(text.lower()):
+        if not re.search(
+            r"\bbetween (?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) and $",
+            text[: m.start()],
+            re.IGNORECASE,
+        ):
+            verify_prefix(text, m)
+    text = re.sub(
+        rf"\b({NUMBER})\s+more\s+(?=(?:{MINUTE}|{HOUR})\b)",
+        r"\1 ",
+        text,
+        flags=re.IGNORECASE,
+    )
     text = re.sub(
         r"\b(?:another |a )?couple of hours\b",
         "about 120 minutes",

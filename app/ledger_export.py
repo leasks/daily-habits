@@ -311,7 +311,7 @@ def collect(conn, cfg, now):
                 """SELECT id,day,title,category,source_type,
           status,kind,topic,start_at,end_at,minutes,timing_precision,time_window,estimate_start,estimate_end,relation,related_id,
           work_band,work_subset,work_format,useful_minutes,confidence,all_day,enjoyment,perceived_value,delegation,automation,
-          frequency,frustration,opportunity,taxonomy,mapping_source FROM activities WHERE NOT cancelled AND topic!='coaching'
+          frequency,frustration,opportunity,taxonomy,mapping_source,domains FROM activities WHERE NOT cancelled AND topic!='coaching'
           AND source_type IN ('text','voice','calendar','workday') AND (source_type!='workday' OR %s)
           AND (day BETWEEN %s AND %s OR (coalesce(end_at,estimate_end)>%s AND coalesce(start_at,estimate_start)<%s)) ORDER BY day,id""",
                 (
@@ -345,6 +345,14 @@ def collect(conn, cfg, now):
             a.time_window = label(a.time_window) if a.time_window else None
             a.title = label(a.title)
             a.category = label(a.category)
+            # Only fixed domain identifiers for private manual time analysis.
+            from .specialists import REGISTRY
+
+            a.domains = (
+                sorted(set(a.domains) & REGISTRY.keys())
+                if a.source_type in ("text", "voice")
+                else []
+            )
             projected.append(
                 a.model_dump(
                     mode="json",
@@ -366,6 +374,7 @@ def collect(conn, cfg, now):
                         "estimate_end",
                         "relation",
                         "related_id",
+                        "domains",
                         "work_band",
                         "work_subset",
                         "work_format",
@@ -450,6 +459,7 @@ def collect(conn, cfg, now):
             "trials": trials(c, day),
             "jobs": assignments(c, now),
             "inbox": mail_projection(c, cfg, now, day),
+            "portfolio": portfolio_snapshot(c, cfg, day),
             "system": operational(c, cfg, day, now),
         }
 
@@ -468,6 +478,59 @@ def publish(report, path=SNAPSHOT):
             tmp.replace(path)
         finally:
             tmp.unlink(missing_ok=True)
+
+
+def portfolio_snapshot(c, cfg, day):
+    from . import correspondence, friction, portfolio
+
+    return {
+        "friction": [
+            [f"#{r['id']}", str(r["day"]), r["signals"] or "Review observation"]
+            for r in friction.rows(c, day - timedelta(days=6), day)[:8]
+        ],
+        "projects": [
+            [
+                f"P{p['id']} · " + label(p["name"]),
+                p["state"],
+                f"{p['minutes'] if p['minutes'] is not None else 'Unknown'} min · {p['pending']} open ideas · review {p['review_on'] or 'unset'}"
+                + (" · blocked" if p["blocker"] else ""),
+            ]
+            for p in portfolio.projects(c, day)
+        ],
+        "backlog": [
+            [
+                f"I{i['id']} · " + (label(i["name"]) if i["name"] else "Incubator"),
+                i["stage"],
+                i["assessment"]["reason"] if i["assessment"] else "No estimate",
+            ]
+            for i in portfolio.ideas(c)
+        ],
+        "watch": [
+            [
+                f"E{r['id']} · {r['kind']}",
+                str(r["due"] or "Unknown"),
+                "Multiple notices" if r["versions"] > 1 else "Unverified",
+            ]
+            for r in correspondence.watch_rows(c, cfg, day)
+        ],
+        "issues": [
+            [
+                f"R{r['id']} · {r['symptom']}",
+                r["status"],
+                f"{r['occurrences']} failures in {r['sample']} attempts"
+                + (" · assignment linked" if r["job_id"] else ""),
+            ]
+            for r in c.execute(
+                "SELECT * FROM incidents ORDER BY last_seen DESC LIMIT 10"
+            )
+        ],
+        "attention": [
+            [f"A{r['id']}", r["status"], r["feedback"] or r["band"]]
+            for r in c.execute(
+                "SELECT id,status,feedback,band FROM attention WHERE status IN ('READY','SURFACED','SNOOZED') ORDER BY updated_at DESC LIMIT 10"
+            )
+        ],
+    }
 
 
 if __name__ == "__main__":

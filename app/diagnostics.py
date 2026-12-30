@@ -10,6 +10,8 @@ from pydantic import ValidationError
 FIELDS = frozenset(
     [
         "action",
+        "answer",
+        "records",
         "activities",
         "adviser",
         "advisers",
@@ -109,6 +111,7 @@ CODES = frozenset(
         "unsafe_content",
         "unsafe_programme",
         "unsupported_approach",
+        "unsupported_attribution",
         "unsupported_format",
         "unsupported_interpretation",
     ]
@@ -223,9 +226,14 @@ def reject(info, exc):
             else "missing_text"
         )
     elif isinstance(exc, ValidationError):
-        error = exc.errors(
-            include_input=False, include_context=False, include_url=False
-        )[0]
+        error = exc.errors(include_input=False, include_url=False)[0]
+        # Pydantic wraps our own controlled exceptions raised by wire adapters.
+        # Never copy context or error messages to the ledger or repair prompt.
+        rejected = error.get("ctx", {}).get("error")
+        if isinstance(rejected, Rejected):
+            info["stage"] = "adviser_validation"
+            reject(info, rejected)
+            return
         kind = error["type"]
         code = SCHEMA.get(
             kind, "incorrect_type" if kind.endswith("_type") else "schema_mismatch"
@@ -268,6 +276,7 @@ COLUMNS = """created_at,role,model,failure,validated,input_tokens,output_tokens,
 latency_ms,estimated_usd,reserved_usd,diagnostic"""
 ROLES = frozenset(
     [
+        "ack",
         "advice",
         "adviser",
         "ask",
@@ -299,6 +308,10 @@ WHY = {
     "duration_coverage": "Some durations or clock times were left unexplained.",
     "duration_mismatch": "The duration evidence did not match the interpretation.",
     "clarification": "The model requested clarification.",
+    "unsupported_attribution": "The attributed statement did not match the current message.",
+    "missing_reference": "The response omitted required evidence.",
+    "timeout": "The provider timed out.",
+    "http_failure": "The provider request failed.",
     "personal_claim": "A possible unsupported personal claim was flagged.",
     "operation_claim": "The wording appeared to claim an unverified action.",
     "item_too_long": "One section exceeded the character limit.",
@@ -311,7 +324,9 @@ WHY = {
 
 
 def why(c, row, subject):
-    keys = [f"{role}:{row['ref']}" for role in ("semantic", row["route"])]
+    keys = [f"{role}:{row['ref']}" for role in ("semantic", "ack", row["route"])]
+    if subject.get("repair"):
+        keys.append(f"semantic:{row['ref']}:repair")
     keys.extend(subject.get("calls", []))
     scope = subject.get("analysis_scope")
     if scope and scope.get("stamp") and scope.get("role") in ("board", "adviser"):
@@ -329,6 +344,40 @@ def why(c, row, subject):
         (keys,),
     ).fetchall()
     notes = []
+    if subject.get("authority_failure"):
+        notes.append("Write verification blocked · " + subject["authority_failure"])
+    if row["reason"] in (
+        "permission",
+        "budget",
+        "insufficient",
+        "provider_error",
+        "private",
+    ):
+        notes.append(
+            {
+                "permission": "Permission denied.",
+                "budget": "Spending limit reached.",
+                "insufficient": "Insufficient eligible evidence.",
+                "provider_error": "Provider failure.",
+                "private": "Privacy or evidence check blocked sharing.",
+            }[row["reason"]]
+        )
+    if subject.get("tool"):
+        notes.append("Selected tool · " + subject["tool"])
+    if rows:
+        billed = [
+            r for r in rows if row["reason"] != "cache" or r["role"] == "semantic"
+        ]
+        cost = sum(
+            r["estimated_usd"]
+            if r["estimated_usd"] is not None
+            else r["reserved_usd"] or 0
+            for r in billed
+        )
+        notes.append(
+            f"Linked requests · {len(billed)} · estimated or held USD {cost} · "
+            + ", ".join(sorted({model(r["model"]) for r in rows}))
+        )
     if subject.get("screen") in (
         "restricted_input",
         "restricted_taxonomy",
@@ -351,11 +400,11 @@ def why(c, row, subject):
             notes.append("No detailed diagnostic was stored for this call.")
             continue
         code = d.get("reason", "validated")
-        label = "Automatic repair" if d["repair"] else r["role"].title()
+        label = "Automatic repair" if d.get("repair") else "Initial " + r["role"]
         explanation = WHY.get(code, code.replace("_", " ").capitalize() + ".")
-        if d["repair"] and previous.get(d["group"]) == code:
+        if d.get("repair") and previous.get(d.get("group")) == code:
             explanation = "Rejected for the same reason."
-        previous[d["group"]] = code
+        previous[d.get("group")] = code
         field = d.get("field", "")
         if match := re.fullmatch(r"reasoning\.(\d+)\..+", field):
             explanation += f" Section {int(match[1]) + 1}"
@@ -366,9 +415,9 @@ def why(c, row, subject):
             explanation += f" · {d['actual']:,} {unit}, maximum {d['maximum']:,}"
         tokens = r["output_tokens"]
         notes.append(
-            f"{label} · {explanation} · {model(r['model'])} · {tokens if tokens is not None else 'unknown'} output tokens · {d['id']}"
+            f"{label} · {explanation} · {model(r['model'])} · {tokens if tokens is not None else 'unknown'} output tokens · {d.get('id', '—')}"
         )
-    return "\n".join(notes[-4:])
+    return "\n".join(notes[-8:])
 
 
 def report(c, hours=48, role="", reference="", all_calls=False):
@@ -504,3 +553,77 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def repair_instruction(exc, stage):
+    """Only disclose fixed codes, schema paths and numeric limits."""
+    info = {"stage": stage}
+    reject(info, exc)
+    return repair_from_metadata(info)
+
+
+REASONS = (
+    CODES
+    | set(SCHEMA.values())
+    | {
+        "invalid_envelope",
+        "invalid_transcription",
+        "validation_rejected",
+        "invalid_json",
+        "incorrect_type",
+        "schema_mismatch",
+        "empty_response",
+        "refusal",
+        "max_output_tokens",
+        "content_filter",
+        "timeout",
+        "http_failure",
+        "transport_error",
+        "internal_exception",
+    }
+)
+
+
+def repair_from_metadata(meta):
+    """Identical bounded feedback after restart, even with no rejected text."""
+    stage = meta.get("stage")
+    reason = meta.get("reason")
+    info = {
+        "stage": stage
+        if stage
+        in {"schema", "decode", "provider"} | {r + "_validation" for r in ROLES}
+        else "validation",
+        "reason": reason if reason in REASONS else "validation_rejected",
+    }
+    if field := meta.get("field"):
+        info["field"] = path(
+            [
+                int(x) if x.isdecimal() and len(x) <= 4 else x
+                for x in str(field).split(".")
+            ]
+        )
+        if stage == "adviser_validation" and info["field"].startswith("reasoning."):
+            info["wire_field"] = (
+                "records" if info["field"].endswith("references") else "answer"
+            )
+    for key in ("maximum", "actual"):
+        if type(meta.get(key)) is int and 0 <= meta[key] < 2**31:
+            info[key] = meta[key]
+    fix = {
+        "operation_claim": "Only the application confirms execution. Remove claims of actions or inspection.",
+        "unsupported_attribution": "Copy an exact clause of the current question after You reported or omit that attribution.",
+        "personal_claim": "Omit observed figures and history. Leave statistics to the local renderer. State proposals as suggestions.",
+        "invalid_evidence": "Use only available record_options or omit that record.",
+        "unsafe_programme": "Keep general exercises and remove medical or historical assertions.",
+    }.get(
+        reason,
+        "Correct the indicated field to match its required type and permitted values.",
+    )
+    return (
+        "\nCorrect this validation failure "
+        + str(info)
+        + ". "
+        + fix
+        + " Preserve useful advice. Use only listed references or omit the unsupported component. "
+        "Keep within the specified limits and return the full corrected schema."
+    )

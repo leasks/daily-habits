@@ -1088,3 +1088,66 @@ def respond(c, s, day, cfg, old, state, now):
         + value.lower().replace("_", " ")
         + (f" until {due}" if due else "")
     )
+
+
+def watch_rows(c, cfg, day):
+    # Latest incoming candidate in each protected mailbox/thread/sender/category.
+    # Filter closed and snoozed records AFTER ranking so older versions stay hidden.
+    return c.execute(
+        """WITH ranked AS (
+        SELECT f.*,s.subject,row_number() OVER w pos,count(*) OVER w versions
+        FROM follow_ups f JOIN email_sources s USING(user_id,mailbox,source_key)
+        WHERE f.mailbox=ANY(%s) AND NOT s.outbound AND NOT f.withheld AND f.kind=ANY(%s)
+        WINDOW w AS (PARTITION BY f.mailbox,s.sender_key,f.kind,coalesce(f.thread_key,f.source_key)
+        ORDER BY f.stamp DESC,f.id DESC ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING))
+        SELECT * FROM ranked WHERE pos=1 AND status<>ALL(%s) AND (remind IS NULL OR remind<=%s)
+        ORDER BY due NULLS LAST,stamp DESC LIMIT 25""",
+        (
+            mailboxes(cfg),
+            ["delivery", "travel", "arrangement", "renewal", "bill", "school"],
+            list(CLOSED),
+            day,
+        ),
+    ).fetchall()
+
+
+def watchlist(c, cfg, day, cmd):
+    if not mailboxes(cfg):
+        return "No verified personal mailbox available."
+    if cmd == "/mailvolume":
+        rows = c.execute(
+            """SELECT count(*) n,count(*) FILTER(WHERE f.kind='bulk') bulk,
+        count(*) FILTER(WHERE f.status='DISMISSED') dismissed FROM email_sources s
+        LEFT JOIN follow_ups f USING(user_id,mailbox,source_key)
+        WHERE s.mailbox=ANY(%s) AND NOT s.outbound GROUP BY s.mailbox,s.sender_key
+        HAVING count(*)>=3 ORDER BY n DESC LIMIT 8""",
+            (mailboxes(cfg),),
+        )
+        return "Retained sender groups · review manually\n" + (
+            "\n".join(
+                f"{r['n']} messages · {r['bulk']} bulk · {r['dismissed']} dismissed"
+                for r in rows
+            )
+            or "No high volume groups."
+        )
+    lines = ["Watchlist · unverified notices, limited coverage"]
+    for r in watch_rows(c, cfg, day):
+        hint = reconcile(c, r)
+        if (
+            r["kind"] == "delivery"
+            and r["due"]
+            and c.execute(
+                "SELECT 1 FROM activities WHERE source_type='calendar' AND NOT cancelled AND day=%s LIMIT 1",
+                (r["due"],),
+            ).fetchone()
+        ):
+            hint = " · possible conflict, check times"
+        changed = " · multiple notices" if r["versions"] > 1 else ""
+        lines.append(
+            f"E{r['id']} · {r['kind']} · {r['due'] or 'date unknown'} · {r['evidence']}{changed}{hint}"
+        )
+    return (
+        "\n".join(lines)
+        if len(lines) > 1
+        else "No retained watch candidates. Coverage may be incomplete."
+    )

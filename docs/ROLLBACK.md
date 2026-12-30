@@ -1,5 +1,7 @@
 # Recover an upgrade
 
+**0.12.1** · Use the pinned 0.12.1 source driver. Stop paid processing and drain pending messages first. Preserve schema 19. Previous runtimes lack the independent write check and the new private note format. Follow the [controlled rollback steps](../DAY_TWELVE_ONE_HANDOVER.md). Earlier release notes follow.
+
 **0.11.2** · Use the 0.11.2 pinned source for maintenance. Turn off paid paths, revoke temporary wording grants, drain pending messages and take a fresh backup before rotation. Retain schema 18 and user data. Older runtimes lack the new safeguards. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
 
 **0.11.1 review candidate.** Use the 0.11.1 source driver. Roll back code while retaining schema 18 and all user records. Disable new controls and drain pending work first. Older code cannot enforce new review or approval behaviour. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
@@ -50,3 +52,7 @@ For 0.9.0 → 0.8.1 follow [Day 9 recovery](../DAY_NINE_HANDOVER.md). Disable pr
 For 0.9.1 use [the pinned operator guide](../DAY_NINE_ONE_HANDOVER.md) and the 0.9.1 source driver. Disable both new AI switches, scheduling and any new private mapping before reverting. Pick the recorded previous installation, including 0.8.1 directly. Leave the database at schema 14. Older applications cannot enforce or display all newer preferences. Review retained settings and queues before resuming any external processing.
 
 For 0.10.0 use the [Day 10 source driver and recovery procedure](../DAY_TEN_HANDOVER.md). Keep schema 14. Earlier releases ignore ranking feedback, adviser grants and review reminders. Drain outstanding deliveries before switching. Keep external processing off until previous permissions are reviewed. Preserve offline workout files separately.
+
+## Day 14
+
+Set COS_DISPATCH_MODE=legacy in the protected environment and restart the worker for immediate selection rollback. For full code rollback on schema 20, use the reviewed Day 14 driver and [maintenance sequence](../DAY_FOURTEEN_HANDOVER.md). Drain outstanding replies, revoke unwanted grants and preserve optional unit state. Code rollback does not undo writes.

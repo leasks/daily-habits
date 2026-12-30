@@ -138,7 +138,12 @@ async def process(conn, bot):
                     )
                 else:
                     result = menus.callback(c, payload, stamp, cfg, ref, state)
-                if retry := state.pop("_retry", None):
+                if permit := state.pop("_permit", None):
+                    c.execute(
+                        """UPDATE personal_logs SET payload=jsonb_build_object('text',%s::text,'reply',%s::bigint),received=%s WHERE update_id=%s""",
+                        (permit, payload["message_id"], stamp, ref),
+                    )
+                elif retry := state.pop("_retry", None):
                     # Consume the owner callback once. Reuse its update ID through the ordinary async worker.
                     c.execute(
                         "UPDATE personal_logs SET payload=jsonb_build_object('text',%s::text),received=%s WHERE update_id=%s",
@@ -242,8 +247,36 @@ async def process(conn, bot):
                     "UPDATE reply_metrics SET latency_ms=%s WHERE ref=%s",
                     (round(1000 * (monotonic() - started)), str(ref)),
                 )
+                if (
+                    role != "semantic"
+                    or cfg.cos_acknowledgement_mode == "local"
+                    or not c.execute(
+                        "SELECT 1 FROM conversation_turns WHERE ref=%s AND subject->>'ack'='eligible'",
+                        (str(ref),),
+                    ).fetchone()
+                ):
+                    finish_message(c, ref, reply, cfg)
+                    return True
+        if role == "semantic":
+            from . import acknowledgements
+
+            comment, outcome = await acknowledgements.compose(conn, cfg, ref)
+            with db.transaction(conn, cfg) as c:
+                if not c.execute(
+                    "SELECT 1 FROM personal_logs WHERE update_id=%s AND NOT processed FOR UPDATE",
+                    (ref,),
+                ).fetchone():
+                    return True
+                if comment and not acknowledgements.packet(c, cfg, ref):
+                    comment, outcome = "", "private"
+                if comment:
+                    reply += " " + comment
+                c.execute(
+                    "UPDATE conversation_turns SET response=%s,subject=jsonb_set(subject,'{ack}',to_jsonb(%s::text)) WHERE ref=%s",
+                    (reply[:500], outcome, str(ref)),
+                )
                 finish_message(c, ref, reply, cfg)
-                return True
+            return True
         if role in ("chair", "planning"):
             reply, reason, counts, output = await council.complete(
                 conn, cfg, ref, reply
@@ -273,6 +306,13 @@ async def process(conn, bot):
                 and intelligence.mode(c, cfg) == "ai_first"
             ):
                 reply += "\nLocal review only · AI unavailable (" + reason + ")."
+            if role == "adviser":
+                local = c.execute(
+                    "SELECT subject->>'local_productivity' note FROM conversation_turns WHERE ref=%s",
+                    (str(ref),),
+                ).fetchone()
+                if local and local["note"]:
+                    reply += "\n" + local["note"]
             reasoning.persist(
                 c,
                 ref,
@@ -356,6 +396,15 @@ async def synthesise(conn, cfg, row):
     with db.transaction(conn, cfg) as c:
         from . import holidays
 
+        if (
+            role == "proactive"
+            and c.execute(
+                """SELECT 1 FROM conversation_turns t WHERE t.ref=%s AND (t.subject ? 'discretionary' OR EXISTS (
+                SELECT FROM attention a WHERE t.subject->'surface' @> jsonb_build_array(jsonb_build_array(a.id,a.revision)) AND a.source LIKE 'personal:%%'))""",
+                (ref,),
+            ).fetchone()
+        ):
+            return
         if holidays.active(c, now.astimezone(cfg.zone).date())["full_mode"]:
             return
         if intelligence.mode(c, cfg) not in ("smart", "ai_first"):
@@ -489,7 +538,7 @@ async def deliver(conn, bot, stats=None):
                     )
                 ):
                     c.execute("DELETE FROM outbox WHERE id=%s", (row["id"],))
-                    if subject.get("operations"):
+                    if subject.get("operations") or subject.get("logged"):
                         from .chief import summary
 
                         db.queue(

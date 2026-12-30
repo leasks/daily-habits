@@ -40,6 +40,7 @@ def main():
         "command",
         choices=[
             "intelligence",
+            "budget-report",
             "email-verify",
             "email-status",
             "email-report",
@@ -89,6 +90,12 @@ def main():
 
         with db.connect() as conn, db.transaction(conn, cfg) as c:
             print(diagnostic(c, cfg, now, args.arg or "today"))
+        return
+    if cmd == "budget-report":
+        from . import ai
+
+        with db.connect() as conn, db.transaction(conn, cfg, readonly=True) as c:
+            print(ai.reconciliation(c, cfg))
         return
     if cmd == "email-verify":
         from .email_verify import run

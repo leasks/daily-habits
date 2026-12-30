@@ -1,5 +1,7 @@
 # Using AI First in 0.10.2
 
+**0.12.1** · The classifier proposes chief operations. An independent semantic request checks the current instruction before an eligible change can execute. A single ambiguous creation may get a local save prompt. Ordinary logs still use the original classification. Try asking about concurrent learning and training, then check the clock union separately. See [routing](CONVERSATIONAL_ROUTING.md) and the [operator guide](../DAY_TWELVE_ONE_HANDOVER.md).
+
 **0.11.2** · A validated plan for today or tomorrow can produce a dated internal offer. Review it before approving. Recheck /plan tomorrow after acceptance. Multi-day suggestions have no daily approval. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
 
 **0.11.1 review candidate.** Natural planning can invoke a second, independently metered synthesis role. Manual /board can request independent specialist contributions and Chair synthesis. Slash diary views remain local. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
@@ -45,3 +47,5 @@ When the model cannot decide or a request fails, the message is retained under t
 Budget denials require waiting for the UTC daily or monthly rollover or using the local controls. Check verified prices, key presence and mode for disabled or unpriced results. For invalid or uncertain answers, review the original and clarify. Private items cannot be externally retried. An explicit retry or a second Telegram message is a new request. Telegram redelivery of the same update is deduplicated.
 
 [Mapping audit and limitations](SEMANTIC_ROUTING.md) · [installation and rollback](../DAY_TEN_TWO_HANDOVER.md)
+
+In 0.13.1 portfolio edits use the same independent effect verifier. Open a named project or idea before changing it. Check both receipts after a combined log and idea. If a valid activity was saved but the idea was declined, resubmit only the idea. For a wholly pending observation use the existing retry controls. [Portfolio commands and permissions](DAY_THIRTEEN.md) · [specialist packet](ADVISER_TOOLS.md).

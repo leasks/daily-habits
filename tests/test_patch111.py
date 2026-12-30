@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 import test_intelligence as tg
-from test_eleven import FAMILY, QUESTION, SHORT, advice, op, opinion, pick
+from test_eleven import FAMILY, QUESTION, SHORT, advice, op, opinion, pick, verified
 from test_semantic import config, decision, mock, observation
 
 from app import (
@@ -130,6 +130,7 @@ async def test_week(conn, monkeypatch):
     await say(
         "Improve upper body strength",
         pick("act", op("answer", "Improve upper body strength")),
+        verified(),
     )
     assert "Saved" in await say("Yes")
     assert "Improve upper" in await say("/goals")
@@ -138,6 +139,7 @@ async def test_week(conn, monkeypatch):
         pick(
             "act", op("commitment", "activities that are fun for family", "next week")
         ),
+        verified(),
     )
     await say("/profile allow 1 planning")
     await say("/planning family 1")
@@ -145,10 +147,16 @@ async def test_week(conn, monkeypatch):
     await say(
         "Change the first to Spend an afternoon together",
         pick("act", op("amend_board", "Spend an afternoon together", subject="first")),
+        verified(),
     )
     assert "Agreed" in await say(
         "Agree the whole plan",
-        pick("act", op("agree_board") | {"selection": ["whole"]}),
+        pick(
+            "act",
+            op("agree_board", authority="Agree the whole plan")
+            | {"selection": ["whole"]},
+        ),
+        verified(),
     )
     monday = now + timedelta(hours=14)
     with db.transaction(connection, cfg) as c:
@@ -176,7 +184,9 @@ async def test_week(conn, monkeypatch):
         packet["approved"]
     )
     assert "Agreed outcomes" in await say(
-        "That sounds good. Let's go with that.", pick("act", op("agree_day"))
+        "That sounds good. Let's go with that.",
+        pick("act", op("agree_day", authority="That sounds good. Let's go with that.")),
+        verified(),
     )
     with fixture() as restored:
         connection = restored
@@ -237,14 +247,25 @@ async def test_week(conn, monkeypatch):
     assert "playing family games" in await say("/progress")
     assert "Progress recorded" in await say(
         "Yes, count that towards the family commitment.",
-        pick("act", op("progress_yes")),
+        pick(
+            "act",
+            op(
+                "progress_yes",
+                authority="Yes, count that towards the family commitment.",
+            ),
+        ),
+        verified(),
     )
     now += timedelta(days=1)
     with fixture() as fresh:
         connection = fresh
         await say("/board")
         assert "Deferred" in await say(
-            "Defer the second", pick("act", op("defer_board", subject="second"))
+            "Defer the second",
+            pick(
+                "act", op("defer_board", authority="Defer the second", subject="second")
+            ),
+            verified(),
         )
         now += timedelta(days=1)
         assert "unavailable" in await say(
@@ -333,7 +354,8 @@ def test_scope(conn, subject, selection, count):
         state = {}
         board.render(c, CFG, day, m, state)
         operation = semantic.Operation.model_validate(
-            op("agree_board", subject=subject) | {"selection": selection}
+            op("agree_board", authority="Accept the first", subject=subject)
+            | {"selection": selection}
         )
         if count:
             chief.meeting(c, CFG, day, operation, state, {}, "")
@@ -443,7 +465,9 @@ def test_snapshot(conn):
         board.save(c, m)
         state = {}
         board.render(c, CFG, tg.DAY, m, state)
-        first = semantic.Operation.model_validate(op("agree_board", subject="first"))
+        first = semantic.Operation.model_validate(
+            op("agree_board", authority="Accept the first", subject="first")
+        )
         hidden = CFG.model_copy(update={"specialists_disabled": "engineering"})
         with pytest.raises(ValueError):
             chief.meeting(c, hidden, tg.DAY, first, state, {}, "")
@@ -459,7 +483,9 @@ def test_snapshot(conn):
             c,
             CFG,
             tg.DAY,
-            semantic.Operation.model_validate(op("agree_board", subject="previous")),
+            semantic.Operation.model_validate(
+                op("agree_board", authority="Accept the first", subject="previous")
+            ),
             state,
             {},
             "",
@@ -484,9 +510,18 @@ async def test_edit_and_pause(conn, monkeypatch):
     post = AsyncMock(
         side_effect=[
             pick("act", op("goal", "Learn Spanish", adviser="learning")),
+            verified(),
             pick("act", op("amend_goal", "Learn French", subject="first")),
-            pick("act", op("pause_goal", subject="previous")),
-            pick("act", op("resume_goal", subject="first")),
+            verified(),
+            pick(
+                "act", op("pause_goal", authority="Pause that goal", subject="previous")
+            ),
+            verified(),
+            pick(
+                "act",
+                op("resume_goal", authority="Resume the first goal", subject="first"),
+            ),
+            verified(),
         ]
     )
     monkeypatch.setattr(httpx.AsyncClient, "post", post)

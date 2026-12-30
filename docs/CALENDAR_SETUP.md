@@ -50,3 +50,5 @@ sudo journalctl -u aurora-calendar-sync.service -n 15 --no-pager
 Apple Calendar may show subscriptions that the account does not publish via CalDAV. If the calendar is absent from discovery and the provider offers a direct ICS subscription, use sudoedit /etc/aurora/aurora.env to set ICS_SUBSCRIPTION_URL to the original trusted HTTPS feed. A webcal link is upgraded to HTTPS. Use the final feed address without redirects or embedded login credentials. Never share the URL, which may grant access to the calendar. Do not make the calendar public.
 
 This optional single feed is independent of CALENDAR_INCLUDE and CALENDAR_EXCLUDE. Remove its name from the iCloud list to avoid duplicate imports. The same timer retrieves both sources independently every 30 minutes. Run the sync and check the journal as above. Look for the Subscription processed count. Clear the URL to stop fetching. Previously imported plans remain. A provider must publish an explicit cancellation to cancel a plan automatically.
+
+[Day 14 device and calendar feasibility](APPLE_ACTIONS.md) describes a proposed approval flow. This release keeps the live adapters read-only.

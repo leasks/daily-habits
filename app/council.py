@@ -498,11 +498,14 @@ async def complete(conn, cfg, ref, local):
     try:
         try:
             plan = await call(role, data, prompt, Plan, "first")
-        except ValueError:
+        except ValueError as exc:
+            from .diagnostics import repair_instruction
+
             plan = await call(
                 role,
                 data,
                 prompt
+                + repair_instruction(exc, role + "_validation")
                 + " Return a corrected plan using only valid evidence and windows. Omit uncertain blocks.",
                 Plan,
                 "repair",

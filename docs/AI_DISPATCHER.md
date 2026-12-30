@@ -1,0 +1,37 @@
+# Conversational dispatch pilot
+
+Use [Stephen’s handover](../DAY_FOURTEEN_HANDOVER.md) for the exact installation and rollback steps. Schema 20, services and dependencies stay unchanged.
+
+## Activation
+
+In the existing protected environment file, set `COS_DISPATCH_MODE=tools`. The default is `legacy`. The worker reads this at startup. Restart the worker in the maintenance window. Use `/ai` to see the configured dispatcher and effective processing mode. Only AI First uses tool selection. An existing owner preference overrides AI_PROCESSING_MODE. Select `/ai first` only if intended. `/ai local` disables model interpretation. Voice transcription has a separate switch and can still incur cost. Switch the environment setting back to legacy and restart to revert selection without converting records.
+
+Start with local acknowledgements and no new sharing. If the public project name Aurora may be included even when absent from the message, set `COS_PROJECT_LABELS=Aurora`. Separate additional approved names or aliases with commas. A blank list permits only screened names already present in the owner's current message. Choose short, unambiguous labels. This option doesn't approve any idea wording, grant access to a repository or turn an activity label into a registered project.
+
+## Selection and control
+
+The classifier uses the configured classification model or LLM default through ai.request and the Responses JSON schema interface. The provider sees available names grouped by identical parameter shapes, descriptions, a bounded packet and one current message. It returns structured calls and optional wording. The union excludes unregistered operations and extra fields. Dispatch adapters construct the validated data objects used by existing handlers. They never invoke a second intent classifier. Fixed views use the server's own constant. No generated slash command, function path, SQL or script runs.
+
+| Policy | Execution |
+|---|---|
+| read | Existing private owner view or agenda. Local factual text stays local. Some views update selection, refresh local aggregates or propose a plan. |
+| capture | Evidence-checked log or timer. Durations must match whole source spans. An elapsed running timer uses a backdated start and no second activity. |
+| verify | Current owner evidence plus separate AuthorityCheck, followed by revision and policy checks in chief or portfolio. A failed check cannot save the proposal. |
+| confirm | Propose an edit or Incubator save. Use current delivered selection and existing confirmation controls. |
+| consult | Invoke the existing adviser coordinator. Separate feature, context, role, budget and per-idea gates still apply. |
+| dialogue | Ask a focused question or use screened chat. No authority to report business success. |
+
+One log batch can pair with one idea, goal achievement or outstanding review. A linked idea needs a single matching registered activity project and independent link approval before persistence. The owner transaction covers both. Independent operations can have separate receipts. Up to three distinct compatible reports can run together. Other combinations require a simpler request. No arbitrary action chains. A failed model selection or privacy block in the tools path leaves no pending activity. One metered repair is possible for selected quantity, category, completion and timer failures. It cannot change the selected commands. A successful log uses safe wording from the selection or a local receipt. The legacy optional commentary call does not run again.
+
+## Controls and diagnostics
+
+- `/new` starts a fresh subject, fences reusable chat history and retires pending idea capture offers. It doesn't delete saved records or revoke sharing grants. Explicit replies can still identify an earlier delivered turn.
+- `/context` describes the local subject without repeating stored prose. An unrelated personal request can pass a narrow local standalone check after protected mail or work. Use `/new` when in doubt. Explicit replies and ambiguous fragments remain protected.
+- Confirm a discussion with the supplied button or “just capture that”. A proposal uses its original owner turn, expiry of two hours within the same local date, delivered message identifiers and a one-use source key. Reply directly if there are several. Redirection uses the new message for verification. For an unknown project, open it locally with `/portfolio NAME` and restate the idea. No silent Incubator fallback.
+- Ask for an Engineering assessment on an open idea. `IDEA_ADVICE_ENABLED`, `ADVISER_AI_ENABLED`, approved personal context, screened personal questions, enabled specialist and professional questions must all permit it. Use the offered one-time approval to resume. `/assessment` remains local. Use `/idearevoke ID` to withdraw prior grants.
+- Use `/why` immediately after a request. Selection, authority, application receipt, model result and delivery describe different events. Check `/today`, `/backlog`, `/goals` or `/timer` before resubmitting a partial request. Never resubmit an entire combined request just to retry the failed part.
+- Run `make dispatcher-report` as the service user from the installation. It groups retained tool turns over seven days by execution label, with repair counts, first-stage and verification usage, token totals, estimated or held USD and mean latency. Specialist, transcription, planning and chat calls need the ordinary billing report as well. Counts depend on retention. These labels alone cannot establish correctness.
+
+## Known boundaries
+
+The [inventory](CAPABILITY_REGISTRY.md) is the pilot scope. Explicit commands, recovery controls, local family projection and manual pending retries retain their previous paths. Unavailable mail views are omitted. Disabled specialist requests can still be selected to explain the restriction locally. Full project lists, private goal text and promise wording aren't exported for discovery. Projects use at most 16 approved or mentioned labels from the first 100 active rows. Goal and commitment snapshots are bounded to 32 each, running timers to eight. Other subjects use displayed references and local lookup. Topic switching is deliberately conservative. Ongoing effort without a timer counts as confirmed elapsed time and has no new persistent in-progress status. General retrieval is local. Existing synthesis remains available for authorised specialist, planning and conversation paths. A model may still misunderstand intent or omit an action. The response is the record of what actually happened.

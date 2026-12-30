@@ -242,6 +242,31 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "fresh":
+        from .dispatch import fresh
+
+        return fresh(c, state)
+    if key == "capture":
+        from . import dispatch
+
+        return dispatch.confirm(c, cfg, stamp, old, value, state, payload["message_id"])
+    if key == "ideapermit" and old.get("idea_permission"):
+        state["_permit"] = f"/ideaapproval {value} {old['idea_permission']['request']}"
+        return "Checking approval."
+    if key == "timer":
+        from . import owner_controls
+
+        action, ident = value.split()
+        if action == "keep":
+            return "Timer unchanged."
+        if ident not in old.get("versions", {}):
+            return reconcile.STALE
+        return owner_controls.timers(c, cfg, stamp, state, action, ident)
+    if key == "completegoal":
+        from . import owner_controls
+
+        ident, rev = map(int, value.split())
+        return owner_controls.goal(c, day, ident, rev, "achieved", state)
     if key == "ask_minutes":
         from . import sessions
 
@@ -315,6 +340,13 @@ def callback(c, payload, stamp, cfg, ref, state):
         from . import planning
 
         return planning.respond(c, cfg, stamp, "", "/plan " + value, old, state)
+    if key == "choose_idea":
+        from . import portfolio
+
+        choices = old.get("idea_choices", [])
+        if int(value) >= len(choices) or not portfolio.current(c, choices[int(value)]):
+            return portfolio.STALE
+        return portfolio.detail(c, choices[int(value)][0], state)
     if key == "issue":
         from . import attention
 

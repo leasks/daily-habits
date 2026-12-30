@@ -489,3 +489,103 @@ def weekly(rows, day, cfg, proposals):
     if protected:
         lines.append("Protect · " + ", ".join(protected[:5]))
     return "\n".join(lines)
+
+
+def valid_pair(a, b, kind, zone=None):
+    # A run starting yesterday can contain today's listening. Only
+    # relax the calendar-day boundary if its interval actually spans it.
+    if a.day != b.day:
+        left, right = endpoints(b)
+        if (
+            not zone
+            or not left
+            or not right
+            or kind == "after"
+            or not (
+                left < bounds(a.day + timedelta(days=1), zone)
+                and right > bounds(a.day, zone)
+            )
+        ):
+            return False
+    if kind == "inside" and a.minutes and b.minutes and a.minutes > b.minutes:
+        return False
+    if a.start_at and a.end_at and b.start_at and b.end_at:
+        if kind == "inside":
+            return b.start_at <= a.start_at and a.end_at <= b.end_at
+        if kind == "after":
+            return a.start_at >= b.end_at
+        return a.start_at < b.end_at and b.start_at < a.end_at
+    return True
+
+
+def participation(rows, first, last, zone):
+    """Manual domain effort, including concurrent records. Never add it to account().
+
+    Clip positioned evidence before counting. Keep duration-only links unplaced
+    even if their parent has a known start. Do not infer a missing parent's time.
+    """
+
+    lo, hi = bounds(first, zone), bounds(last + timedelta(days=1), zone)
+    by_id = {}
+    for row in window(rows, first, last, zone):
+        if (
+            row.source_type in ("text", "voice")
+            and row.status == "CONFIRMED"
+            and not (row.all_day or row.work_band or row.work_subset)
+            and row.kind in ("activity", "achievement", "reflection", "friction")
+        ):
+            by_id[row.id or id(row)] = row
+
+    result = {}
+    for domain in sorted({d for a in by_id.values() for d in a.domains}):
+        firm, approx, others = [], [], []
+        unplaced = linked = unknown = estimated = effort = stale = shared = 0
+        for a in by_id.values():
+            left, right = endpoints(a)
+            span = (
+                (max(lo, left), min(hi, right))
+                if left and right and left < right
+                else None
+            )
+            if domain not in a.domains:
+                if span:
+                    others.append(span)
+                continue
+            if span:
+                minutes = int((span[1] - span[0]).total_seconds() // 60)
+                (approx if timing_class(a) == "Approximate" else firm).append(span)
+            elif a.minutes is not None:
+                minutes = a.minutes
+                unplaced += minutes
+            else:
+                unknown += 1
+                continue
+            effort += minutes
+            if uncertain(a):
+                estimated += minutes
+            if len(set(a.domains)) > 1:
+                shared += minutes
+            if a.relation:
+                parent = by_id.get(a.related_id)
+                if not parent or not valid_pair(a, parent, a.relation, zone):
+                    stale += 1
+                elif a.relation in ("inside", "overlap"):
+                    linked += minutes
+        clock = union(firm)
+        combined = union(firm + approx)
+        result[domain] = {
+            "effort": effort,
+            "firm": clock,
+            "incremental": combined - clock,
+            "unplaced": unplaced,
+            "estimated_subset": estimated,
+            "unknown_entries": unknown,
+            "linked_effort": linked,
+            "shared_effort": shared,
+            "unverified_links": stale,
+            "internal_overlap": max(0, effort - unplaced - combined),
+            "other_overlap": max(
+                0, combined + union(others) - union(firm + approx + others)
+            ),
+        }
+    return result

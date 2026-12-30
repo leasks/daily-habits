@@ -1,5 +1,7 @@
 # Reviewed upgrades
 
+**0.12.0 candidate** · Use the [controlled Ubuntu upgrade](../DAY_TWELVE_HANDOVER.md). Keep the managed environment and PostgreSQL identity. Do not rerun setup or bind. [Day 12 guide](../DAY_TWELVE_HANDOVER.md). Earlier release notes follow.
+
 **0.11.2** · Use the exact 0.11.2 executable in the handover. The source and remote target must match. Upgrade from schema 16, 17 or 18 without intermediate installations. Check the separate manifest before rotation. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
 
 **0.11.1 review candidate.** The source driver and remote executable must both be the reviewed 0.11.1 pin. Keep the planning and council settings disabled during maintenance. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
@@ -39,3 +41,5 @@ Use [Day 6.1.2](../DAY_SIX_ONE_TWO_HANDOVER.md) from a managed 0.6.1.1 host. The
 After the core upgrade, compare the optional installation from the reviewed checkout with make builder-check-update. If installed, update separately with make builder-upgrade and verify isolation before reactivating. Authentication material remains outside the release and PostgreSQL backup. Revoke pending approvals before switching versions or billing methods. Missing mode defaults to disabled even on a previously enabled API host.
 
 For 0.7.0 use the [pinned Day 7 procedure](../DAY_SEVEN_HANDOVER.md). Stop Ledger and its independent refresh units before rotation. The reviewed manifest stages inactive templates and static assets. The operator installs the optional units separately.
+
+For managed 0.13.3 to 0.14.0 use the [Day 14 pin, backup and rehearsal](../DAY_FOURTEEN_HANDOVER.md). Schema 20 and required dependencies remain unchanged. Do not use the old driver to stage a newer release.

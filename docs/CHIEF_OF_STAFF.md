@@ -1,5 +1,7 @@
 # Chief of Staff · 0.11.2 candidate
 
+**0.12.1** · Read [conversational routing](CONVERSATIONAL_ROUTING.md) and [direct answers and tools](ADVISER_TOOLS.md). The older Perspective limits below apply to earlier contracts. Use make reliability-demo and make conversational-chief-demo offline. See the [operator guide](../DAY_TWELVE_ONE_HANDOVER.md).
+
 Start with the [owner guide and pin](../DAY_ELEVEN_TWO_HANDOVER.md). The offline transcript runs with `make chief-of-staff-demo`. It drives the real inbox and worker with synthetic inputs, a deterministic HTTP substitute and disposable PostgreSQL. The previous inbox demonstration remains available as `make email-intelligence-demo`.
 
 ## What happens to a message
@@ -49,3 +51,7 @@ The board has a single discovery question, a recent domain suppression period an
 6. /board reconsider runs a fresh authorised council and Chair within the remaining priority capacity. The meeting preserves non-proposed decisions and an outstanding discovery question. Up to six earlier versions remain in its history. Opening the normal board resumes the current meeting.
 
 Historical adviser measurements use a record component that selects a permitted metric. The application supplies the number. Generated proposals and questions remain screened language. The guard can reject useful prose or miss misleading assertions. Only a verified receipt or direct read of the record establishes a write.
+
+The [Day 13 portfolio](DAY_THIRTEEN.md) adds project and idea references, estimate comparisons and local board counts. It does not grant the council access to idea text or permission to commission work.
+
+In 0.13.1 the board can add one local discussion question outside the priority list. Open technical incidents come first when engineering is visible, followed by a blocked or review-due project, then a captured idea. The project prompt can show recorded monthly minutes. A suggestion never edits a priority. Portfolio content remains outside council inference. [Attention settings and feedback](DAY_THIRTEEN.md) describe separate optional interruptions.

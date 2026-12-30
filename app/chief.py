@@ -216,6 +216,8 @@ def bind(c, state, rows):
 
 def summary(subject):
     # Safe to send after revocation. No derived text, personal data or provider content.
+    if subject.get("logged") and subject.get("ids"):
+        return "Activity recorded."
     return "\n".join(
         f"{item['kind'].replace('_', ' ').title()} · {item['outcome']}"
         for item in subject.get("operations", [])
@@ -228,8 +230,46 @@ def write(c, cfg, now, out, op, key, old, state):
     day = now.astimezone(cfg.zone).date()
     title = op.quote.strip()
     kind = op.kind
-    if title and (title not in out.message or len(title) > 450):
+    from .semantic import authorised_quote
+
+    if not authorised_quote(op, out.message) or out.verdict(op) != "allow":
         raise ValueError
+    if kind in ("undo_activity", "forget_preference"):
+        if len(out.decision.operations) != 1 or title or op.period:
+            raise ValueError
+        if kind == "undo_activity":
+            event = buttons.latest(c)
+            if (
+                op.subject != "previous"
+                or not event
+                or not old.get("versions")
+                or old.get("ids") != [event["activity_id"]]
+                or not buttons.current(c, old)
+            ):
+                raise ValueError
+            line = activities.undo(c)
+            if not c.execute(
+                "SELECT 1 FROM activity_events WHERE id=%s AND undone", (event["id"],)
+            ).fetchone():
+                raise ValueError
+            return event["activity_id"], line, "completed"
+        targets = old.get("memory_targets", [])
+        idx = INDEX.get(
+            op.subject, 0 if op.subject == "previous" and len(targets) == 1 else -1
+        )
+        if not 0 <= idx < len(targets):
+            raise ValueError
+        ident, revision = targets[idx]
+        if not c.execute(
+            "SELECT 1 FROM knowledge WHERE id=%s AND revision=%s AND kind='preference'",
+            (ident, revision),
+        ).fetchone():
+            raise ValueError
+        return (
+            ident,
+            memory.manage(c, cfg, day, f"/forget {ident}", old, state),
+            "pending",
+        )
     if kind.startswith("progress_"):
         from . import followthrough
 
@@ -255,40 +295,73 @@ def write(c, cfg, now, out, op, key, old, state):
             raise ValueError
         state["goal_targets"] = [[gid, row["revision"]]]
         return gid, "Goal revised · " + row["content"], "completed"
-    if kind == "resume_goal":
-        targets = old.get("goal_targets", [])
-        idx = INDEX.get(op.subject, -1)
-        if not 0 <= idx < len(targets) or not targets[idx]:
+    if kind in (
+        "resume_goal",
+        "reopen_goal",
+        "pause_goal",
+        "achieve_goal",
+        "abandon_goal",
+    ):
+        import re
+
+        from . import owner_controls
+
+        if op.period and op.period != "today":
             raise ValueError
-        gid, rev = targets[idx]
-        if not c.execute(
-            "UPDATE knowledge SET active=true,goal_outcome=NULL,revision=revision+1,shareable=false WHERE id=%s AND revision=%s AND goal_outcome='paused' AND (expires IS NULL OR expires>=%s) RETURNING id",
-            (gid, rev, day),
-        ).fetchone():
-            raise ValueError
-        return gid, "Goal resumed. Check /goals.", "completed"
-    if kind in ("pause_goal", "abandon_goal", "achieve_goal"):
         targets = old.get("goal_targets", [])
         idx = INDEX.get(
             op.subject, 0 if op.subject == "previous" and len(targets) == 1 else -1
         )
-        if not 0 <= idx < len(targets) or not targets[idx] or op.period:
+        target = targets[idx] if 0 <= idx < len(targets) else None
+        explicit = re.findall(r"\bgoal\s+#?(\d{1,18})\b", out.message, re.IGNORECASE)
+        if len(explicit) > 1 or (
+            explicit
+            and (
+                explicit[0] not in op.authority
+                or title
+                and title not in (explicit[0], "goal " + explicit[0])
+            )
+        ):
             raise ValueError
-        gid, revision = targets[idx]
-        result = {
-            "pause_goal": "paused",
+        if explicit or title:
+            label = explicit[0] if explicit else title
+            if label.isdigit() and not explicit:
+                raise ValueError
+            rows = c.execute(
+                """SELECT id,revision FROM knowledge WHERE kind='goal' AND CASE WHEN %s THEN id::text=%s ELSE strpos(lower(content),lower(%s))>0 END LIMIT 2""",
+                (bool(explicit), label, label),
+            ).fetchall()
+            if len(rows) != 1:
+                return (
+                    None,
+                    "Which goal? Check /goals and give the goal number.",
+                    "clarify",
+                )
+            named = [rows[0]["id"], rows[0]["revision"]]
+            if (op.subject != "none" and target != named) or any(
+                t and t[0] == named[0] and t != named for t in targets
+            ):
+                raise ValueError
+            target = named
+        if not target:
+            return None, "Which goal? Check /goals and give the goal number.", "clarify"
+        action = {
             "achieve_goal": "achieved",
+            "pause_goal": "paused",
             "abandon_goal": "abandoned",
-        }[kind]
-        verified = c.execute(
-            """UPDATE knowledge SET active=false,shareable=false,revision=revision+1,goal_outcome=%s
-            WHERE id=%s AND revision=%s AND kind='goal' AND active AND confidence='confirmed' AND (expires IS NULL OR expires>=%s)
-            RETURNING content,goal_outcome""",
-            (result, gid, revision, day),
-        ).fetchone()
-        if not verified or verified["goal_outcome"] != result:
+        }.get(kind, "reopened")
+        if (
+            kind == "resume_goal"
+            and not c.execute(
+                "SELECT 1 FROM knowledge WHERE id=%s AND goal_outcome='paused'",
+                (target[0],),
+            ).fetchone()
+        ):
             raise ValueError
-        return gid, f"Goal {result} · " + verified["content"], "completed"
+        line = owner_controls.goal(c, day, *target, action, state)
+        if kind == "resume_goal":
+            line = line.replace("Goal reopened", "Goal resumed")
+        return target[0], line, "completed" if state.get("goal_targets") else "clarify"
     if kind in ("commitment", "goal"):
         if op.subject != "none":
             scope = old.get("analysis_scope")
@@ -372,6 +445,8 @@ def write(c, cfg, now, out, op, key, old, state):
         ) != (title, start, end, review, domain):
             raise ValueError
         span = f"{start:%d %b}–{end:%d %b}" if end else "flexible"
+        if domain == "family":
+            state["family_question"] = aid
         question = (
             " What would make that time together fun?" if domain == "family" else ""
         )
@@ -528,6 +603,43 @@ def execute(c, cfg, now, out, ref, old, state):
     for i, op in enumerate(out.decision.operations):
         key = f"{ref}:chief:{i}"
         draft = {}
+        verdict = out.verdict(op)
+        if verdict in ("consult", "confirm"):
+            state["operations"].append(
+                {
+                    "request": str(ref),
+                    "key": key,
+                    "kind": op.kind,
+                    "outcome": verdict,
+                    "record": None,
+                }
+            )
+            if (
+                verdict == "confirm"
+                and len(out.decision.operations) == 1
+                and op.subject == "none"
+                and op.kind in ("goal", "commitment")
+                and op.quote.strip()
+            ):
+                state["write_offer"] = [
+                    str(ref),
+                    str(now.astimezone(cfg.zone).date()),
+                    op.model_dump()
+                    | {
+                        "adviser": op.adviser
+                        or next(iter(out.decision.advisers), "strategy")
+                    },
+                ]
+                lines.append(
+                    f"Would you also like to save “{op.quote}” as a {op.kind}"
+                    + (f" for {op.period}" if op.period else "")
+                    + "? Reply yes or no."
+                )
+            elif verdict == "confirm":
+                lines.append(
+                    "Nothing changed. Please specify the exact change you want."
+                )
+            continue
         try:
             with c.transaction():
                 record, line, status = write(c, cfg, now, out, op, key, old, draft)
@@ -561,6 +673,8 @@ def execute(c, cfg, now, out, ref, old, state):
                 key=lambda r: ids.index(r["id"]),
             ),
         )
+    if not lines and state["operations"]:
+        return ""
     return "\n".join(lines) or "Nothing saved. Please specify the action and date."
 
 

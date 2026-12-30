@@ -88,7 +88,7 @@ def duration(text):
         return None
     match = durations.SIMPLE.search(timing.AGO.sub("", text))
     if match:
-        return int(durations.number(match[1])) * (60 if match[2].startswith("h") else 1)
+        return durations.minutes_for(match)
 
 
 def relative(text, today):

@@ -37,3 +37,5 @@ Open **http://127.0.0.1:8787/** locally or through the [SSH tunnel](LEDGER_INSTA
 The original leasks/aurora-ledger at df82d2a used React and Vite to simulate a task list against energy and focus limits. Its useful idea was a short recommendation next to evidence. This implementation keeps that focus and draws on real activity records. A simulated score, editable sliders and a second task store would undermine read-only reporting. No code or assets were taken from the old project.
 
 FastAPI renders accessible HTML with native links, forms and expandable sections. The chart, illustration, icons and CSS are local. No JavaScript, frontend compiler, Node runtime, remote fonts or external analytics. There is no new subscription. A separate two-minute timer trades a little freshness for a web process without database permissions.
+
+The read-only [portfolio page](DAY_THIRTEEN.md#mail-and-ledger) is available under /portfolio in 0.13.0. Refresh the snapshot before checking a permission change. It contains project labels and reference-level summaries only. No new account or endpoint for writes.

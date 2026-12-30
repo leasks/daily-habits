@@ -1,5 +1,7 @@
 # Semantic routing audit · 0.10.2
 
+**0.12.0 candidate** · See [conversation routing](CONVERSATIONAL_ROUTING.md) and [view coverage](CAPABILITY_REGISTRY.md). Operations now carry permission and the current authorising clause. A question can be a consultation without an operation. [Day 12 guide](../DAY_TWELVE_HANDOVER.md). Earlier release notes follow.
+
 **0.11.2** · A restricted family request can be projected to fixed general concepts or refused locally. No residual name or address span is copied into that projection. Day approvals require a current delivered day offer. Weekly selections use their own revision. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
 
 **0.11.1 review candidate.** Operation.selection contains displayed ordinals, or whole for explicit whole-plan approval. Previous needs one identified proposal. Board, goal and commitment references are checked locally. The orchestration routes are planning and chair. See [current operating instructions](../DAY_ELEVEN_ONE_HANDOVER.md) and [scope and limits](CHIEF_OF_STAFF.md). Earlier release notes below apply to their respective versions.
