@@ -118,7 +118,7 @@ def test_incompatible_schema_stops_recovery(monkeypatch):
     monkeypatch.setattr(release, "run", Mock())
     monkeypatch.setattr(release, "install", install)
     monkeypatch.setattr(release, "health", Mock(side_effect=RuntimeError))
-    monkeypatch.setattr(release, "psql", lambda _: "21")
+    monkeypatch.setattr(release, "psql", lambda _: "22")
     with pytest.raises(RuntimeError, match="Unexpected database schema"):
         release.rotate("new", "old", ["aurora.service"], True)
     install.assert_called_once_with("new")
@@ -140,6 +140,7 @@ def test_incompatible_schema_stops_recovery(monkeypatch):
         (18, 18),
         (19, 19),
         (20, 20),
+        (21, 21),
     ],
 )
 def test_release_health_for_compatible_snapshot(
@@ -181,6 +182,7 @@ def test_release_health_for_compatible_snapshot(
         "0.13.1",
         "0.13.2",
         "0.13.3",
+        "0.14.0",
     ],
 )
 def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
@@ -190,7 +192,7 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
     release.copy_release(root, live)
     schema = (
         20
-        if base in ("0.13.0", "0.13.1", "0.13.2", "0.13.3")
+        if base in ("0.13.0", "0.13.1", "0.13.2", "0.13.3", "0.14.0")
         else 19
         if base in ("0.11.2.1", "0.12.0", "0.12.1")
         else 18
@@ -250,8 +252,8 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
                 assert release.files(live) == prior
         release.apply(args)
         assert release.files(live) == release.files(root)
-        assert release.version().split()[1] == "0.14.0"
-        monkeypatch.setattr(release, "checks", lambda _: 20)
+        assert release.version().split()[1] == "0.15.0"
+        monkeypatch.setattr(release, "checks", lambda _: 21)
         release.apply([])
         assert prior == release.files(live)
         assert release.version().split()[1] == base
