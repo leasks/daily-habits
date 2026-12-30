@@ -42,6 +42,8 @@ def save(c, cfg, ref, source, rows, state, private=False, items=None):
             a.related_id = ids[-1]
         if not insert(c, a, cfg):
             raise ValueError("duplicate source")
+        if items and items[i].completion == "ongoing" and a.kind == "activity":
+            c.execute("UPDATE activities SET ongoing_effort=true WHERE id=%s", (a.id,))
         if private:
             c.execute("UPDATE activities SET ai_excluded=true WHERE id=%s", (a.id,))
             c.execute("DELETE FROM interpretation_queue WHERE activity_id=%s", (a.id,))
@@ -483,6 +485,14 @@ def advise(c, cfg, day, out, old, state):
         review = (
             f"{minutes} recorded minutes. Coverage may be partial. Time alone cannot establish outcomes.\n"
             + friction.report(c, first, last, 3)
+        )
+        from . import holidays, objectives
+
+        review += (
+            "\nLocal priorities · model access may be limited. "
+            + ("On leave. " if holidays.active(c, last)["away"] else "")
+            + "Rest, family and learning can count too.\n"
+            + objectives.review(c, cfg, last, limit=4)
         )
         state["tool"] = "productivity"
         if "strategy" not in keys or not specialists.enabled(cfg, "strategy"):

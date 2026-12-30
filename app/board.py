@@ -300,6 +300,21 @@ def render(c, cfg, day, m, state=None, *, review=False):
     from .chief import review as monitor
 
     lines.extend(monitor(c, cfg, day))
+    from . import objectives
+
+    if state is not None and not review:
+        summary = objectives.review(c, cfg, day, allowed, 3)
+        if not summary.startswith("No eligible"):
+            lines.append("Local progress\n" + summary)
+        if (
+            not m.get("question")
+            and not state.get("objective_pending")
+            and (
+                question := objectives.ask_measure(c, cfg, day, state, allowed=allowed)
+                or objectives.weekly_suggestion(c, cfg, day, state, allowed)
+            )
+        ):
+            lines.append(question.strip())
     if achieved := owner_controls.achievements(c, day):
         lines.append(
             f"Goal achievements · {len(achieved)} recently recorded · /achievements"

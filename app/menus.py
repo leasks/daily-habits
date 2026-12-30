@@ -242,6 +242,10 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "objective":
+        from . import objectives
+
+        return objectives.decide(c, cfg, day, old, state, value)
     if key == "fresh":
         from .dispatch import fresh
 

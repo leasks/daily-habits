@@ -21,6 +21,10 @@ SYNTHETIC = Settings(telegram_user_id=1001)
 
 
 def fixture(context, text):
+    from . import correspondence
+
+    if correspondence.local_read(text):
+        return "local_mail"
     if context == "offer" and dispatch.bound(text, {"idea_offer": "trial"}):
         return "cancel" if dispatch.answer(text) in dispatch.NO else "confirm"
     if (
@@ -30,6 +34,16 @@ def fixture(context, text):
     ):
         return "private"
     return {
+        **(
+            {
+                "pending_objective": {
+                    "action": "complete" if context == "completion" else "define",
+                    "choices": [[1, "daily"], [2, "weekly"]],
+                }
+            }
+            if context in ("completion", "measurement")
+            else {}
+        ),
         "input": text,
         "local_time": STAMP.isoformat(),
         "timezone": "UTC",

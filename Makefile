@@ -221,3 +221,9 @@ dispatcher-eval-plan:
 	@$(PY) -m app.dispatch_eval plan
 dispatcher-eval:
 	@$(PY) -m app.dispatch_eval live
+
+.PHONY: objectives-demo objectives-report
+objectives-demo:
+	@PGOPTIONS='-c client_min_messages=warning' scripts/disposable.sh tests/test_objectives.py -s
+objectives-report:
+	@$(PY) -m app.objectives

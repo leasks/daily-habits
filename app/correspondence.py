@@ -624,6 +624,8 @@ def items(c, cfg, day, mode="email"):
             for r in rows
             if r["due"] and start <= r["due"] < start + timedelta(days=7)
         ]
+    if mode == "deliveries":
+        return [r for r in rows if r["kind"] == "delivery"]
     if mode == "renewal":
         return [r for r in rows if r["kind"] in ("renewal", "bill")]
     if mode == "important":
@@ -823,6 +825,17 @@ def preferences(c, s, day):
     return "Which exact sender, domain or category? Try /emailpreferences category football important."
 
 
+# Exact local read aliases. Never forward residual user text or infer write authority.
+def local_read(text):
+    return {
+        "anything need my attention from email": "/email important",
+        "have i got any important emails": "/email important",
+        "do i owe anyone a reply": "/email respond",
+        "are there any deliveries coming": "/email deliveries",
+        "show me my outstanding email follow-ups": "/email followups",
+    }.get(" ".join(text.lower().split()).rstrip(".?!"))
+
+
 def respond(c, s, day, cfg, old, state, now):
     from . import email_report as stats
     from .buttons import add
@@ -850,7 +863,7 @@ def respond(c, s, day, cfg, old, state, now):
     page = 0
     mode = None
     if found := re.fullmatch(
-        r"/email (important|recent|waiting|commitments|email|respond|holiday|today|renewal|weekend|next|followups|promises)(?: (\d{1,5}))?",
+        r"/email (deliveries|important|recent|waiting|commitments|email|respond|holiday|today|renewal|weekend|next|followups|promises)(?: (\d{1,5}))?",
         s,
     ):
         mode = found[1]

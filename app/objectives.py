@@ -1,0 +1,1150 @@
+"""Local objective projections, measured evidence and delivered decisions."""
+
+import re
+import secrets
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Literal
+
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict
+
+from . import (
+    board,
+    buttons,
+    holidays,
+    memory,
+    owner_controls,
+    participation,
+    planning,
+    reasoning,
+)
+
+DAY = timedelta(days=1)
+STALE = "That choice has changed or expired. Check /outcomes."
+
+
+class Proposal(BaseModel):
+    """Untrusted model output. Only an owner-approved preview installs a rule."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    scope: Literal["daily", "weekly", "goal", "existing"]
+    quote: str
+    adviser: Literal["fitness", "learning", "family", "strategy", "engineering", "work"]
+    measure: Literal[
+        "baseline",
+        "count",
+        "frequency",
+        "minutes",
+        "cumulative",
+        "consecutive",
+        "qualifying",
+        "milestone",
+        "owner",
+        "subjective",
+        "later",
+        "never",
+        "unclear",
+    ]
+    evidence: Literal["strength", "run", "project", "owner"]
+    threshold: int | None
+    periods: int | None
+    start: str | None
+    end: str | None
+    project_name: str | None
+    trial_id: int | None
+    parent: str | None
+    automatic: bool
+    exclude_leave: bool
+
+
+@dataclass
+class Target:
+    key: str
+    rev: str
+    title: str
+    adviser: str
+    first: date | None = None
+    done: bool = False
+    rule: dict | None = None
+
+    @property
+    def version(self):
+        return self.rule["version"] if self.rule else 0
+
+    @property
+    def stamp(self):
+        return [self.key, self.rev, self.version]
+
+    @property
+    def kind(self):
+        return self.key.split(":")[0]
+
+
+def week(cfg, day):
+    return date.fromisoformat(board.start(cfg, day))
+
+
+def daily_key(day, i, v):
+    identity = v.get("outcome_id") or f"{i}:" + reasoning.digest(v["title"])[:12]
+    return f"daily:{day}:{identity}"
+
+
+def targets(c, cfg, day, history=False):
+    start = week(cfg, day)
+    items = []
+    for row in c.execute(
+        """SELECT * FROM knowledge WHERE kind='goal' AND confidence='confirmed'
+        AND (expires IS NULL OR expires>=%s) AND (active OR (%s AND goal_outcome='achieved'))
+        ORDER BY active DESC,id DESC LIMIT 100""",
+        (day, history),
+    ).fetchall():
+        items.append(
+            Target(
+                f"goal:{row['id']}",
+                str(row["revision"]),
+                row["content"],
+                row["adviser"] or "strategy",
+                done=not row["active"],
+            )
+        )
+    for row in c.execute(
+        "SELECT * FROM daily_plans WHERE accepted AND day BETWEEN %s AND %s ORDER BY day DESC",
+        (start if history else day, day),
+    ).fetchall():
+        for i, v in enumerate(row["outcomes"]):
+            if v["status"] in ("open", "partial") or history and v["status"] == "done":
+                items.append(
+                    Target(
+                        daily_key(row["day"], i, v),
+                        str(row["revision"]),
+                        v["title"],
+                        v.get("adviser", "strategy"),
+                        row["day"],
+                        v["status"] == "done",
+                    )
+                )
+    for row in c.execute(
+        "SELECT * FROM weekly_outcomes WHERE week=%s AND (status='open' OR (%s AND status='done')) ORDER BY id",
+        (start, history),
+    ).fetchall():
+        items.append(
+            Target(
+                f"weekly:{row['id']}",
+                str(row["revision"]),
+                row["title"],
+                row["adviser"],
+                start,
+                row["status"] == "done",
+            )
+        )
+    m = board.current(c, cfg, day)
+    if m and m["week"] == str(start):
+        allowed = board.visible(c, cfg, day)
+        for i, v in enumerate(m["choices"]):
+            if v["key"] in allowed and (
+                v["status"] in ("accepted", "in progress")
+                or history
+                and v["status"] == "completed"
+            ):
+                items.append(
+                    Target(
+                        f"board:{start}:{i}:" + reasoning.digest(v["text"])[:12],
+                        str(m["revision"]),
+                        v["text"],
+                        v["key"],
+                        start,
+                        v["status"] == "completed",
+                    )
+                )
+    rules = {
+        r["target"]: r
+        for r in c.execute(
+            "SELECT DISTINCT ON(target) * FROM objective_rules WHERE target=ANY(%s) ORDER BY target,version DESC",
+            ([t.key for t in items],),
+        ).fetchall()
+    }
+    for t in items:
+        r = rules.get(t.key)
+        if r and (
+            t.kind == "daily"
+            or r["subject_revision"] == t.rev
+            or t.done
+            and int(r["subject_revision"]) + 1 == int(t.rev)
+        ):
+            t.rule = r
+    return sorted(items, key=lambda t: (t.done, t.kind == "goal"))
+
+
+def observations(c, first, last):
+    return c.execute(
+        """SELECT *,xmin::text AS rev FROM activities WHERE day BETWEEN %s AND %s
+        AND status='CONFIRMED' AND NOT cancelled AND kind IN ('activity','friction','achievement')
+        AND source_type IN ('text','voice') AND NOT ongoing_effort AND (related_id IS NULL OR relation='after') ORDER BY day,start_at,id""",
+        (first, last),
+    ).fetchall()
+
+
+def qualifies(a, r, project=None):
+    if a["kind"] == "friction":
+        return False
+    if r["evidence"] == "project":
+        return bool(project and a["project"] and a["project"].casefold() in project)
+    text = a["title"].casefold()
+    if participation.NON_PARTICIPATION.search(text) or re.search(
+        r"\b(read(?:ing)?|about|listen\w*|research\w*|video|tutorial|not|never|would|if)\b",
+        text,
+    ):
+        return False
+    if a.get("mapping_source") == "owner" and a.get("category") != participation.HEALTH:
+        return False
+    sport = a["participation"] or participation.classify(text)
+    if r["evidence"] == "run":
+        return sport == "run" and participation.classify(text) == "run"
+    return bool(
+        r["evidence"] == "strength"
+        and sport in ("gym", None)
+        and re.search(
+            r"\b(strength (?:session|training|workout)|dumbbell exercises|weightlifting|upper body workout)\b",
+            text,
+        )
+    )
+
+
+def calculate(c, cfg, t, day):
+    r = t.rule
+    if r and r["measure"] == "baseline":
+        from . import measurement
+
+        trial = c.execute(
+            "SELECT * FROM experiments WHERE id=%s", (r["trial_id"],)
+        ).fetchone()
+        if trial and trial["measurement"] and trial["measurement"]["verified"]:
+            return {}, False, measurement.current(c, trial, day)
+        return {}, False, "Awaiting owner-verified baseline comparison"
+    if not r or not r["threshold"]:
+        return (
+            {},
+            False,
+            ("Owner assessment · " + r["measure"]) if r else "Awaiting measurement",
+        )
+    first = r["first_day"]
+    last = min(day, r["last_day"] or day)
+    measure = r["measure"]
+    timed = measure in ("minutes", "cumulative")
+    grouped = measure in ("frequency", "minutes", "consecutive", "qualifying")
+    current = week(cfg, last)
+    if grouped and not r["periods"]:
+        first = max(first, current)
+    excluded = {
+        v["activity_id"]
+        for v in c.execute(
+            "SELECT activity_id FROM objective_links WHERE target=%s AND rule_version=%s AND decision IN ('reject','undo')",
+            (t.key, t.version),
+        ).fetchall()
+    }
+    project = None
+    if r["project_id"]:
+        p = c.execute(
+            "SELECT name,aliases FROM projects WHERE id=%s", (r["project_id"],)
+        ).fetchone()
+        if p:
+            project = {v.casefold() for v in [p["name"], *p["aliases"]]}
+    contributions = {}
+    totals = Counter()
+    until = None
+    for a in observations(c, first, last):
+        if (
+            a["id"] <= r["activity_floor"]
+            or a["id"] in excluded
+            or not qualifies(a, r, project)
+        ):
+            continue
+        if r["exclude_leave"] and holidays.active(c, a["day"])["away"]:
+            continue
+        if a["relation"] in ("inside", "overlap"):
+            continue
+        if timed and (
+            not a["minutes"]
+            or a["confidence"] == "estimated"
+            or a["estimate_start"]
+            or a["timing_precision"] == "estimated"
+        ):
+            continue
+        if a["start_at"] and a["end_at"]:
+            if until and a["start_at"] < until:
+                continue
+            until = a["end_at"]
+        n = a["minutes"] if timed else 1
+        contributions[a["id"]] = n
+        totals[week(cfg, a["day"])] += n
+    total = totals[current] if grouped else sum(totals.values())
+    goal = r["threshold"]
+    reached = total >= goal
+    label = f"{total}/{goal} {'minutes' if timed else 'sessions'}" + (
+        f" · week of {current}" if grouped else f" since {first}"
+    )
+    if r["periods"]:
+        successful = sorted(k for k, v in totals.items() if v >= goal)
+        best = run = 0
+        prior = None
+        for w in successful:
+            run = run + 1 if prior and w - prior == 7 * DAY else 1
+            best = max(best, run)
+            prior = w
+        n = best if measure == "consecutive" else len(successful)
+        reached = n >= r["periods"]
+        label += f" · {n}/{r['periods']} {measure} weeks"
+    if grouped and total >= goal and not reached:
+        label += " · weekly target reached"
+    if not contributions:
+        label += " · insufficient evidence"
+    return contributions, reached, label
+
+
+def review(c, cfg, day, allowed=None, limit=10):
+    lines = []
+    for t in targets(c, cfg, day, True):
+        if allowed is not None and t.adviser not in allowed:
+            continue
+        contributions, reached, label = calculate(c, cfg, t, day)
+        links = c.execute(
+            """SELECT l.decision,l.source_revision=a.xmin::text AND NOT a.cancelled AS valid
+            FROM objective_links l JOIN activities a ON a.id=l.activity_id
+            WHERE l.target=%s AND l.rule_version=%s AND l.decision IN ('done','progress','later')""",
+            (t.key, t.version),
+        ).fetchall()
+        status = (
+            "Achieved"
+            if t.done
+            else "Target reached · needs confirmation"
+            if reached
+            else "Progress recorded"
+            if contributions or any(v["valid"] for v in links)
+            else "Outstanding"
+            if t.first
+            else "Insufficient evidence"
+        )
+        if t.done and (
+            any(not v["valid"] and v["decision"] == "done" for v in links)
+            or t.rule
+            and t.rule["threshold"]
+            and not reached
+        ):
+            status += " · evidence needs review"
+        lines.append(
+            f"{t.key if t.kind == 'weekly' else t.kind} · {t.title[:90]} — {status} · {label}"
+        )
+        if len(lines) >= limit:
+            break
+    return "\n".join(lines) or "No eligible objectives in this review."
+
+
+def complete(c, cfg, day, t, state):
+    if t.kind == "goal":
+        return owner_controls.goal(
+            c, day, int(t.key.split(":")[1]), int(t.rev), "achieved", state
+        )
+    if t.kind == "weekly":
+        c.execute(
+            """UPDATE weekly_outcomes SET status='done',revision=revision+1,history=history||%s WHERE id=%s AND revision=%s""",
+            (Jsonb([[str(day), "done"]]), int(t.key.split(":")[1]), int(t.rev)),
+        )
+    elif t.kind == "daily":
+        plan = planning.get(c, t.first)
+        entry = next(
+            v
+            for i, v in enumerate(plan["outcomes"])
+            if daily_key(t.first, i, v) == t.key
+        )
+        entry["status"] = "done"
+        planning.save(c, t.first, plan["outcomes"], plan["constraint_note"], True)
+    elif t.kind == "board":
+        m = board.current(c, cfg, day)
+        p = m["choices"][int(t.key.split(":")[2])]
+        p["status"] = "completed"
+        p["events"].append([str(day), "complete"])
+        m["revision"] += 1
+        board.save(c, m)
+    return "Achieved · " + t.title
+
+
+def relevant(a, t):
+    words = set(re.findall(r"[a-z]{4,}", t.title.lower())) - {
+        "this",
+        "that",
+        "with",
+        "from",
+        "have",
+        "time",
+        "today",
+        "week",
+        "complete",
+        "more",
+        "some",
+        "work",
+        "minutes",
+    }
+    text = a["title"].lower()
+    if (
+        t.adviser == "fitness"
+        and words & {"strength", "workout", "weights", "upper", "run", "running"}
+        and (
+            participation.NON_PARTICIPATION.search(text)
+            or re.search(r"\b(reading|read|about|tutorial)\b", text)
+        )
+    ):
+        return False
+    if words.intersection(text.split()):
+        return True
+    if words & {"family", "children", "kids"}:
+        return bool(
+            re.search(
+                r"\bwith (?:my |the )?(?:children|kids|family|son|daughter)\b", text
+            )
+        )
+    if words & {"strength", "workout", "weights", "upper"}:
+        return qualifies(a, {"evidence": "strength"})
+    return False
+
+
+def pending(state, day, action, items, **extra):
+    state["objective_pending"] = dict(
+        token=secrets.token_hex(12),
+        labels=[t.title.casefold().strip(" .!") for t in items],
+        day=str(day),
+        action=action,
+        choices=[t.stamp for t in items],
+        **extra,
+    )
+    state["objective_event"] = "confirmation requested"
+    if items:
+        state["objective_type"] = items[0].kind
+
+
+def analyse(c, cfg, day, state):
+    ids = state.get("ids", [])
+    if not ids:
+        return ""
+    rows = [a for a in observations(c, day - DAY, day) if a["id"] in ids]
+    state["analysed"] = len(rows)
+    choices = []
+    lines = []
+    for a in rows:
+        for t in targets(c, cfg, a["day"]):
+            values, reached, label = calculate(c, cfg, t, a["day"])
+            n = values.get(a["id"])
+            if t.rule and (
+                a["day"] < t.rule["first_day"]
+                or t.rule["last_day"]
+                and a["day"] > t.rule["last_day"]
+                or t.rule["exclude_leave"]
+                and holidays.active(c, a["day"])["away"]
+            ):
+                continue
+            if (
+                not n
+                and not relevant(a, t)
+                and t.key != f"goal:{state.get('candidate_goal')}"
+            ):
+                continue
+            kind = (
+                "measured"
+                if n
+                else "friction"
+                if a["kind"] == "friction"
+                else "possible"
+            )
+            if c.execute(
+                """SELECT 1 FROM objective_links WHERE target=%s AND rule_version=%s AND
+             (decision='stop' OR activity_id=%s AND (decision IS NOT NULL OR source_revision=%s))""",
+                (t.key, t.version, a["id"], a["rev"]),
+            ).fetchone():
+                state["suppressed"] = True
+                continue
+            c.execute(
+                """INSERT INTO objective_links(user_id,target,target_revision,rule_version,activity_id,source_revision,day,contribution,classification)
+            VALUES(aurora_uid(),%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+                (*t.stamp, a["id"], a["rev"], a["day"], n, kind),
+            )
+            state["matches"] = state.get("matches", 0) + 1
+            if n:
+                state["measured"] = state.get("measured", 0) + 1
+                lines.append(t.title[:50] + " · " + label)
+            if kind == "friction" or (
+                t.rule
+                and (
+                    t.rule["measure"] in ("never", "later")
+                    or t.rule["threshold"]
+                    and (not reached or not n)
+                )
+            ):
+                continue
+            if (
+                n
+                and reached
+                and t.rule["automatic"]
+                and t.kind in ("weekly", "goal")
+                and a["day"] == day
+            ):
+                lines.append(complete(c, cfg, day, t, state))
+                state["objective_event"] = "automatic completion"
+                continue
+            if (
+                a["day"] == day
+                or t.kind != "daily"
+                and week(cfg, a["day"]) == week(cfg, day)
+            ):
+                choices.append((t, a))
+    if (
+        memory.mode(c, cfg, day) == "quiet"
+        or holidays.active(c, day)["full_mode"]
+        or state.get("placing")
+    ):
+        return ""
+    if any(
+        a["perceived_value"] == "protected" or a["opportunity"] == "PROTECT"
+        for a in rows
+    ):
+        return ""
+    if choices and not any(
+        state.get(k)
+        for k in (
+            "objective_pending",
+            "idea_offer",
+            "category_ref",
+            "day_offer",
+            "progress_offer",
+            "write_offer",
+        )
+    ):
+        t, a = choices[0]
+        pending(state, day, "link", [t], source=[a["id"], a["rev"]])
+        lines = ([line for line in lines if line.startswith(t.title[:50])] or lines)[
+            -1:
+        ] + [f"Does activity #{a['id']} complete your {t.kind} outcome ‘{t.title}’?"]
+        buttons.add(
+            state,
+            ("Yes, completed", "objective done"),
+            ("Progress only", "objective progress"),
+            ("Unrelated", "objective reject"),
+            ("Ask later", "objective later"),
+            ("Stop suggesting", "objective stop"),
+        )
+    return "\n".join(dict.fromkeys(lines))
+
+
+def resolve(items, phrase):
+    words = phrase.lower().strip(" .!").split()
+    matches = [t for t in items if t.title.lower() == " ".join(words)]
+    if matches:
+        return matches
+    tokens = set(words) - {"the", "one", "that", "i", "meant", "a", "my", "outcome"}
+    return [
+        t
+        for t in items
+        if tokens and tokens <= set(t.title.lower().split() + [t.adviser, t.kind])
+    ]
+
+
+def select_target(c, cfg, day, state, phrase="", items=None):
+    if items is None:
+        items = targets(c, cfg, day)
+    found = resolve(items, phrase)
+    items = (found or items)[:10]
+    if not items:
+        return "No current outcomes to close. Check /commitments or /goals."
+    pending(state, day, "complete", items)
+    lines = ["Which result did you achieve? Choose to confirm."]
+    for i, t in enumerate(items, 1):
+        lines.append(f"{i}. {t.kind} · {t.title[:120]}")
+        buttons.add(state, (f"{i} · Completed", "objective choose " + str(i)))
+    buttons.add(state, ("Cancel", "objective cancel"))
+    return "\n".join(lines)
+
+
+def preview(c, cfg, day, state, p, old):
+    from . import portfolio
+
+    title = p.quote.strip()
+    if p.scope == "existing" and not title and old.get("objective_pending"):
+        title = "selected"
+    if not title.isprintable() or not 1 <= len(title) <= 180:
+        return "Which outcome should I track?"
+    selected = []
+    if p.scope == "existing":
+        items = targets(c, cfg, day)
+        selected = resolve(items, title)
+        if not selected:
+            selected = [
+                t
+                for t in items
+                if t.stamp in old.get("objective_pending", {}).get("choices", [])
+            ]
+        if len(selected) != 1:
+            return "Please name one current objective from /outcomes."
+        title = selected[0].title
+        if selected[0].kind == "board":
+            return "Use /board to revise that agreed result."
+    try:
+        first = date.fromisoformat(p.start) if p.start else day
+        end = date.fromisoformat(p.end) if p.end else None
+    except ValueError:
+        return "Which local date should I use?"
+    if first < day or first.year > day.year + 10 or (end and end < first):
+        return "Choose a start today or later and an end on or after it."
+    if p.scope == "daily":
+        end = first
+    if p.scope == "weekly":
+        end = week(cfg, first) + 6 * DAY
+    if selected and selected[0].kind in ("daily", "weekly"):
+        end = selected[0].first + (
+            6 * DAY if selected[0].kind == "weekly" else timedelta()
+        )
+        if first > end:
+            return "The start is outside that outcome's dates."
+    measured = p.measure in (
+        "frequency",
+        "count",
+        "minutes",
+        "cumulative",
+        "consecutive",
+        "qualifying",
+    )
+    multi = p.measure in ("consecutive", "qualifying")
+    if (
+        p.measure == "unclear"
+        or measured
+        and (not p.threshold or p.evidence == "owner" or multi != bool(p.periods))
+    ):
+        pending(state, day, "define", selected, draft=p.model_dump())
+        return (
+            "How should I measure ‘"
+            + title
+            + "’? For a series of weeks, should they be consecutive or can any qualifying weeks count?"
+        )
+    if measured and (
+        not 1 <= p.threshold <= 525600 or multi and not 1 <= p.periods <= 520
+    ):
+        return "Please check the target and period."
+
+    if p.measure == "baseline" and (
+        not p.trial_id
+        or not 0 < p.trial_id < 2**63
+        or not c.execute(
+            "SELECT 1 FROM experiments WHERE id=%s", (p.trial_id,)
+        ).fetchone()
+    ):
+        return "Which recorded experiment provides the baseline? Check /experiments."
+    parent = None
+    if p.parent and p.scope in ("daily", "weekly"):
+        candidates = resolve(targets(c, cfg, first), p.parent)
+        if len(candidates) != 1 or candidates[0].kind not in (
+            ("weekly", "goal", "board") if p.scope == "daily" else ("goal",)
+        ):
+            return "Which current goal or weekly outcome does this support?"
+        parent = candidates[0]
+    project = (
+        portfolio.registered(c, p.project_name) if p.evidence == "project" else None
+    )
+    if p.evidence == "project" and not project:
+        return "Which registered project should I measure?"
+    automatic = (
+        p.automatic
+        and measured
+        and p.measure not in ("frequency", "minutes")
+        and p.scope in ("weekly", "goal")
+    )
+    data = p.model_dump() | {
+        "start": str(first),
+        "end": str(end) if end else None,
+        "automatic": automatic,
+        "threshold": p.threshold if measured else None,
+        "periods": p.periods if multi else None,
+    }
+    plan = planning.get(c, first) if p.scope == "daily" else None
+    pending(
+        state,
+        day,
+        "approve",
+        selected,
+        draft=data,
+        parent=parent.stamp if parent else None,
+        plan=plan and plan["revision"],
+        project=[project["id"], project["revision"]] if project else None,
+    )
+    buttons.add(state, ("Agree", "objective approve"), ("Cancel", "objective cancel"))
+    summary = f"{p.threshold} {'minutes' if p.measure in ('minutes', 'cumulative') else 'sessions'} of {p.project_name if project else p.evidence}"
+    if p.measure in ("frequency", "minutes") or multi:
+        summary += " per week"
+    if multi:
+        summary += f" for {p.periods} {p.measure} weeks"
+    return (
+        f"Agree {p.scope} · {title}?\n"
+        + (summary if measured else p.measure + " · you decide completion")
+        + (f" · experiment {p.trial_id}" if p.measure == "baseline" else "")
+        + (" · supports " + parent.title if parent else "")
+        + f" from {first}"
+        + (f" through {end}" if end else "")
+        + (" · exclude leave" if p.exclude_leave else "")
+        + (" · complete automatically" if automatic else " · ask before completing")
+        + " · new activity only."
+    )
+
+
+def install(c, cfg, day, q, items):
+    from . import portfolio
+
+    p = Proposal.model_validate(q["draft"])
+    first = date.fromisoformat(p.start)
+    project = portfolio.registered(c, p.project_name) if q["project"] else None
+    if q["project"] and (
+        not project or [project["id"], project["revision"]] != q["project"]
+    ):
+        return STALE
+    parent = q.get("parent")
+    if parent and parent not in [t.stamp for t in targets(c, cfg, first)]:
+        return STALE
+    if p.scope == "existing":
+        t = items[0]
+    elif p.scope == "goal":
+        if c.execute(
+            "SELECT 1 FROM knowledge WHERE kind='goal' AND lower(content)=lower(%s)",
+            (p.quote,),
+        ).fetchone():
+            return "That goal already exists. Check /goals."
+        ident = memory.store(c, "goal", p.quote, day)
+        row = c.execute(
+            "UPDATE knowledge SET adviser=%s,confidence='confirmed' WHERE id=%s RETURNING revision",
+            (p.adviser, ident),
+        ).fetchone()
+        t = Target(f"goal:{ident}", str(row["revision"]), p.quote, p.adviser)
+    elif p.scope == "weekly":
+        row = c.execute(
+            "INSERT INTO weekly_outcomes(user_id,week,title,adviser,parent_ref) VALUES(aurora_uid(),%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id",
+            (week(cfg, first), p.quote, p.adviser, parent and parent[0]),
+        ).fetchone()
+        if not row:
+            return "Already recorded. Check /outcomes."
+        t = Target(f"weekly:{row['id']}", "1", p.quote, p.adviser)
+    else:
+        plan = planning.get(c, first)
+        if (plan and plan["revision"]) != q["plan"] or plan and not plan["accepted"]:
+            return "Review the current draft in /plan first."
+        values = plan["outcomes"] if plan else []
+        if len(values) >= 3 or any(
+            v["title"].lower() == p.quote.lower() for v in values
+        ):
+            return "Check /plan for duplicates or replace an existing priority."
+        values.append(
+            planning.outcome(
+                p.quote,
+                adviser=p.adviser,
+                parent_ref=parent and parent[0],
+                outcome_id=secrets.token_hex(12),
+            )
+        )
+        planning.save(c, first, values, plan["constraint_note"] if plan else "", True)
+        t = next(
+            t
+            for t in targets(c, cfg, first)
+            if t.kind == "daily" and t.title == p.quote
+        )
+    c.execute(
+        """INSERT INTO objective_rules(user_id,target,subject_revision,version,first_day,last_day,measure,evidence,project_id,threshold,periods,automatic,exclude_leave,trial_id,activity_floor)
+    SELECT aurora_uid(),%s,%s,coalesce(max(version),0)+1,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,(SELECT coalesce(max(id),0) FROM activities) FROM objective_rules WHERE target=%s""",
+        (
+            t.key,
+            t.rev,
+            first,
+            p.end,
+            p.measure,
+            p.evidence,
+            project and project["id"],
+            p.threshold,
+            p.periods,
+            p.automatic,
+            p.exclude_leave,
+            p.trial_id if p.measure == "baseline" else None,
+            t.key,
+        ),
+    )
+    return f"Agreed · {t.title}. Review with {t.adviser} in /outcomes."
+
+
+def answer(text, old):
+    q = old.get("objective_pending")
+    if not q:
+        return
+    s = text.casefold().strip(" .!")
+    if s in ("cancel", "forget that request", "never mind"):
+        return "cancel"
+    if q["action"] == "define" and s in (
+        "just keep this as a general goal for now",
+        "i'll decide when i've achieved it",
+        "do not ask again",
+        "review later",
+    ):
+        return {"review later": "later", "do not ask again": "never"}.get(s, "owner")
+    if old.get("meeting") and s in ("yes", "agree", "agreed", "confirm"):
+        return "ambiguous"
+    if q["action"] == "approve" and s in ("agree", "yes", "agreed", "confirm"):
+        return "approve"
+    if q["action"] in ("link", "complete"):
+        if q["action"] == "complete" and s == "both of those":
+            return "both"
+        if s in ("yes, completed", "completed", "achieved", "yes", "that one"):
+            return "done"
+        if q["action"] == "link":
+            return {
+                "not yet": "progress",
+                "only partly": "progress",
+                "progress only": "progress",
+                "unrelated": "reject",
+                "not related": "reject",
+                "ask later": "later",
+                "leave it until tomorrow": "later",
+                "stop suggesting": "stop",
+            }.get(s)
+        if m := re.fullmatch(r"(?:number )?(one|two|three|[1-9]|10)", s):
+            return "focus " + str({"one": 1, "two": 2, "three": 3}.get(m[1], m[1]))
+        if s in (
+            "the family one",
+            "i meant the weekly outcome",
+            "actually that was the commitment",
+        ) or s in q.get("labels", []):
+            return "focus " + s
+
+
+def decide(c, cfg, day, old, state, action):
+    from . import authorisation
+
+    q = old.get("objective_pending")
+    if action == "ambiguous":
+        return "Use the specific Board button to confirm one decision."
+    c.execute("SELECT pg_advisory_xact_lock(817361)")
+    if not q or q["day"] != str(day) or day != authorisation.today(cfg):
+        return STALE
+    row = c.execute(
+        """UPDATE conversation_turns SET subject=subject-'objective_pending'-'ui'-'keyboard'
+       WHERE subject->'objective_pending'=%s AND occurred BETWEEN %s::timestamptz-interval '2 hours' AND %s
+       AND cardinality(sent_ids)>0 RETURNING ref""",
+        (Jsonb(q), authorisation.now(), authorisation.now()),
+    ).fetchone()
+    if not row:
+        return STALE
+    state["objective_event"] = "continuation"
+    state["continued_objective"] = q["action"]
+    if q["choices"]:
+        state["objective_type"] = q["choices"][0][0].split(":")[0]
+    if action == "weekly" and q["action"] == "weekly":
+        return transition(c, cfg, day, q["weekly"])
+    if action == "unlink" and q["action"] == "unlink":
+        changed = c.execute(
+            """UPDATE objective_links SET decision='undo',decided_at=now() WHERE target=%s AND activity_id=%s AND source_revision=%s AND rule_version=%s AND decision IN ('done','progress','later') RETURNING target""",
+            q["link"],
+        ).fetchone()
+        return (
+            "Association removed. Confirmed outcomes are unchanged."
+            if changed
+            else STALE
+        )
+    if action == "both" and q["action"] == "complete" and len(q["choices"]) == 2:
+        choices = [t for t in targets(c, cfg, day) if t.stamp in q["choices"]]
+        if len(choices) != 2 or any(t.kind in ("daily", "board") for t in choices):
+            return "Please confirm each dated plan result separately."
+        pending(state, day, "complete", choices)
+        buttons.add(
+            state, ("Confirm both", "objective all"), ("Cancel", "objective cancel")
+        )
+        return "Complete both? " + " and ".join(t.title for t in choices)
+    if action == "cancel":
+        return "Cancelled. No change."
+    available = targets(c, cfg, day)
+    items = [t for stamp in q["choices"] for t in available if stamp == t.stamp]
+    if len(items) != len(q["choices"]):
+        return STALE
+    if q["action"] == "define" and action in ("owner", "later", "never"):
+        if q.get("draft"):
+            p = Proposal.model_validate(q["draft"])
+        elif items:
+            p = Proposal(
+                scope="existing",
+                quote=items[0].title,
+                adviser=items[0].adviser,
+                measure="owner",
+                evidence="owner",
+                threshold=None,
+                periods=None,
+                start=None,
+                end=None,
+                project_name=None,
+                trial_id=None,
+                parent=None,
+                automatic=False,
+                exclude_leave=False,
+            )
+        else:
+            return STALE
+        return preview(
+            c,
+            cfg,
+            day,
+            state,
+            p.model_copy(
+                update={"measure": action, "evidence": "owner", "automatic": False}
+            ),
+            old,
+        )
+    if action == "approve" and q["action"] == "approve":
+        receipt = install(c, cfg, day, q, items)
+        if receipt.startswith("Agreed"):
+            state["objective_event"] = "measure agreed"
+        return receipt
+    if q["action"] == "complete" and action == "all" and len(items) == 2:
+        return "\n".join(complete(c, cfg, day, t, state) for t in items)
+    if q["action"] == "complete":
+        key, _, value = action.partition(" ")
+        if value.isdecimal():
+            i = int(value) - 1
+            items = items[i : i + 1]
+        if key == "focus":
+            if value == "actually that was the commitment":
+                return "Check /commitments and select the promise. No outcome changed."
+            if value == "i meant the weekly outcome":
+                value = "weekly"
+            return select_target(c, cfg, day, state, value, items)
+        if len(items) != 1:
+            return select_target(c, cfg, day, state, items=items)
+        if key not in ("choose", "done"):
+            return STALE
+    elif q["action"] == "link" and action in (
+        "done",
+        "progress",
+        "reject",
+        "later",
+        "stop",
+    ):
+        if not c.execute(
+            """UPDATE objective_links l SET decision=%s,decided_at=now() FROM activities a
+            WHERE target=%s AND target_revision=%s AND rule_version=%s AND activity_id=%s AND source_revision=%s
+            AND a.id=l.activity_id AND a.xmin::text=l.source_revision AND NOT a.cancelled AND decision IS NULL RETURNING l.target""",
+            (action, *items[0].stamp, *q["source"]),
+        ).fetchone():
+            return STALE
+        state["objective_event"] = action
+        if action != "done":
+            return {
+                "progress": "Progress recorded. Still outstanding.",
+                "reject": "Association rejected.",
+                "later": "Left for review in /outcomes.",
+                "stop": "Suggestions stopped for this objective.",
+            }[action]
+    else:
+        return STALE
+    state["objective_event"] = "completed"
+    return complete(c, cfg, day, items[0], state)
+
+
+def unlink(c, day, state):
+    row = c.execute("""SELECT target,activity_id,source_revision,rule_version FROM objective_links
+      WHERE decision IN ('done','progress','later') ORDER BY decided_at DESC LIMIT 1""").fetchone()
+    if not row:
+        return "No confirmed association to remove."
+    pending(state, day, "unlink", [], link=list(row.values()))
+    buttons.add(
+        state, ("Remove link", "objective unlink"), ("Cancel", "objective cancel")
+    )
+    return f"Remove the association between #{row['activity_id']} and {row['target']}? Completion decisions will be preserved."
+
+
+def ask_measure(c, cfg, day, state, ident=None, allowed=None):
+    if memory.mode(c, cfg, day) == "quiet" or holidays.active(c, day)["full_mode"]:
+        return ""
+    for t in targets(c, cfg, day):
+        if (
+            t.kind != "goal"
+            or ident
+            and t.key != f"goal:{ident}"
+            or allowed is not None
+            and t.adviser not in allowed
+        ):
+            continue
+        if t.rule and (
+            t.rule["measure"] != "later" or t.rule["first_day"] + 7 * DAY > day
+        ):
+            continue
+        if c.execute(
+            "SELECT FROM conversation_turns WHERE subject->>'measure_asked'=%s AND occurred>now()-interval '7 days'",
+            (t.key,),
+        ).fetchone():
+            continue
+        state["measure_asked"] = t.key
+        pending(state, day, "define", [t])
+        buttons.add(
+            state,
+            ("I’ll decide", "objective owner"),
+            ("Review later", "objective later"),
+            ("Don't ask again", "objective never"),
+        )
+        options = {
+            "fitness": "sessions, duration or your own assessment",
+            "engineering": "project minutes or a confirmed milestone",
+        }.get(t.adviser, "a milestone or your own assessment")
+        return f"\n{t.adviser.title()} · How should we measure ‘{t.title}’ — {options}?"
+    return ""
+
+
+def private_activity(c, cfg, out, ref, state):
+    """Only isolated, locally parseable elapsed personal observations."""
+    from . import parsing, semantic, semantic_dispatch, timing
+
+    text = out.message
+    if (
+        not semantic.KIN.search(text)
+        or semantic.restricted(semantic.KIN.sub("", text))
+        or not re.match(r"(?i)^(?:i )?spent ", text)
+        or timing.not_done(text.lower())
+        or re.search(
+            r'["“”;:\n]|\b(?:said|if|would|not|never|will)\b', text, re.IGNORECASE
+        )
+    ):
+        return
+    try:
+        rows = parsing.parse(text, out.occurred, cfg)
+    except (ValueError, OverflowError):
+        return
+    if (
+        len(rows) != 1
+        or not rows[0].minutes
+        or rows[0].status != "CONFIRMED"
+        or rows[0].kind != "activity"
+    ):
+        return
+    state.update(execution="recorded locally", receipt="verified")
+    return semantic_dispatch.save(c, cfg, ref, out.source, rows, state, private=True)
+
+
+def weekly_suggestion(c, cfg, day, state, allowed):
+    """Offer one linked result, never create it until a delivered approval."""
+    if memory.mode(c, cfg, day) == "quiet" or holidays.active(c, day)["away"]:
+        return ""
+    next_week = week(cfg, day) + 7 * DAY
+    for t in targets(c, cfg, day):
+        r = t.rule
+        if (
+            t.kind != "goal"
+            or t.adviser not in allowed
+            or not r
+            or r["measure"] not in ("consecutive", "qualifying", "frequency", "minutes")
+        ):
+            continue
+        if (
+            r["first_day"] > next_week
+            or r["last_day"]
+            and r["last_day"] < next_week + 6 * DAY
+        ):
+            continue
+        if r["evidence"] not in ("strength", "run") or r["measure"] == "minutes":
+            continue
+        if r["periods"] and calculate(c, cfg, t, day)[1]:
+            continue
+        if c.execute(
+            "SELECT 1 FROM weekly_outcomes WHERE week=%s AND parent_ref=%s",
+            (next_week, t.key),
+        ).fetchone():
+            continue
+        title = f"{r['threshold']} {r['evidence']} sessions"
+        p = Proposal(
+            scope="weekly",
+            quote=title,
+            adviser=t.adviser,
+            measure="count",
+            evidence=r["evidence"],
+            threshold=r["threshold"],
+            periods=None,
+            start=str(next_week),
+            end=None,
+            project_name=None,
+            trial_id=None,
+            parent=t.title,
+            automatic=False,
+            exclude_leave=r["exclude_leave"],
+        )
+        return preview(c, cfg, day, state, p, {})
+    return ""
+
+
+def weekly_change(c, cfg, day, state, text):
+    match = re.fullmatch(r"/outcomes (reopen|defer|drop) (\d{1,18})", text)
+    if not match:
+        return
+    row = c.execute(
+        "SELECT * FROM weekly_outcomes WHERE id=%s AND week=%s",
+        (int(match[2]), week(cfg, day)),
+    ).fetchone()
+    if not row or (match[1] == "reopen") == (row["status"] == "open"):
+        return STALE
+    pending(state, day, "weekly", [], weekly=[row["id"], row["revision"], match[1]])
+    buttons.add(state, ("Confirm", "objective weekly"), ("Cancel", "objective cancel"))
+    return (
+        f"{match[1].title()} ‘{row['title']}’"
+        + (" until next week" if match[1] == "defer" else "")
+        + "? Revisit its measure after reopening."
+    )
+
+
+def transition(c, cfg, day, change):
+    ident, revision, action = change
+    row = c.execute(
+        "SELECT * FROM weekly_outcomes WHERE id=%s AND revision=%s AND week=%s FOR UPDATE",
+        (ident, revision, week(cfg, day)),
+    ).fetchone()
+    if not row:
+        return STALE
+    if (
+        action == "defer"
+        and not c.execute(
+            """INSERT INTO weekly_outcomes(user_id,week,title,adviser,parent_ref) VALUES(aurora_uid(),%s,%s,%s,%s)
+        ON CONFLICT DO NOTHING RETURNING id""",
+            (row["week"] + 7 * DAY, row["title"], row["adviser"], row["parent_ref"]),
+        ).fetchone()
+    ):
+        return "Already on next week's list. No change."
+    status = {"reopen": "open", "drop": "dropped", "defer": "deferred"}[action]
+    c.execute(
+        "UPDATE weekly_outcomes SET status=%s,revision=revision+1,history=history||%s WHERE id=%s",
+        (status, Jsonb([[str(day), status]]), ident),
+    )
+    return f"Weekly outcome · {status}. Check /outcomes."
+
+
+def report(c):
+    """Retained turn counts. Selection spend includes combined log calls."""
+    return c.execute("""WITH t AS (
+       SELECT ref,subject,subject->>'objective_event' AS event FROM conversation_turns
+       WHERE occurred>=now()-interval '7 days' AND (subject ? 'analysed' OR subject ? 'objective_event'
+       OR subject->'selected_tools' ?| array['objective_review','define_objective','complete_objective']))
+       SELECT sum((subject->>'analysed')::int) analysed,sum((subject->>'matches')::int) matches,
+       sum((subject->>'measured')::int) measured,count(*) FILTER(WHERE event='confirmation requested') offered,
+       count(*) FILTER(WHERE event='progress') progress,count(*) FILTER(WHERE event='reject') rejected,
+       count(*) FILTER(WHERE event='completed') completed,count(*) FILTER(WHERE event='automatic completion') automatic,
+       count(*) FILTER(WHERE subject ? 'suppressed') suppressed,
+       count(*) FILTER(WHERE event='local protected retrieval') local_reads,
+       count(*) FILTER(WHERE event='assessment unavailable') failures,
+       count(*) FILTER(WHERE subject ? 'continued_objective') continuations,
+       (SELECT sum(coalesce(estimated_usd,reserved_usd)) FROM ai_usage u WHERE EXISTS(
+           SELECT FROM t WHERE split_part(u.ref,'/',1) IN ('semantic:'||t.ref,'semantic:'||t.ref||':repair'))) selection_usd
+       FROM t""").fetchone()
+
+
+if __name__ == "__main__":
+    from . import db
+    from .config import Settings
+
+    with (
+        db.connect() as conn,
+        db.transaction(conn, Settings.load(), readonly=True) as c,
+    ):
+        print(report(c))

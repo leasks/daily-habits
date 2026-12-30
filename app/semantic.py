@@ -506,7 +506,10 @@ def category_reply(cfg, text, old):
 
 
 def automatic(c, cfg, text, old):
-    from . import attention, idea_review, owner_controls
+    from . import attention, correspondence, idea_review, objectives, owner_controls
+
+    if correspondence.local_read(text) or objectives.answer(text, old):
+        return False
 
     if (
         owner_controls.alias(text)
@@ -975,6 +978,7 @@ def previous(c, cfg, stamp, reply):
                 "family_question",
                 "prior_action",
                 "idea_offer",
+                "objective_pending",
                 "incident",
                 "idea_choices",
                 "surface",
@@ -1087,6 +1091,18 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
         packet = classification_packet(c, cfg, text, result.occurred, old)
         if use_tools:
             snapshot = dispatch.resources(c, cfg, text, old)
+            if snapshot[1].get("approved_goals"):
+                packet["approved_goals"] = {
+                    f"G{i}": v
+                    for i, (_, v) in enumerate(snapshot[1]["approved_goals"], 1)
+                }
+            if q := old.get("objective_pending"):
+                packet["pending_objective"] = {
+                    "action": q["action"],
+                    "choices": [
+                        [i, v[0].split(":")[0]] for i, v in enumerate(q["choices"], 1)
+                    ],
+                }
             packet.update(
                 categories=labels,
                 projects=snapshot[0],

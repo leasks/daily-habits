@@ -23,6 +23,8 @@ class Settings(BaseModel):
     preferred_name: str = Field(default="Stephen", max_length=50)
     cos_dispatch_mode: Literal["legacy", "tools"] = "legacy"
     cos_project_labels: str = ""
+    engineering_profile_enabled: bool = False
+    cos_objective_context: bool = False
     cos_acknowledgement_mode: Literal["local", "selective", "always"] = "local"
     cos_acknowledgement_daily_cap: Decimal = Field(default=Decimal(0), ge=0)
     response_mode: Literal["quiet", "balanced", "chief"] = "balanced"

@@ -659,7 +659,7 @@ def current(c, target):
     if not target or len(target) != 4:
         return None
     row = c.execute(
-        """SELECT i.*,p.name,p.category,p.revision project_revision,p.adviser project_adviser
+        """SELECT i.*,p.name,p.category,p.revision project_revision,p.adviser project_adviser,p.repository
     FROM ideas i LEFT JOIN projects p ON p.id=i.project_id WHERE i.id=%s AND i.revision=%s""",
         target[:2],
     ).fetchone()

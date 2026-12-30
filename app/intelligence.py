@@ -83,6 +83,8 @@ def explain(c):
     if subject.get("dispatcher"):
         detail += f"\nDispatcher · tools\nSelected · {', '.join(subject['selected_tools']) or 'none'}\nExecution · {subject['execution']}\nAuthority · {subject.get('authority', 'owner policy')}\nRepair · {subject['repair']}"
         detail += f"\nReference · {subject.get('resolution', 'local')} · receipt {subject.get('receipt', 'local')} · delivery {'sent' if r['delivered'] else 'pending'}"
+    if subject.get("objective_event") or subject.get("analysed"):
+        detail += f"\nObjectives · {subject.get('objective_type', 'local')} · {subject.get('objective_event', 'checked')} · activities {subject.get('analysed', 0)} · matches {subject.get('matches', 0)} · measured {subject.get('measured', 0)}"
     if note := why(c, r, subject):
         detail += "\n" + note
     if subject.get("brief"):

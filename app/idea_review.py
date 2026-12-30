@@ -166,6 +166,14 @@ def prepare(c, cfg, scope):
         "question": question,
         "intent": scope["intent"],
     }
+    from . import project_profile
+
+    if (
+        profile := project_profile.approved(cfg, role, row["name"])
+        if row["repository"] == portfolio.REPO
+        else None
+    ):
+        data["evidence"][role]["project_profile"] = profile
     stamp = reasoning.digest(
         [
             data,
@@ -312,7 +320,18 @@ def read(c, cfg, out, old, state, ref, day):
                     for label, choice in CHOICES.items()
                 ],
             )
-            return f"Local review only · I{ident} v{target[1]}. Share the project name, original idea, additions and question with {role} for this {'brief' if is_brief else 'assessment'}? Allow once, allow for this revision, keep local or cancel. /idearevoke {ident}"
+            from . import project_profile
+
+            disclosure = (
+                " Include the reviewed engineering profile."
+                if row["repository"] == portfolio.REPO
+                and project_profile.approved(cfg, role, row["name"])
+                else ""
+            )
+            return (
+                disclosure
+                + f"Local review only · I{ident} v{target[1]}. Share the project name, original idea, additions and question with {role} for this {'brief' if is_brief else 'assessment'}? Allow once, allow for this revision, keep local or cancel. /idearevoke {ident}"
+            )
         return (
             f"Local review only · {stamp}. No specialist call. Inspect /ideashare {ident} or use /assessment.\n"
             + local
