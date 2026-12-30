@@ -258,7 +258,7 @@ def packet(c, cfg, now, text, role, ref, reply=None):
     if role != "review":
         turns = c.execute(
             """SELECT t.message,t.response FROM conversation_turns t JOIN reply_metrics m USING(user_id,ref)
-        WHERE m.reusable AND m.delivered IS NOT NULL AND t.subject->>'scope'=%s AND t.occurred BETWEEN %s AND %s
+        WHERE t.serial>coalesce((SELECT max(serial) FROM conversation_turns WHERE subject ? 'fresh_topic'),0) AND m.reusable AND m.delivered IS NOT NULL AND t.subject->>'scope'=%s AND t.occurred BETWEEN %s AND %s
         AND (%s::bigint IS NULL OR incoming_id=%s OR %s=ANY(sent_ids))
         ORDER BY t.serial DESC LIMIT 3""",
             (
@@ -623,6 +623,11 @@ def persist(c, ref, body, reason, counts, role, elapsed, output):
     c.execute(
         """UPDATE conversation_turns SET response=%s,fallback=%s,latency_ms=%s WHERE ref=%s""",
         (body[:500], fallback, elapsed, str(ref)),
+    )
+    c.execute(
+        """UPDATE conversation_turns SET subject=jsonb_set(subject,'{execution}',to_jsonb(%s::text))
+    WHERE ref=%s AND subject->>'execution'='awaiting response'""",
+        ("generated response" if generated else "local fallback", str(ref)),
     )
     if (
         output

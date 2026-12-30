@@ -41,3 +41,5 @@ Use [Day 6.1.2](../DAY_SIX_ONE_TWO_HANDOVER.md) from a managed 0.6.1.1 host. The
 After the core upgrade, compare the optional installation from the reviewed checkout with make builder-check-update. If installed, update separately with make builder-upgrade and verify isolation before reactivating. Authentication material remains outside the release and PostgreSQL backup. Revoke pending approvals before switching versions or billing methods. Missing mode defaults to disabled even on a previously enabled API host.
 
 For 0.7.0 use the [pinned Day 7 procedure](../DAY_SEVEN_HANDOVER.md). Stop Ledger and its independent refresh units before rotation. The reviewed manifest stages inactive templates and static assets. The operator installs the optional units separately.
+
+For managed 0.13.3 to 0.14.0 use the [Day 14 pin, backup and rehearsal](../DAY_FOURTEEN_HANDOVER.md). Schema 20 and required dependencies remain unchanged. Do not use the old driver to stage a newer release.

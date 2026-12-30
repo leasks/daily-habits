@@ -285,6 +285,8 @@ def apply(c, out, ref, old, state, day):
             state,
         )
     if op.kind == "capture_idea":
+        if op.project and not p:
+            return "Which registered project should I use? Nothing saved."
         if op.idea or (op.subject == "previous" and state.get("logged")):
             return STALE
         if op.subject == "previous":
@@ -317,11 +319,7 @@ def apply(c, out, ref, old, state, day):
             else None,
             estimate_for(op),
         )
-        return receipt + (
-            "\nProject unclear. Select the project before linking."
-            if op.project and not p
-            else ""
-        )
+        return receipt
     if op.kind == "link_idea" and op.project and not p:
         return STALE
     target = selected(

@@ -386,6 +386,8 @@ add("assignments", "Assignments", "auto delegate", "show assignments")
 add("commission", "New assignment", "auto delegate", "prepare a brief")
 add("agents", "Specialist advisers", "insight")
 add("board", "Weekly board meeting", "insight")
+add("new", "Start a fresh conversation")
+add("context", "Show the current conversation topic")
 
 for identifier, spec in ADVISERS.items():
     add(identifier, spec.name)

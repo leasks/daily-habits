@@ -95,3 +95,7 @@ A clear project operation writes null. Replacing a blocker expires prior attenti
 The model that proposes an activity cannot verify persistence. Render the receipt locally, then optionally request one short comment after the transaction closes. Keep source context local and recheck the activity revision and effective permission. Unknown cost remains reserved. Acknowledgements use an additional UTC cap within the existing budgets. The local default needs no extra call.
 
 Friction filters are typed model choices with explicit local report equivalents. Apply evidence filters before the result limit. Imported running records are logically isolated by source rather than changed during installation. The existing schema and grants suffice.
+
+## 0.14.0 · Registry-generated selection
+
+Keep Responses strict JSON behind ai.request. A discriminated operation union groups commands with the same schema to limit prompt size. Adapt model arguments into existing typed execution objects without running legacy language classification. Preserve independent durable-effect checks and owner transaction serialisation. Direct acceptance consumes the delivered local proposal. No second model has to guess what “yes” meant. Reuse schema 20 conversation subjects, source references, outbox and usage rows. Keep portfolio labels separate from activity taxonomy. Use local consolidation for private factual views. See [design and limits](AI_DISPATCHER.md).

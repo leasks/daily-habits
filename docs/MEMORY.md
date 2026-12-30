@@ -1,5 +1,7 @@
 # Memory
 
+**0.14.0** · Use /context to inspect the active subject or /new for a fresh topic. This leaves long-term facts and saved records intact. Reply to the specific delivered idea offer if more than one is pending. See [dispatcher controls](AI_DISPATCHER.md).
+
 **0.12.1** · A same-day coach reply and one refinement can carry the screened equipment answer and original request. Inspect the exact wording before confirming a proposed memory. Saving does not grant sharing. After a family question, use a short general note, then yes, no or replacement wording. Use “change the note” or “remove the note” on the current single family item. Use /familyforget ID even if a revision change has hidden the note.
 
 **0.11.2** · A profile role grant can target planning. /profile allow ID planning replaces the existing role grant. /private ID revokes it. /planning family ID approves only a fixed general summary. /progress links existing records without making a new personal fact. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.

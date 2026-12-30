@@ -203,3 +203,9 @@ Read DAY_THIRTEEN_TWO_HANDOVER.md. Retain schema 20. Run make cos-experience-dem
 Read DAY_THIRTEEN_THREE_HANDOVER.md. Keep schema 20. Apply the whole quantity grammar across semantic, local, timer and estimate paths. Multiply Decimal hours before rounding. Preserve original spans for evidence. Include tests for cropped, attributed and reused quotes. Only text and voice running records participate in owner timer operations.
 
 Keep optional wording off by default. Commit the log before the optional request, preserve its receipt, use the shared budget lock and role cap, and never pass source text or historical records into the acknowledgement packet. Filter friction by evidence and date before limiting rows. Run make cos-experience-demo, make day131-acceptance and the pinned remote release rehearsal.
+
+## Day 14 · 0.14.0
+
+Read DAY_FOURTEEN_HANDOVER.md and docs/{DAY_FOURTEEN_ARCHITECTURE,AI_DISPATCHER,CONVERSATIONAL_EVALUATION}.md. Schema 20, next migration 021. Keep COS_DISPATCH_MODE=legacy as the rollback default. In tools mode generate the provider contract from app/dispatch.py and share execution in semantic_dispatch.execute. Review access explicitly when extending the catalogue. Keep model calls outside owner transactions, current scope and quantity checks inside their respective gates, and only use delivered proposals for confirmation. Never send the local resource snapshot or let optional wording authorise a change.
+
+Run make dispatcher-demo, scripts/disposable.sh tests/test_dispatch.py, make lint test, scripts/verify_units.sh and the pinned remote planner. Only dispatcher-eval-plan is offline. Keep paid trials, live integrations, diagnostic capture and builder execution off in development.

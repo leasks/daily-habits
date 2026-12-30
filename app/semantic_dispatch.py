@@ -630,10 +630,8 @@ def after_write(c, cfg, day, out, old, state, receipt):
 
 
 def apply(c, cfg, out, ref, now, reply, state):
-    from . import activities
 
     old, subject_hash = semantic.previous(c, cfg, now, reply)
-    day = now.astimezone(cfg.zone).date()
     if out.retry and not semantic.pending(c, out.retry, cfg):
         return "Already resolved or expired."
     if out.scope and (
@@ -647,6 +645,10 @@ def apply(c, cfg, out, ref, now, reply, state):
     )
     if out.screen:
         state["screen"] = out.screen
+    if out.plan is not None:
+        from . import dispatch
+
+        return dispatch.apply(c, cfg, out, ref, now, reply, state, old)
     if out.reason != "generated":
         if out.retry:
             c.execute(
@@ -716,6 +718,13 @@ def apply(c, cfg, out, ref, now, reply, state):
         "UPDATE ai_usage SET result=NULL WHERE role='semantic' AND split_part(ref,'/',1)=%s",
         ("semantic:" + str(ref),),
     )
+    return execute(c, cfg, out, ref, now, reply, state, old)
+
+
+def execute(c, cfg, out, ref, now, reply, state, old):
+    from . import activities
+
+    day = now.astimezone(cfg.zone).date()
     pick = out.decision
     state["secondary"] = pick.secondary
     intent = pick.intent

@@ -17,6 +17,7 @@ def settings(c, cfg, day):
     return (
         f"{acknowledgements.status(c, cfg)}\nProductivity context · {cfg.productivity_context}\n"
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
+        f"Dispatcher · {cfg.cos_dispatch_mode} (AI First)\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
         f"Planning {cfg.planning_ai_enabled} ({cfg.planning_context_mode}) · independent council {cfg.council_ai_enabled}\n"
         f"Adviser AI {'permitted' if cfg.adviser_ai_enabled else 'off'} · board AI {'permitted' if cfg.board_ai_enabled else 'off'}\n"
@@ -79,6 +80,9 @@ def explain(c):
     ).fetchone()
     subject = turn["subject"] if turn else {}
     detail = ""
+    if subject.get("dispatcher"):
+        detail += f"\nDispatcher · tools\nSelected · {', '.join(subject['selected_tools']) or 'none'}\nExecution · {subject['execution']}\nAuthority · {subject.get('authority', 'owner policy')}\nRepair · {subject['repair']}"
+        detail += f"\nReference · {subject.get('resolution', 'local')} · receipt {subject.get('receipt', 'local')} · delivery {'sent' if r['delivered'] else 'pending'}"
     if note := why(c, r, subject):
         detail += "\n" + note
     if subject.get("brief"):

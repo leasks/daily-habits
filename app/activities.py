@@ -466,6 +466,42 @@ def handle(
         from . import semantic, semantic_dispatch
 
         old = memory.recent(c, now, reply, consume=False)
+        from . import dispatch
+
+        if text.strip() in ("/new", "/context") or dispatch.bound(text, old):
+            if text.strip() == "/new":
+                response = dispatch.fresh(c, state)
+            elif text.strip() == "/context":
+                state["context_inspection"] = True
+                topic = (
+                    "protected local conversation"
+                    if dispatch.protected(old)
+                    else "idea awaiting confirmation"
+                    if old.get("idea_offer")
+                    else "selected project"
+                    if old.get("portfolio_project")
+                    else "selected idea"
+                    if old.get("portfolio_idea")
+                    else old.get("semantic_intent", "no active selection")
+                )
+                response = "Current topic · " + topic
+            else:
+                response = dispatch.confirm(
+                    c, cfg, now, old, dispatch.answer(text), state, reply
+                )
+            return finish_turn(
+                c,
+                cfg,
+                now,
+                ref,
+                state,
+                response,
+                text,
+                source,
+                incoming,
+                interpretation,
+                started,
+            )
         if not interpretation and semantic.automatic(c, cfg, text.strip(), old):
             interpretation = semantic.Outcome(text, now, source, reason="disabled")
         if interpretation:
@@ -488,6 +524,26 @@ def handle(
                 response = respond(c, text, now, cfg, ref, source, state, reply)
     except durations.InvalidDuration:
         response = "Please check the duration. Try 1.5 hours or 1 hour 30 minutes."
+    return finish_turn(
+        c,
+        cfg,
+        now,
+        ref,
+        state,
+        response,
+        text,
+        source,
+        incoming,
+        interpretation,
+        started,
+    )
+
+
+def finish_turn(
+    c, cfg, now, ref, state, response, text, source, incoming, interpretation, started
+):
+    from time import monotonic
+
     menus.contextual(
         c,
         state,

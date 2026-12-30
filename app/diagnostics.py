@@ -325,6 +325,8 @@ WHY = {
 
 def why(c, row, subject):
     keys = [f"{role}:{row['ref']}" for role in ("semantic", "ack", row["route"])]
+    if subject.get("repair"):
+        keys.append(f"semantic:{row['ref']}:repair")
     keys.extend(subject.get("calls", []))
     scope = subject.get("analysis_scope")
     if scope and scope.get("stamp") and scope.get("role") in ("board", "adviser"):

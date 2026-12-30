@@ -76,3 +76,7 @@ No new variables. PRODUCTIVITY_CONTEXT remains false by default. /ai shows its c
 COS_ACKNOWLEDGEMENT_MODE defaults to local. Selective considers eligible current AI First activities with project, frustration, protection or enjoyment flags. Always considers all eligible ordinary logs. Use lowercase local, selective or always. COS_ACKNOWLEDGEMENT_DAILY_CAP defaults to 0 USD. A positive cap must cover the reservation. Both controls are environment settings. Quiet mode and local processing still suppress calls. The existing daily, monthly and conversation budgets remain in force.
 
 The ack role uses the conversational model override and configured prices. Only four booleans leave the application for this optional call. No raw text, identifiers or historical context. The receipt remains local even if a comment succeeds. Use /ai, /why, /budget and make ai-errors ROLE=ack. See [pilot limits and cost arithmetic](../DAY_THIRTEEN_THREE_HANDOVER.md#pilot-choices).
+
+## 0.14.0 dispatcher
+
+`COS_DISPATCH_MODE=legacy` retains existing interpretation. `tools` selects the [registered contract](AI_DISPATCHER.md) only for AI First. `COS_PROJECT_LABELS=` defaults empty. Allow only reviewed public names or aliases. Restart the worker after changing the environment. Inspect /ai and /why. No new prices or spending permissions. Tools use selection wording and verified receipts without a second acknowledgement charge. The [optional evaluation](CONVERSATIONAL_EVALUATION.md) requires separate approval and the existing EVALUATION_MAX_USD cap.
