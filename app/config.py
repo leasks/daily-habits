@@ -21,6 +21,10 @@ class Settings(BaseModel):
     builder_window_end: time = time(5)
     builder_max_runtime_minutes: int = Field(default=30, ge=1, le=60)
     preferred_name: str = Field(default="Stephen", max_length=50)
+    cos_dispatch_mode: Literal["legacy", "tools"] = "legacy"
+    cos_project_labels: str = ""
+    cos_acknowledgement_mode: Literal["local", "selective", "always"] = "local"
+    cos_acknowledgement_daily_cap: Decimal = Field(default=Decimal(0), ge=0)
     response_mode: Literal["quiet", "balanced", "chief"] = "balanced"
     ai_processing_mode: Literal["legacy", "local", "smart", "ai_first"] = "legacy"
     reasoning_model: str = ""
@@ -121,6 +125,14 @@ class Settings(BaseModel):
     proactive_mode: Literal["off", "briefings_only", "balanced", "proactive"] = (
         "briefings_only"
     )
+    idea_advice_enabled: bool = False
+    portfolio_attention: bool = False
+    engineering_monitoring: bool = False
+    project_interruptions: bool = False
+    incident_interruptions: bool = False
+    personal_holiday_prompts: bool = False
+    discretionary_limit: int = Field(default=2, ge=0, le=8)
+    incident_threshold: int = Field(default=5, ge=3, le=1000)
     proactive_interval_minutes: int = Field(default=15, ge=5, le=60)
     proactive_cooldown_minutes: int = Field(default=180, ge=60, le=1440)
     preparation_minutes: int = Field(default=15, ge=0, le=180)

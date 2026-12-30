@@ -58,6 +58,8 @@ def payload(cfg, role, text, coach, contract):
         ],
         "max_output_tokens": cfg.response_tokens if coach else 600,
     }
+    if role == "ack":
+        body["max_output_tokens"] = min(160, cfg.response_tokens)
     if contract or not coach:
         body["text"] = {
             "format": {
@@ -93,12 +95,10 @@ def spending(c, *, as_of=None):
     return c.execute(
         """SELECT
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now()))),0) AS today,
-        coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role IN
-        ('chat','ask','review','work','advice','coach','proactive','opportunity','email','board','adviser','semantic','planning','chair')),0) AS conversation,
+        coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role NOT IN ('voice','note')),0) AS conversation,
         coalesce(sum(cost) FILTER (WHERE created_at>=date_trunc('day',coalesce(%(as_of)s::timestamptz,now())) AND role='proactive'),0) AS proactive,
         coalesce(sum(cost),0) AS month FROM (
-        SELECT created_at,role,CASE WHEN completed AND estimated_usd>0 THEN estimated_usd
-        ELSE reserved_usd END cost FROM ai_usage WHERE created_at>=date_trunc('month',coalesce(%(as_of)s::timestamptz,now()))) u""",
+        SELECT created_at,role,coalesce(estimated_usd,reserved_usd) cost FROM ai_usage WHERE created_at>=date_trunc('month',coalesce(%(as_of)s::timestamptz,now())) AND (%(as_of)s::timestamptz IS NULL OR created_at<=%(as_of)s)) u""",
         {"as_of": as_of},
     ).fetchone()
 
@@ -123,6 +123,7 @@ def reserve_call(conn, cfg, ref, role, model, reserve, authorise=None):
                 and role
                 in (
                     "semantic",
+                    "ack",
                     "planning",
                     "chair",
                     "chat",
@@ -138,21 +139,17 @@ def reserve_call(conn, cfg, ref, role, model, reserve, authorise=None):
             )
         ):
             raise Deferred("duplicate")
-        costs = spending(c)
-        if (
-            costs["today"] + reserve > cfg.daily_budget
-            or (
-                role == "proactive"
-                and costs["proactive"] + reserve > cfg.proactive_daily_cap
-            )
-            or (cfg.monthly_budget and costs["month"] + reserve > cfg.monthly_budget)
-            or (
-                cfg.conversation_daily_cap
-                and role not in ("voice", "note")
-                and costs["conversation"] + reserve > cfg.conversation_daily_cap
-            )
-        ):
-            raise Deferred("budget")
+        limit = limiting(spending(c), cfg, role, reserve)
+        if role == "ack":
+            cost = c.execute(
+                """SELECT coalesce(sum(coalesce(estimated_usd,reserved_usd)),0) cost FROM ai_usage WHERE role='ack' AND created_at>=date_trunc('day',now())"""
+            ).fetchone()["cost"]
+            if cost + reserve > cfg.cos_acknowledgement_daily_cap:
+                limit = "acknowledgement"
+        if limit:
+            error = Deferred("budget")
+            error.limit = limit
+            raise error
         key = f"{ref}/{len(rows)}"
         c.execute(
             "INSERT INTO ai_usage(user_id,ref,model,reserved_usd,role) VALUES(aurora_uid(),%s,%s,%s,%s)",
@@ -339,8 +336,14 @@ async def request(
         outgoing = token(usage.get("output_tokens"))
         if (
             not audio
-            and incoming
-            and outgoing
+            and incoming is not None
+            and outgoing is not None
+            and incoming + outgoing > 0
+            and (
+                "total_tokens" not in usage
+                or token(usage["total_tokens"]) == incoming + outgoing
+            )
+            and (cached_tokens is None or cached_tokens <= incoming)
             and cfg.input_usd_per_million
             and cfg.output_usd_per_million
         ):
@@ -670,3 +673,56 @@ async def advise(conn, cfg, ref, text, now):
     if decision.evidence == "priority" and priorities:
         prefix = f"Given your priority “{priorities[0]['content']}”, "
     return prefix + prompts.NEXT_STEPS[decision.next_step], False
+
+
+def limits(cfg, role):
+    yield "today", "daily", cfg.daily_budget
+    if role == "proactive":
+        yield "proactive", "proactive", cfg.proactive_daily_cap
+    if cfg.monthly_budget:
+        yield "month", "monthly", cfg.monthly_budget
+    if cfg.conversation_daily_cap and role not in ("voice", "note"):
+        yield "conversation", "conversation", cfg.conversation_daily_cap
+
+
+def limiting(costs, cfg, role, reserve):
+    return next(
+        (label for key, label, cap in limits(cfg, role) if costs[key] + reserve > cap),
+        None,
+    )
+
+
+def reconciliation(c, cfg):
+    costs = spending(c)
+    lines = ["AI budget · USD · UTC today"]
+    for key, label, cap in limits(cfg, "proactive"):
+        lines.append(f"{label}: {costs[key]} / {cap} · remaining {cap - costs[key]}")
+    if not cfg.monthly_budget:
+        lines.append(f"monthly: {costs['month']} · no monthly cap")
+    if not cfg.conversation_daily_cap:
+        lines.append(f"conversation: {costs['conversation']} · no separate cap")
+    for row in (
+        c.execute("""WITH calls AS (
+      SELECT role,coalesce(estimated_usd,reserved_usd) cost,estimated_usd,
+      failure='invalid_output' invalid, diagnostic->>'repair'='true' repair
+      FROM ai_usage WHERE created_at>=date_trunc('day',now()))
+      SELECT role, sum(cost) cost,coalesce(sum(estimated_usd),0) priced,
+      count(*) FILTER(WHERE estimated_usd IS NULL) unknown,
+      count(*) FILTER(WHERE invalid) invalid,coalesce(sum(cost) FILTER(WHERE invalid),0) rejected,
+      count(*) FILTER(WHERE repair) repairs,coalesce(sum(cost) FILTER(WHERE repair),0) fixed
+      FROM calls GROUP BY ROLLUP(role) ORDER BY role IS NULL DESC,cost DESC LIMIT 11""")
+    ):
+        if row["role"] is None:
+            lines.append(
+                f"Usage estimate {row['priced']} · outstanding {costs['today'] - row['priced']} ({row['unknown']} unknown)\nFailed validation {row['invalid']} · {row['rejected']} · tagged repairs {row['repairs']} · {row['fixed']}"
+            )
+        else:
+            role = row["role"] if row["role"] in diagnostics.ROLES else "other"
+            lines.append(f"{role} · {row['cost']}")
+    label = limiting(costs, cfg, "semantic", cfg.request_reserve)
+    lines.append(
+        f"Minimum request blocked by {label} allowance."
+        if label
+        else f"Minimum hold {cfg.request_reserve}. Larger prompts may need more."
+    )
+    return "\n".join(lines)

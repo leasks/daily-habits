@@ -295,40 +295,73 @@ def write(c, cfg, now, out, op, key, old, state):
             raise ValueError
         state["goal_targets"] = [[gid, row["revision"]]]
         return gid, "Goal revised · " + row["content"], "completed"
-    if kind == "resume_goal":
-        targets = old.get("goal_targets", [])
-        idx = INDEX.get(op.subject, -1)
-        if not 0 <= idx < len(targets) or not targets[idx]:
+    if kind in (
+        "resume_goal",
+        "reopen_goal",
+        "pause_goal",
+        "achieve_goal",
+        "abandon_goal",
+    ):
+        import re
+
+        from . import owner_controls
+
+        if op.period and op.period != "today":
             raise ValueError
-        gid, rev = targets[idx]
-        if not c.execute(
-            "UPDATE knowledge SET active=true,goal_outcome=NULL,revision=revision+1,shareable=false WHERE id=%s AND revision=%s AND goal_outcome='paused' AND (expires IS NULL OR expires>=%s) RETURNING id",
-            (gid, rev, day),
-        ).fetchone():
-            raise ValueError
-        return gid, "Goal resumed. Check /goals.", "completed"
-    if kind in ("pause_goal", "abandon_goal", "achieve_goal"):
         targets = old.get("goal_targets", [])
         idx = INDEX.get(
             op.subject, 0 if op.subject == "previous" and len(targets) == 1 else -1
         )
-        if not 0 <= idx < len(targets) or not targets[idx] or op.period:
+        target = targets[idx] if 0 <= idx < len(targets) else None
+        explicit = re.findall(r"\bgoal\s+#?(\d{1,18})\b", out.message, re.IGNORECASE)
+        if len(explicit) > 1 or (
+            explicit
+            and (
+                explicit[0] not in op.authority
+                or title
+                and title not in (explicit[0], "goal " + explicit[0])
+            )
+        ):
             raise ValueError
-        gid, revision = targets[idx]
-        result = {
-            "pause_goal": "paused",
+        if explicit or title:
+            label = explicit[0] if explicit else title
+            if label.isdigit() and not explicit:
+                raise ValueError
+            rows = c.execute(
+                """SELECT id,revision FROM knowledge WHERE kind='goal' AND CASE WHEN %s THEN id::text=%s ELSE strpos(lower(content),lower(%s))>0 END LIMIT 2""",
+                (bool(explicit), label, label),
+            ).fetchall()
+            if len(rows) != 1:
+                return (
+                    None,
+                    "Which goal? Check /goals and give the goal number.",
+                    "clarify",
+                )
+            named = [rows[0]["id"], rows[0]["revision"]]
+            if (op.subject != "none" and target != named) or any(
+                t and t[0] == named[0] and t != named for t in targets
+            ):
+                raise ValueError
+            target = named
+        if not target:
+            return None, "Which goal? Check /goals and give the goal number.", "clarify"
+        action = {
             "achieve_goal": "achieved",
+            "pause_goal": "paused",
             "abandon_goal": "abandoned",
-        }[kind]
-        verified = c.execute(
-            """UPDATE knowledge SET active=false,shareable=false,revision=revision+1,goal_outcome=%s
-            WHERE id=%s AND revision=%s AND kind='goal' AND active AND confidence='confirmed' AND (expires IS NULL OR expires>=%s)
-            RETURNING content,goal_outcome""",
-            (result, gid, revision, day),
-        ).fetchone()
-        if not verified or verified["goal_outcome"] != result:
+        }.get(kind, "reopened")
+        if (
+            kind == "resume_goal"
+            and not c.execute(
+                "SELECT 1 FROM knowledge WHERE id=%s AND goal_outcome='paused'",
+                (target[0],),
+            ).fetchone()
+        ):
             raise ValueError
-        return gid, f"Goal {result} · " + verified["content"], "completed"
+        line = owner_controls.goal(c, day, *target, action, state)
+        if kind == "resume_goal":
+            line = line.replace("Goal reopened", "Goal resumed")
+        return target[0], line, "completed" if state.get("goal_targets") else "clarify"
     if kind in ("commitment", "goal"):
         if op.subject != "none":
             scope = old.get("analysis_scope")

@@ -181,3 +181,31 @@ Use DAY_TWELVE_ONE_HANDOVER.md for 0.12.1, schema 19. No new dependency, service
 Keep app/family_notes.py local. Reject stale offers, including the former generalised format. Keep domain effort in review.participation separate from review.account clock unions. Do not filter out a parent before validating links. Only the application renders observed diagnostics. Count provider_completed and invalid outputs independently of completed, which is false for real rejected responses. Recover repair feedback from allowlisted metadata only.
 
 Run make reliability-acceptance reliability-demo, the Day 12 and weekly demos, make lint test and scripts/verify_units.sh. Refresh trial_packets only from the mocked demos using AURORA_PRINT_SYNTHETIC_FIXTURES=1. CASE=day121 adds independent verification and combined logs. Only ai-evaluation-preview is offline. Keep execution, scheduling, fallback, private capture and paid trials off.
+
+## Day 13 · 0.13.0 pilot
+
+Read DAY_THIRTEEN_HANDOVER.md and docs/DAY_THIRTEEN.md. Schema 20 adds portfolio fields, ideas and incidents. Next migration 021. Preserve the null state of legacy labels, distinct knowledge facts and administrator-only builder registry. Never derive authority from a project name or estimate. Keep discussion offers bound to delivered turns, revisions and independent authority. Do not expose the register, idea wording or watchlist to external tools.
+
+Use the same known estimate or unknown reservation in every budget gate. Validation success is independent of price. Keep the advisory lock. Test make day13-demo, make day13-acceptance, make lint test, scripts/verify_units.sh and the pinned remote planner. Include the optional pinned Mailopoly test dependency for full offline coverage. Do not run a paid trial or activate polling, real calendars, mail or builder services during development.
+
+## Day 13.1 · 0.13.1
+
+Read DAY_THIRTEEN_ONE_HANDOVER.md and docs/DAY_THIRTEEN.md. Schema stays 20. Keep the original Day 13 handover for history. Resolve activity and idea identities independently. An origin link needs matching registered identities and independent verification of the proposed relationship. Check complete delivery, expiry, owner, idea revision and project revision before contextual writes or advice. Recheck after inference and at delivery. Keep owner estimates distinct from classifier guesses, retained proposals and measured results.
+
+The sole exception to the historical idea disclosure restriction is the revision-specific, screened specialist packet in app/idea_review.py. It requires separate operator and owner choices. Do not expand it to the register, board, general chat, private notes, mailbox, tools or builder. Keep local incident collection independent from discretionary messages. No automatic recovery from an unrelated success. Run make day131-demo day131-acceptance and the previous release checks. Re-test the exact remote executable pin after any managed file or test change.
+
+## Day 13.2 · 0.13.2
+
+Read DAY_THIRTEEN_TWO_HANDOVER.md. Retain schema 20. Run make cos-experience-demo and the Day 13.1 gates. Materialise locked timer rows before checking anomalies and selecting a match. Test local finishes as well as AI First and exact recovery controls. Keep delivery, resource revision and financial evidence checks independent. A one-time specialist grant must never become a revision grant, including on downgrade. Never export friction preferences or include them in a provider packet. Check the final Git archive with the pinned planner.
+
+## Day 13.3 · 0.13.3
+
+Read DAY_THIRTEEN_THREE_HANDOVER.md. Keep schema 20. Apply the whole quantity grammar across semantic, local, timer and estimate paths. Multiply Decimal hours before rounding. Preserve original spans for evidence. Include tests for cropped, attributed and reused quotes. Only text and voice running records participate in owner timer operations.
+
+Keep optional wording off by default. Commit the log before the optional request, preserve its receipt, use the shared budget lock and role cap, and never pass source text or historical records into the acknowledgement packet. Filter friction by evidence and date before limiting rows. Run make cos-experience-demo, make day131-acceptance and the pinned remote release rehearsal.
+
+## Day 14 · 0.14.0
+
+Read DAY_FOURTEEN_HANDOVER.md and docs/{DAY_FOURTEEN_ARCHITECTURE,AI_DISPATCHER,CONVERSATIONAL_EVALUATION}.md. Schema 20, next migration 021. Keep COS_DISPATCH_MODE=legacy as the rollback default. In tools mode generate the provider contract from app/dispatch.py and share execution in semantic_dispatch.execute. Review access explicitly when extending the catalogue. Keep model calls outside owner transactions, current scope and quantity checks inside their respective gates, and only use delivered proposals for confirmation. Never send the local resource snapshot or let optional wording authorise a change.
+
+Run make dispatcher-demo, scripts/disposable.sh tests/test_dispatch.py, make lint test, scripts/verify_units.sh and the pinned remote planner. Only dispatcher-eval-plan is offline. Keep paid trials, live integrations, diagnostic capture and builder execution off in development.

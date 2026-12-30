@@ -56,3 +56,27 @@ In 0.10.0 ADVISER_CONTEXT_MODE and BOARD_CONTEXT_MODE accept aggregates (default
 ## Diagnostic controls in 0.11.2.1
 
 AI_DIAGNOSTICS_ENABLED=true records redacted validation stages in the existing usage ledger. It does not opt in to response inspection. Set false and restart aurora.service to disable new collection. Use [the operator guide](../AI_DIAGNOSTICS_HANDOVER.md) for private reports, probe restrictions and expiry. Existing paid roles and ceilings remain independent.
+
+### Day 13
+
+No new model or disclosure setting is required. Preserve actual configured ceilings and per-role overrides. The larger strict schema can require a larger reservation than REQUEST_RESERVE. Use [the local budget report](AI_COSTS.md#0130--reconciliation) before changing configuration. [Pilot defaults](../DAY_THIRTEEN_HANDOVER.md#pilot-settings-and-acceptance) control additional local checks.
+
+## 0.13.1 idea assessments
+
+IDEA_ADVICE_ENABLED defaults to false. An operator choosing this optional path must also review ADVISER_AI_ENABLED, ADVISER_CONTEXT_MODE=approved_personal, ADVISER_QUESTION_CONTEXT=screened_personal, the enabled specialists, configured model prices and spending limits. Engineering also requires PROFESSIONAL_QUESTIONS=true. Those existing settings affect other adviser workflows too. Keep the current settings unless the wider effects have been reviewed. The effective Telegram mode must be AI First. A profile grant and a per-idea grant are separate. No automatic permission on upgrade.
+
+Use [the evidence guide](ADVISER_TOOLS.md) before opting in. A plain-English review can incur a classifier call and, when eligible, one adviser request with at most one targeted repair. Each goes through the existing budget reservation and diagnostics. There is no new project background inference. /assessment, /ideashare ID, /idearevoke ID and /assessments ID are local controls. Revocation cannot withdraw an already transmitted request.
+
+## 0.13.2 · Strategy and permission offers
+
+No new variables. PRODUCTIVITY_CONTEXT remains false by default. /ai shows its configured value. The Strategy productivity tool requires adviser access and screened questions. It sends aggregate dates, manual effort and clock coverage, category and domain breakdowns, agreement and due counts and end-date leave status under existing exclusions. The local friction review is appended in the worker. See [exact fields and gates](../DAY_THIRTEEN_TWO_HANDOVER.md#productivity-and-privacy). AI First classification of an eligible current question is independent. Preserve existing model overrides and budget limits. With idea advice enabled, a delivered offer can resume one request after owner approval. No grant is created by installation.
+
+## 0.13.3 · Optional Chief of Staff wording
+
+COS_ACKNOWLEDGEMENT_MODE defaults to local. Selective considers eligible current AI First activities with project, frustration, protection or enjoyment flags. Always considers all eligible ordinary logs. Use lowercase local, selective or always. COS_ACKNOWLEDGEMENT_DAILY_CAP defaults to 0 USD. A positive cap must cover the reservation. Both controls are environment settings. Quiet mode and local processing still suppress calls. The existing daily, monthly and conversation budgets remain in force.
+
+The ack role uses the conversational model override and configured prices. Only four booleans leave the application for this optional call. No raw text, identifiers or historical context. The receipt remains local even if a comment succeeds. Use /ai, /why, /budget and make ai-errors ROLE=ack. See [pilot limits and cost arithmetic](../DAY_THIRTEEN_THREE_HANDOVER.md#pilot-choices).
+
+## 0.14.0 dispatcher
+
+`COS_DISPATCH_MODE=legacy` retains existing interpretation. `tools` selects the [registered contract](AI_DISPATCHER.md) only for AI First. `COS_PROJECT_LABELS=` defaults empty. Allow only reviewed public names or aliases. Restart the worker after changing the environment. Inspect /ai and /why. No new prices or spending permissions. Tools use selection wording and verified receipts without a second acknowledgement charge. The [optional evaluation](CONVERSATIONAL_EVALUATION.md) requires separate approval and the existing EVALUATION_MAX_USD cap.

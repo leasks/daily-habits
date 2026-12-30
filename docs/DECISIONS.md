@@ -70,3 +70,32 @@ A classifier choosing its own permission cannot verify the owner’s intent. For
 Keep direct-v1 small. Check user attribution against the current statement. Resolve record keys and calculate diagnostic figures locally. Preserve the first failure’s allowlisted field, reason and limit across a restart. Keep the same repair key. Ordinary language screening is a safeguard with imperfect coverage.
 
 Activity links describe participation independently of clock occupancy. Keep the established historical effort and elapsed calculations separate. Derive a new manual domain projection at read time with clipped intervals, estimates and unresolved links. No backfill is necessary. Private family notes use owner preferences and short-lived delivered turns. A revision mismatch hides a note without rewriting a commitment.
+
+## 0.13.0 · Separate price, outcome and authority
+
+Use estimated_usd when known, including after failed validation. Preserve the original reserved_usd for audit. Null price keeps full exposure. Retry previews must construct the same schema and packet as the retry. The UTC allowance boundary is independent of local diary dates.
+
+Use the existing projects table with optional registration. Never automatically promote existing labels. An idea has one primary project and append-only additions. Project membership does not confer repository permissions. Incidents are backlog sources with aggregate evidence, watch candidates are projections over retained follow-ups and project reviews use the existing attention queue. No additional scheduler, authentication mechanism or disclosure grant. See [pilot details](DAY_THIRTEEN.md).
+
+## 0.13.1 · Explicit relationships and bounded inference
+
+1. Project time follows the activity. A validated capture may independently succeed or fail. The origin relationship is a separate proposition in the verifier packet. For older packets without both new fields, a sole project reference inside a distinct activity quote can propose a link for verification. Only matching resolved identities can be linked.
+2. Use schema 20 revisions, history and owner preferences. A displayed target is a capability for selection only. Durable edits still require the existing owner command or a verbatim instruction and independent allow verdict. The scoped adviser path shares a single approved idea with one role. No inferred move, merge or execution.
+3. Compare estimated human minutes over a disclosed 13-week horizon. Use an ordered short-scope test for broad estimates. Unknown net stays unpriced. Exact time filters require numeric effort. Keep local comparison separate from specialist proposals and measured outcomes.
+4. Separate engineering collection, portfolio attention and discretionary delivery. Fingerprint current failures by symptom, role and model identity without putting model strings into a brief. Require fresh matching evidence before offering resolution. Keep historical unscoped and accounting incidents open when recovery cannot be established.
+
+## 0.13.2 · Local recovery and bounded evidence
+
+Reuse the activity and its event log for timers. Refuse elapsed spans beyond twelve hours and ambiguous selections. Keep goal transitions separate from time and commitment accounting. Store dated outcome history by goal revision. Keep friction labels on the owner side with one effort source. Require a separate owner choice to create an investigation idea. A category reply revalidates the retained structured interpretation at the original time.
+
+A clear project operation writes null. Replacing a blocker expires prior attention while retaining explicit project mutes. Financial incident recovery needs retained symptom-specific evidence before an owner can close it. An acknowledgement suppresses attention without changing costs. See the [release findings](../DAY_THIRTEEN_TWO_HANDOVER.md).
+
+## 0.13.3 · One receipt, optional commentary
+
+The model that proposes an activity cannot verify persistence. Render the receipt locally, then optionally request one short comment after the transaction closes. Keep source context local and recheck the activity revision and effective permission. Unknown cost remains reserved. Acknowledgements use an additional UTC cap within the existing budgets. The local default needs no extra call.
+
+Friction filters are typed model choices with explicit local report equivalents. Apply evidence filters before the result limit. Imported running records are logically isolated by source rather than changed during installation. The existing schema and grants suffice.
+
+## 0.14.0 · Registry-generated selection
+
+Keep Responses strict JSON behind ai.request. A discriminated operation union groups commands with the same schema to limit prompt size. Adapt model arguments into existing typed execution objects without running legacy language classification. Preserve independent durable-effect checks and owner transaction serialisation. Direct acceptance consumes the delivered local proposal. No second model has to guess what “yes” meant. Reuse schema 20 conversation subjects, source references, outbox and usage rows. Keep portfolio labels separate from activity taxonomy. Use local consolidation for private factual views. See [design and limits](AI_DISPATCHER.md).

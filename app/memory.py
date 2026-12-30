@@ -21,7 +21,9 @@ def mode(c, cfg, day):
 
 def recent(c, now, reply=None, *, consume=True):
     row = c.execute(
-        """SELECT ref,subject FROM conversation_turns WHERE occurred BETWEEN %s AND %s
+        """SELECT ref,subject,occurred,cardinality(sent_ids)>0 AND EXISTS(
+        SELECT 1 FROM outbox WHERE turn_ref=conversation_turns.ref AND sent_at IS NOT NULL) AS delivered FROM conversation_turns WHERE occurred BETWEEN %s AND %s
+    AND NOT subject ? 'context_inspection'
     AND (NOT subject ? 'mail_ids' OR cardinality(sent_ids)>0 OR
         (incoming_id IS NULL AND left(ref,4)!='job:' AND NOT EXISTS(SELECT 1 FROM outbox WHERE turn_ref=conversation_turns.ref)))
     AND (%s::bigint IS NULL OR incoming_id=%s OR %s=ANY(sent_ids))
@@ -30,6 +32,25 @@ def recent(c, now, reply=None, *, consume=True):
     ).fetchone()
     if not row:
         return {}
+    from . import authorisation
+
+    if not row["delivered"]:
+        row["subject"].pop("surface", None)
+    if not row["delivered"] or authorisation.now() - row["occurred"] > timedelta(
+        hours=12 if reply else 2
+    ):
+        for key in (
+            "idea_permission",
+            "category_ref",
+            "goal_targets",
+            "portfolio_idea",
+            "portfolio_project",
+            "idea_offer",
+            "incident",
+            "idea_choices",
+            "idea_proposal",
+        ):
+            row["subject"].pop(key, None)
     if consume and any(
         k in row["subject"]
         for k in (

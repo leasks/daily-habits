@@ -183,6 +183,7 @@ def application(port, digest=None, demo=None):
             "inbox",
             "time",
             "opportunities",
+            "portfolio",
             "progress",
             "system",
         ):

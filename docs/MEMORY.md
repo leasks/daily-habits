@@ -1,5 +1,7 @@
 # Memory
 
+**0.14.0** · Use /context to inspect the active subject or /new for a fresh topic. This leaves long-term facts and saved records intact. Reply to the specific delivered idea offer if more than one is pending. See [dispatcher controls](AI_DISPATCHER.md).
+
 **0.12.1** · A same-day coach reply and one refinement can carry the screened equipment answer and original request. Inspect the exact wording before confirming a proposed memory. Saving does not grant sharing. After a family question, use a short general note, then yes, no or replacement wording. Use “change the note” or “remove the note” on the current single family item. Use /familyforget ID even if a revision change has hidden the note.
 
 **0.11.2** · A profile role grant can target planning. /profile allow ID planning replaces the existing role grant. /private ID revokes it. /planning family ID approves only a fixed general summary. /progress links existing records without making a new personal fact. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.
@@ -24,3 +26,29 @@ Day 4 adds [the private interview](ONBOARDING.md) and [explicit sharing and revi
 ### 0.10.2 · Recovery lifetime
 
 Pending menu choices are scoped to the owner's short-lived turn and sent Telegram message. /pending reopens a fresh menu within the original lifetime. Resolving or dismissing removes the unresolved flag. Local manual recovery creates an AI-excluded activity with ordinary activity retention. Event history supports undo independently of pending retention.
+
+## 0.13.0 · Portfolio retention
+
+A speculative offer stores a turn reference. Only a delivered recent offer can supply a previous message for confirmed capture. Ideas retain their original permitted quote and additions separately from conversation retention. Project/idea targets are ID and revision pairs. Restore and Telegram history have distinct lifetimes. See [pilot guide](DAY_THIRTEEN.md).
+
+## 0.13.1 · Context and disclosure
+
+Contextual idea handles carry the idea ID, idea revision, nullable project ID and nullable project revision. Delivery requires a Telegram ID and a finished outbox row. Ordinary continuity lasts two hours, direct replies up to twelve. Reopen old two-field handles after upgrading. The project register is local. Exact references from the current message resolve against the owner’s records.
+
+The per-idea specialist grant lives under a private user preference with the handle, one role and a fresh nonce. It persists across restarts until revoked or made inapplicable. Revocation invalidates the inference fingerprint, including after re-granting. Retained proposals are explicit entries in idea history. Edits preserve prior proposals, which display as stale after a revision change. A current owner estimate survives an extension with a stale marker. Conversation records, AI usage, Telegram, exports and backups have independent retention. Deleting an idea makes its handle unusable. Revoke first to clear the preference as well.
+
+Notification mutes and previous incident assignment IDs also use owner preferences. Never send these private entries to a provider. See [the 0.13.1 handover](../DAY_THIRTEEN_ONE_HANDOVER.md).
+
+## 0.13.2 · Recovery and evidence
+
+Read [Day 13.2](../DAY_THIRTEEN_TWO_HANDOVER.md). A psycopg cursor is consumed by iteration. The first remote rehearsal caught a local timer regression after a new anomaly scan. Fetch locked rows once. Use SELECT 1 for existence tests with dictionary rows since a zero-column row is falsey.
+
+Owner preferences retain :goal_event.ID.REVISION for local dates and outcomes, :friction.ID for bounded vocabulary annotations, :incident_sample.ID and :incident_ack.ID for accounting evidence and feedback. :idea_once.ID is independent of :idea_grant.ID, so 13.1 cannot reuse a single-request approval. These keys are internal and persist independently of conversation text retention. Only join to eligible live records. Never use the preferences as profile context. No historical reclassification or reservation settlement during upgrade.
+
+## 0.13.3 · Ordinary logging
+
+The original written number grammar matched the suffix of twenty-five. Decimal amounts with “more” reached integer conversion before scaling. Use durations.number, minutes_for and quantity.coverage on complete expressions. The local range fixture “between two and four hours” must remain ambiguous. See [duration matrix and pilot](../DAY_THIRTEEN_THREE_HANDOVER.md).
+
+The owner timer boundary is source_type text or voice. Exclude imports consistently from interpretation counts, session matching and recovery, including discard. Keep friction attached to its original activity. Do not count an included child again. Similarity uses structured evidence and cannot establish cause.
+
+The optional ack role receives four booleans only. It is post-commit, separately capped and uses the same UTC accounting lock as other conversational roles. Verify an HTTP failure cannot erase a log or duplicate a reply. Do not use the eligible marker to initiate background work.

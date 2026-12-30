@@ -10,10 +10,14 @@ def mode(c, cfg):
 
 
 def settings(c, cfg, day):
+    from . import acknowledgements
+
     active = mode(c, cfg)
     enabled = bool(cfg.openai_api_key and cfg.daily_budget)
     return (
+        f"{acknowledgements.status(c, cfg)}\nProductivity context · {cfg.productivity_context}\n"
         f"AI · {active.upper()} · responses {memory.mode(c, cfg, day).upper()}\n"
+        f"Dispatcher · {cfg.cos_dispatch_mode} (AI First)\n"
         f"Chat {ai.model_for(cfg, 'chat')} · reasoning {ai.model_for(cfg, 'ask')}\n"
         f"Planning {cfg.planning_ai_enabled} ({cfg.planning_context_mode}) · independent council {cfg.council_ai_enabled}\n"
         f"Adviser AI {'permitted' if cfg.adviser_ai_enabled else 'off'} · board AI {'permitted' if cfg.board_ai_enabled else 'off'}\n"
@@ -76,6 +80,9 @@ def explain(c):
     ).fetchone()
     subject = turn["subject"] if turn else {}
     detail = ""
+    if subject.get("dispatcher"):
+        detail += f"\nDispatcher · tools\nSelected · {', '.join(subject['selected_tools']) or 'none'}\nExecution · {subject['execution']}\nAuthority · {subject.get('authority', 'owner policy')}\nRepair · {subject['repair']}"
+        detail += f"\nReference · {subject.get('resolution', 'local')} · receipt {subject.get('receipt', 'local')} · delivery {'sent' if r['delivered'] else 'pending'}"
     if note := why(c, r, subject):
         detail += "\n" + note
     if subject.get("brief"):
@@ -98,10 +105,29 @@ def explain(c):
             detail += f"\n{call['role']} · {call['model']} · {call['failure'] or ('validated' if call['validated'] else 'pending')}"
     if subject.get("contributors"):
         detail += "\nContributors · " + ", ".join(subject["contributors"])
+    if subject.get("idea_review"):
+        scope = subject.get("analysis_scope", {})
+        stamp = scope.get("stamp", "")
+        usage = c.execute(
+            "SELECT count(*) n,sum(coalesce(estimated_usd,reserved_usd)) cost FROM ai_usage WHERE split_part(ref,'/',1)=ANY(%s)",
+            (["adviser:" + stamp, "adviser:" + stamp + ":repair"],),
+        ).fetchone()
+        detail += (
+            f"\nIdea · {subject['idea_review']} · adviser attempts {usage['n']} · USD {usage['cost'] or 0} estimated or held · "
+            + (
+                "screened idea, additions, project name and question"
+                if stamp
+                else "local only"
+            )
+        )
     if subject.get("analysis_scope"):
         detail += "\nQuestion shared · " + str(
             bool(subject["analysis_scope"].get("question"))
         )
+    if subject.get("ack"):
+        detail += "\nAcknowledgement · " + subject["ack"]
+    if subject.get("signals"):
+        detail += "\nRecorded signals · " + ", ".join(subject["signals"])
     if subject.get("semantic_intent"):
         usage = c.execute(
             "SELECT count(*) n,count(*) FILTER(WHERE validated) valid,sum(coalesce(estimated_usd,reserved_usd)) cost FROM ai_usage WHERE split_part(ref,'/',1)=%s",
@@ -125,7 +151,11 @@ def explain(c):
         + (f"\nEvidence used · {evidence}." if evidence else "")
         + ("\nLocal fallback." if r["fallback"] else "")
         + detail
-        + (" Delivered." if r["delivered"] else " Delivery unconfirmed.")
+        + (
+            " Delivered. Message delivery only."
+            if r["delivered"]
+            else " Delivery unconfirmed."
+        )
     )
 
 
@@ -142,7 +172,7 @@ def initiative(c, span):
         span + span,
     ).fetchone()
     usage = c.execute(
-        """SELECT count(*) calls,coalesce(sum(CASE WHEN completed AND estimated_usd>0 THEN estimated_usd ELSE reserved_usd END),0) cost
+        """SELECT count(*) calls,coalesce(sum(coalesce(estimated_usd,reserved_usd)),0) cost
         FROM ai_usage WHERE role='proactive' AND created_at>=%s AND created_at<%s""",
         span,
     ).fetchone()
@@ -187,7 +217,7 @@ def report(c, cfg, now, period="today"):
         """SELECT count(*) attempts,count(*) FILTER(WHERE provider_completed) completed,
      count(*) FILTER(WHERE validated) validated,count(*) FILTER(WHERE failure IS NOT NULL) failures,
      coalesce(sum(input_tokens),0) incoming,coalesce(sum(output_tokens),0) outgoing,sum(cached_tokens) cached,
-     coalesce(sum(reserved_usd),0) reserved, sum(estimated_usd) estimate,
+     coalesce(sum(reserved_usd) FILTER(WHERE estimated_usd IS NULL),0) reserved, sum(estimated_usd) estimate,
      count(*) FILTER(WHERE estimated_usd IS NULL) unknown
      FROM ai_usage WHERE created_at>=%s AND created_at<%s""",
         span,
@@ -331,3 +361,17 @@ def command(c, cfg, now, s):
         return explain(c)
     if cmd == "/intelligence":
         return report(c, cfg, now, arg or "today")
+
+
+def budget_query(text):
+    # Free local controls remain reachable even with no provider or allowance.
+    return text.strip().casefold().rstrip("?.!") in {
+        "/budget",
+        "how much have i spent on ai today",
+        "why are my ai requests being blocked",
+        "how much of my budget is reserved",
+        "which part of aurora is consuming the most ai budget",
+        "ai budget",
+        "show my ai budget",
+        "how much has ai cost today",
+    }

@@ -399,7 +399,7 @@ async def run(cfg, name, live):
                     root = ref.removesuffix(":repair")
                     print(
                         c.execute(
-                            "UPDATE ai_usage SET result=NULL WHERE ref=ANY(%s) RETURNING latency_ms,input_tokens,output_tokens,estimated_usd,failure,diagnostic->>'repair' repair,diagnostic->>'reason' reason",
+                            "UPDATE ai_usage SET result=NULL WHERE ref=ANY(%s) RETURNING latency_ms,input_tokens,output_tokens,estimated_usd,coalesce(estimated_usd,reserved_usd) accounted_usd,failure,diagnostic->>'repair' repair,diagnostic->>'reason' reason",
                             ([root + "/0", root + ":repair/0"],),
                         ).fetchall()
                     )

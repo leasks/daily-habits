@@ -59,3 +59,11 @@ Only an explicit revision-specific grant plus the relevant approved_personal swi
 The nullable diagnostic field on ai_usage follows its owner policy and backup lifecycle. It contains controlled metadata, including safe field locations, lengths, status and opaque request references. Normal reports omit request keys and result data. Use only the report described in the [operator guide](../AI_DIAGNOSTICS_HANDOVER.md) for sharing after review. Private Telegram explanations can include other personal evidence.
 
 Temporary response inspection defaults off. It only supports designated synthetic adviser probes with no personal evidence. The worker and local operator use a private systemd RuntimeDirectory with expiry and size limits. No persistent service, provider storage or external permission is added. Never use captured answers as a public diagnostic report.
+
+## Day 13
+
+Project names appear in the private Ledger. Omit identifying details from names. Local overview cards use IDs instead of raw ideas or emails. The classifier may see a screened current message with an idea, plus presence flags for previous targets. No permission is added to share a prior backlog, watchlist or repository. Proposal categories are untrusted. Review the [retention details](DAY_THIRTEEN.md) before capture.
+
+## Day 14
+
+The tools pilot can include bounded screened active project names and aliases echoed from the current message or explicitly approved through COS_PROJECT_LABELS. Approval is for classification only. Keep the list empty to withhold unmentioned labels. The packet also includes the local clock, available categories, enabled roles, counts and subject flags. Revisions and database IDs for live snapshots stay local. No general disclosure of prior idea text, calendar titles, goal descriptions or correspondence. Existing sharing permissions for specialists, chat and planning still apply. Use /new to change subject and /context to inspect a local subject. Older explicit replies remain targetable. A standalone message can be screened without transferring protected history. See [boundaries](AI_DISPATCHER.md).

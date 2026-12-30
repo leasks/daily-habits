@@ -47,3 +47,5 @@ When the model cannot decide or a request fails, the message is retained under t
 Budget denials require waiting for the UTC daily or monthly rollover or using the local controls. Check verified prices, key presence and mode for disabled or unpriced results. For invalid or uncertain answers, review the original and clarify. Private items cannot be externally retried. An explicit retry or a second Telegram message is a new request. Telegram redelivery of the same update is deduplicated.
 
 [Mapping audit and limitations](SEMANTIC_ROUTING.md) · [installation and rollback](../DAY_TEN_TWO_HANDOVER.md)
+
+In 0.13.1 portfolio edits use the same independent effect verifier. Open a named project or idea before changing it. Check both receipts after a combined log and idea. If a valid activity was saved but the idea was declined, resubmit only the idea. For a wholly pending observation use the existing retry controls. [Portfolio commands and permissions](DAY_THIRTEEN.md) · [specialist packet](ADVISER_TOOLS.md).

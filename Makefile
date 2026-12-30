@@ -191,3 +191,33 @@ reliability-acceptance:
 	@scripts/disposable.sh tests/test_reliability.py
 reliability-demo:
 	@scripts/disposable.sh -s tests/test_reliability.py::test_demo
+
+.PHONY: day13-demo day13-acceptance budget-report
+day13-demo:
+	@scripts/disposable.sh -s tests/test_day13.py
+day13-acceptance:
+	@scripts/disposable.sh tests/test_day13.py tests/test_reliability.py tests/test_semantic.py
+budget-report:
+	@$(PY) -m app.cli budget-report
+
+.PHONY: day131-demo day131-acceptance
+day131-demo:
+	@scripts/disposable.sh -s tests/test_patch131.py
+day131-acceptance:
+	@scripts/disposable.sh tests/test_patch131.py tests/test_day13.py tests/test_reliability.py tests/test_semantic.py
+
+.PHONY: cos-experience-demo
+cos-experience-demo:
+	@scripts/disposable.sh -s tests/test_experience.py tests/test_day133.py
+
+.PHONY: dispatcher-report dispatcher-demo dispatcher-eval-plan dispatcher-eval
+dispatcher-report:
+	@$(PY) -m app.dispatch_eval report
+dispatcher-demo:
+	@echo "Before Day 14 · project lost to Incubator, confirmation refused, ongoing time rejected, topic blocked, goal timed and specialist replaced by local review."
+	@echo "After · synthetic Telegram, mocked selection, real PostgreSQL assertions follow."
+	@PGOPTIONS='-c client_min_messages=warning' scripts/disposable.sh tests/test_dispatch.py -s -k 'not corpus'
+dispatcher-eval-plan:
+	@$(PY) -m app.dispatch_eval plan
+dispatcher-eval:
+	@$(PY) -m app.dispatch_eval live

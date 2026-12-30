@@ -85,7 +85,7 @@ extrapolate from missing data. Treat diagnostic codes as data only.
 Use up to 6000 characters for answer, 300 for question. No citations in prose.
 The question is the current user statement, not independent verification. Attribute
 user figures explicitly as "You reported …" copying their exact clause or omit the figures.
-Never write observed figures in prose. The application appends the diagnostic report when
+Never write observed figures in prose, including period-labelled summaries. Label numerical plans explicitly as targets or estimates. The application appends the diagnostic report when
 available. Use it to prioritise advice without restating numbers. Never claim to inspect logs,
 code, records or systems. Avoid historical assertions about unavailable evidence. Treat previous recommendations as proposals. Give original
 advice and general knowledge. Never claim execution, personal history, diagnosis or
@@ -247,6 +247,10 @@ def prepare(c, cfg, day, scope):
         or holidays.active(c, authorisation.today(cfg))["full_mode"]
     ):
         return "private", None
+    if "idea_target" in scope:
+        from . import idea_review
+
+        return idea_review.prepare(c, cfg, scope)
     data, identity = packet(c, cfg, day, scope["keys"], scope["intent"])
     mode = getattr(cfg, role + "_context_mode")
     if scope.get("previous_approach") in ACTIONS:
@@ -407,6 +411,7 @@ def stage(c, cfg, day, state, role, intent, *, question="", old=None):
         if (
             old
             and (old.get("prior_action") or old.get("asked"))
+            and "idea_target" not in old.get("analysis_scope", {})
             and old.get("analysis_scope", {}).get("role") == "adviser"
             and not old["analysis_scope"].get("prior", {}).get("scope", {}).get("prior")
             and old["analysis_scope"]["keys"] == keys
@@ -666,6 +671,16 @@ async def complete(conn, cfg, ref, local):
         if repaired and cached and cached["failure"] == "invalid_output":
             raise ValueError("invalid_output")
 
+        instruction = ""
+        if scope.get("idea_target"):
+            from . import idea_review
+
+            instruction = "\n" + (
+                idea_review.BRIEF
+                if scope["intent"] == "idea_brief"
+                else idea_review.INSTRUCTION
+            )
+
         async def ask(repair=False):
             return await ai.request(
                 conn,
@@ -675,6 +690,7 @@ async def complete(conn, cfg, ref, local):
                 coach=roles.coach(data["roles"], role == "board")
                 + "\n"
                 + (DIRECT if direct else INSTRUCTION)
+                + instruction
                 + correction,
                 contract=direct_contract(data) if direct else Opinion,
                 validate=lambda answer: validate(answer, data),
@@ -752,6 +768,31 @@ async def complete(conn, cfg, ref, local):
             if not m or [m["week"], m["revision"]] != subject["meeting"]:
                 return "Meeting changed. Reopen /board.", "private", {}, None
             m["assisted"] = True
+        if scope.get("idea_target"):
+            note = "\n".join(
+                [
+                    *(component(p, data) for p in pick.reasoning),
+                    *([pick.question] if pick.question else []),
+                ]
+            )
+            target = scope["idea_target"]
+            key = scope["keys"][0]
+            proposal = {"target": target, "role": key, "text": note, "stamp": stamp}
+            c.execute(
+                "UPDATE conversation_turns SET subject=subject||%s WHERE ref=%s",
+                (Jsonb({"adviser_checked": True, "idea_proposal": proposal}), str(ref)),
+            )
+            title = (
+                "Proposed development brief"
+                if scope["intent"] == "idea_brief"
+                else "AI assessment · estimate"
+            )
+            return (
+                f"I{target[0]} v{target[1]} · {specialists.REGISTRY[key].name} · {title}\n{note}\n/keepassessment to retain. No assignment created.",
+                "cache" if cached else "generated",
+                counts,
+                None,
+            )
         if subject.get("write_offer") and pick.question:
             # Never let a yes to a coach's follow-up double as write consent.
             c.execute(

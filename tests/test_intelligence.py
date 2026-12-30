@@ -197,7 +197,7 @@ async def test_reject_ungrounded(conn, post, bad):
     with db.transaction(conn, cfg) as c:
         u = c.execute("SELECT * FROM ai_usage").fetchone()
         assert u["provider_completed"] and not u["validated"] and not u["result"]
-        assert ai.spending(c)["today"] == cfg.request_reserve
+        assert ai.spending(c)["today"] == u["estimated_usd"] == Decimal(".0002")
         assert "invalid_output" in intelligence.explain(c)
         assert "delivered AI 0" in intelligence.report(c, cfg, NOW)
 

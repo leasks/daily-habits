@@ -1,5 +1,15 @@
 # Aurora • Daily Habits
 
+**0.14.0 draft** · [Day 14 handover](DAY_FOURTEEN_HANDOVER.md) · [Conversational dispatcher](docs/AI_DISPATCHER.md) · [Synthetic evaluation](docs/CONVERSATIONAL_EVALUATION.md). Start with `make dispatcher-demo` offline. The tools pilot is opt-in.
+
+**0.13.3 previous candidate** · [Ubuntu pilot, exact pin and regression matrix](DAY_THIRTEEN_THREE_HANDOVER.md). Run `make cos-experience-demo` offline. Optional acknowledgement calls default off.
+
+**0.13.2 previous candidate** · [Pinned installation, recovery and limitations](DAY_THIRTEEN_TWO_HANDOVER.md). Use `make cos-experience-demo` for synthetic Telegram and database checks. Start with `/timer`, `/pending` and `/goals`.
+
+**0.13.1 previous candidate** · [Day 13.1 pin, tests and upgrade gates](DAY_THIRTEEN_ONE_HANDOVER.md) · [Specialist sharing](docs/ADVISER_TOOLS.md). Run `make day131-demo day131-acceptance` offline. New specialist access, monitoring and interruption settings default off.
+
+**0.13.0 original pilot** · [Day 13 handover and installation gates](DAY_THIRTEEN_HANDOVER.md) · [Portfolio and attention guide](docs/DAY_THIRTEEN.md). Run `make day13-demo` with disposable PostgreSQL. Use `/budget` for local reconciliation. No automatic project creation or builder activation.
+
 **0.12.1 review candidate** · [Controlled upgrade and verification](DAY_TWELVE_ONE_HANDOVER.md) · [Natural commands](docs/CAPABILITY_REGISTRY.md) · [Mock conversation](docs/DAY_TWELVE_DEMO.md). Run `make reliability-acceptance` and `make reliability-demo` offline.
 
 **0.11.2.1 AI diagnostics** · [Operator guide and managed upgrade](AI_DIAGNOSTICS_HANDOVER.md). Read the release status before installation. Run `make ai-diagnostics-demo` offline.

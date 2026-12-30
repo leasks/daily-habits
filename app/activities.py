@@ -69,6 +69,10 @@ def report(c, day, cfg, mode, save=False):
             section := workday.summary([a for a in work if a.day == day])
         ):
             body = body.replace("\nNothing recorded here yet.", "") + "\n" + section
+        from . import friction
+
+        if mode == "today" and friction.rows(c, day, day):
+            body += "\nReview friction · /friction"
         return body + (
             correspondence.digest(c, cfg, day)
             if mode in ("morning", "evening", "today")
@@ -99,7 +103,13 @@ def report(c, day, cfg, mode, save=False):
             ON CONFLICT(user_id,topic) DO UPDATE SET details=excluded.details,updated_at=now()""",
                 (p["topic"], Jsonb(p)),
             )
+    from . import friction, owner_controls
+
     body = weekly(rows, day, cfg, proposals)
+    if achieved := owner_controls.achievements(c, day):
+        body += f"\nGoal achievements · {len(achieved)} · /achievements"
+    if friction.rows(c, day - timedelta(days=6), day):
+        body += "\nReview friction · /friction"
     section = workday.summary(
         [a for a in work if a.day >= day - timedelta(days=6)], True
     )
@@ -293,6 +303,20 @@ def correct(c, text, cfg):
     if not row:
         return "Which record? Try /today for IDs."
     a = Activity.model_validate(row)
+    if a.kind == "running" and a.source_type not in ("text", "voice"):
+        return "Imported running record. Review at source."
+    if (
+        a.kind == "running"
+        and minutes is not None
+        and (
+            not a.start_at
+            or a.end_at
+            or a.minutes is not None
+            or not 0 < minutes <= 720
+            or a.start_at + timedelta(minutes=minutes) > datetime.now(UTC)
+        )
+    ):
+        return "Check /timer and supply the actual duration with /stop."
     exact = text.split(maxsplit=2)
     category = next(
         (
@@ -442,6 +466,42 @@ def handle(
         from . import semantic, semantic_dispatch
 
         old = memory.recent(c, now, reply, consume=False)
+        from . import dispatch
+
+        if text.strip() in ("/new", "/context") or dispatch.bound(text, old):
+            if text.strip() == "/new":
+                response = dispatch.fresh(c, state)
+            elif text.strip() == "/context":
+                state["context_inspection"] = True
+                topic = (
+                    "protected local conversation"
+                    if dispatch.protected(old)
+                    else "idea awaiting confirmation"
+                    if old.get("idea_offer")
+                    else "selected project"
+                    if old.get("portfolio_project")
+                    else "selected idea"
+                    if old.get("portfolio_idea")
+                    else old.get("semantic_intent", "no active selection")
+                )
+                response = "Current topic · " + topic
+            else:
+                response = dispatch.confirm(
+                    c, cfg, now, old, dispatch.answer(text), state, reply
+                )
+            return finish_turn(
+                c,
+                cfg,
+                now,
+                ref,
+                state,
+                response,
+                text,
+                source,
+                incoming,
+                interpretation,
+                started,
+            )
         if not interpretation and semantic.automatic(c, cfg, text.strip(), old):
             interpretation = semantic.Outcome(text, now, source, reason="disabled")
         if interpretation:
@@ -464,6 +524,26 @@ def handle(
                 response = respond(c, text, now, cfg, ref, source, state, reply)
     except durations.InvalidDuration:
         response = "Please check the duration. Try 1.5 hours or 1 hour 30 minutes."
+    return finish_turn(
+        c,
+        cfg,
+        now,
+        ref,
+        state,
+        response,
+        text,
+        source,
+        incoming,
+        interpretation,
+        started,
+    )
+
+
+def finish_turn(
+    c, cfg, now, ref, state, response, text, source, incoming, interpretation, started
+):
+    from time import monotonic
+
     menus.contextual(
         c,
         state,
@@ -538,6 +618,19 @@ def handle(
 
 
 def respond(c, text, now, cfg, ref, source, state, reply):
+    from . import owner_controls, portfolio
+
+    if text in ("/timer", "/achievements", "/friction"):
+        return owner_controls.command(c, cfg, now, text, state, {})
+    if text.startswith("/") and (
+        answer := portfolio.command(c, cfg, now, text.strip(), state, ref, source)
+    ):
+        state["_reason"] = "private"
+        return answer
+    if intelligence.budget_query(text):
+        from .ai import reconciliation
+
+        return reconciliation(c, cfg)
     text = text.strip()
     day = now.astimezone(cfg.zone).date()
     old = memory.recent(c, now, reply)
@@ -724,7 +817,7 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         row = c.execute("""SELECT (SELECT count(*) FROM interpretation_queue)+(SELECT count(*) FROM conversation_turns WHERE subject @> '{"coach":true}'::jsonb) AS waiting,
          (SELECT count(*) FROM conversation_turns WHERE subject ? 'unresolved') AS pending,
             (SELECT sum(estimated_usd) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS estimate,
-            (SELECT coalesce(sum(CASE WHEN completed AND estimated_usd>0 THEN estimated_usd ELSE reserved_usd END),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
+            (SELECT coalesce(sum(coalesce(estimated_usd,reserved_usd)),0) FROM ai_usage WHERE created_at>=date_trunc('day',now())) AS cost""").fetchone()
         metrics = c.execute(
             """SELECT count(*) calls,count(*) FILTER(WHERE NOT completed) incomplete FROM ai_usage WHERE created_at>=date_trunc('day',now())"""
         ).fetchone()
@@ -812,6 +905,14 @@ def respond(c, text, now, cfg, ref, source, state, reply):
         items = parse(text, now, cfg)
     except (ValueError, OverflowError):
         return "Stored the original. Please check the date or duration."
+    if (
+        any(a.kind == "running" for a in items)
+        and c.execute(
+            """SELECT 1 FROM activities WHERE kind='running' AND NOT cancelled AND source_type IN ('text','voice') AND (lower(title)=ANY(%s) OR start_at IS NULL OR end_at IS NOT NULL OR minutes IS NOT NULL) LIMIT 1""",
+            ([a.title.lower() for a in items if a.kind == "running"],),
+        ).fetchone()
+    ):
+        return "Check /timer before starting another timer."
     logged = []
     known_projects = memory.facts(c, day, ["project"])
     for i, a in enumerate(items):

@@ -224,6 +224,9 @@ def test_backup_restore(conn, tmp_path):
 
     with transaction(conn, cfg) as c:
         store(c, Message(**inbox().rows[0]), settings(), NOW)
+        from app import portfolio
+
+        portfolio.command(c, cfg, now, "/bootstrap apply backlog", {}, 1, "text")
         activities.handle(c, "/workday two hours strategy", now, settings(), 1)
         activities.handle(
             c, "/experiments start trial | reason | baseline | goal", now, settings(), 2
@@ -259,6 +262,7 @@ def test_backup_restore(conn, tmp_path):
         and b"decisions|1" in output
         and b"holidays|1" in output
         and b"engineering_jobs|1" in output
+        and b"ideas|3" in output
         and b"attention|1" in output
         and b"proactive_runs|1" in output
         and b"follow_ups|1" in output
@@ -524,7 +528,7 @@ async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
         ("The second one.", "which"),
         ("Actually yesterday.", "which"),
         ("Can you expand on that?", "which"),
-        ("/version", "0.12.1"),
+        ("/version", "0.14.0"),
         ("/mode", "balanced"),
         ("/status", "configured" if cfg.daily_budget else "disabled"),
     ],
@@ -709,7 +713,7 @@ def test_week_one_upgrade(conn, tmp_path):
                 "SELECT max(version),(SELECT cursor_value FROM integration_sync_state) FROM aurora_versions",
             ]
         ).strip()
-        == b"19|98"
+        == b"20|98"
     )
 
 
@@ -848,7 +852,7 @@ def test_day_two_upgrade(conn, tmp_path):
         FROM aurora_owner,activities,commitments,knowledge,conversation_turns,integration_sync_state,outbox""",
             ]
         ).strip()
-        == b"19|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
+        == b"20|1001|Keep|f|Earlier|turn|123|Unsent|t|0|0"
     )
 
 
@@ -856,6 +860,8 @@ def test_day_two_upgrade(conn, tmp_path):
     "table",
     [
         "attention",
+        "ideas",
+        "incidents",
         "proactive_runs",
         "daily_plans",
         "decisions",
@@ -900,6 +906,7 @@ def test_passive_rls(conn, table):
         ("day_ten_two", 17),
         ("day_eleven", 18),
         ("day_eleven_two", 19),
+        ("day_twelve_one", 20),
         ("diagnostics", 20),
     ],
 )
@@ -980,5 +987,5 @@ def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
     email_progress,ai_usage,integration_sync_state""",
             ]
         ).strip()
-        == b"19|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
+        == b"20|1001|Old|f|prior|17|t|0.05|321|1/45/Example/123:0/t|create"
     )
