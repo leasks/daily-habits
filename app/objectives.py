@@ -212,6 +212,15 @@ def qualifies(a, r, project=None):
     )
 
 
+@dataclass(frozen=True)
+class Reading:
+    contributions: dict[int, int]
+    reached: bool
+    label: str
+    comparison: Literal["verified", "changed"] | None = None
+    week_met: bool = False
+
+
 def calculate(c, cfg, t, day):
     r = t.rule
     if r and r["measure"] == "baseline":
@@ -220,11 +229,16 @@ def calculate(c, cfg, t, day):
         trial = c.execute(
             "SELECT * FROM experiments WHERE id=%s", (r["trial_id"],)
         ).fetchone()
-        if trial and trial["measurement"] and trial["measurement"]["verified"]:
-            return {}, False, measurement.current(c, trial, day)
-        return {}, False, "Awaiting owner-verified baseline comparison"
+        if trial and (prior := trial["measurement"]) and prior["verified"]:
+            fresh = measurement.observations(c, trial, prior["ids"], day, lock=False)
+            if fresh and all(prior[k] == v for k, v in fresh.items()):
+                return Reading({}, False, measurement.summary(prior), "verified")
+            return Reading(
+                {}, False, "Changed observations · measurement needs review", "changed"
+            )
+        return Reading({}, False, "Awaiting owner-verified baseline comparison")
     if not r or not r["threshold"]:
-        return (
+        return Reading(
             {},
             False,
             ("Owner assessment · " + r["measure"]) if r else "Awaiting measurement",
@@ -300,7 +314,7 @@ def calculate(c, cfg, t, day):
         label += " · weekly target reached"
     if not contributions:
         label += " · insufficient evidence"
-    return contributions, reached, label
+    return Reading(contributions, reached, label, week_met=grouped and total >= goal)
 
 
 def review(c, cfg, day, allowed=None, limit=10):
@@ -308,33 +322,39 @@ def review(c, cfg, day, allowed=None, limit=10):
     for t in targets(c, cfg, day, True):
         if allowed is not None and t.adviser not in allowed:
             continue
-        contributions, reached, label = calculate(c, cfg, t, day)
+        reading = calculate(c, cfg, t, day)
         links = c.execute(
             """SELECT l.decision,l.source_revision=a.xmin::text AND NOT a.cancelled AS valid
             FROM objective_links l JOIN activities a ON a.id=l.activity_id
             WHERE l.target=%s AND l.rule_version=%s AND l.decision IN ('done','progress','later')""",
             (t.key, t.version),
         ).fetchall()
-        status = (
-            "Achieved"
-            if t.done
-            else "Target reached · needs confirmation"
-            if reached
-            else "Progress recorded"
-            if contributions or any(v["valid"] for v in links)
-            else "Outstanding"
-            if t.first
-            else "Insufficient evidence"
-        )
-        if t.done and (
-            any(not v["valid"] and v["decision"] == "done" for v in links)
-            or t.rule
-            and t.rule["threshold"]
-            and not reached
+        if t.done:
+            status = "Achieved"
+            if (
+                reading.comparison == "changed"
+                or any(not v["valid"] and v["decision"] == "done" for v in links)
+                or t.rule
+                and t.rule["threshold"]
+                and not reading.reached
+            ):
+                status += " · evidence needs review"
+        elif reading.reached:
+            status = "Target reached · needs confirmation"
+        elif reading.comparison == "verified":
+            status = "Verified comparison · achievement needs confirmation"
+        elif any(v["valid"] and v["decision"] == "later" for v in links):
+            status = "Needs confirmation"
+        elif reading.week_met:
+            status = "On track this week"
+        elif reading.contributions or any(
+            v["valid"] and v["decision"] == "progress" for v in links
         ):
-            status += " · evidence needs review"
+            status = "Progress recorded"
+        else:
+            status = "Outstanding" if t.first else "Insufficient evidence"
         lines.append(
-            f"{t.key if t.kind == 'weekly' else t.kind} · {t.title[:90]} — {status} · {label}"
+            f"{t.key if t.kind == 'weekly' else t.kind} · {t.title[:90]} — {status} · {reading.label}"
         )
         if len(lines) >= limit:
             break
@@ -433,8 +453,9 @@ def analyse(c, cfg, day, state):
     lines = []
     for a in rows:
         for t in targets(c, cfg, a["day"]):
-            values, reached, label = calculate(c, cfg, t, a["day"])
-            n = values.get(a["id"])
+            reading = calculate(c, cfg, t, a["day"])
+            reached, label = reading.reached, reading.label
+            n = reading.contributions.get(a["id"])
             if t.rule and (
                 a["day"] < t.rule["first_day"]
                 or t.rule["last_day"]
@@ -472,12 +493,16 @@ def analyse(c, cfg, day, state):
             if n:
                 state["measured"] = state.get("measured", 0) + 1
                 lines.append(t.title[:50] + " · " + label)
-            if kind == "friction" or (
-                t.rule
-                and (
-                    t.rule["measure"] in ("never", "later")
-                    or t.rule["threshold"]
-                    and (not reached or not n)
+            if (
+                kind == "friction"
+                or (t.rule and t.rule["measure"] == "baseline")
+                or (
+                    t.rule
+                    and (
+                        t.rule["measure"] in ("never", "later")
+                        or t.rule["threshold"]
+                        and (not reached or not n)
+                    )
                 )
             ):
                 continue
@@ -836,6 +861,8 @@ def decide(c, cfg, day, old, state, action):
         return STALE
     state["objective_event"] = "continuation"
     state["continued_objective"] = q["action"]
+    if q["action"] == "complete":
+        state["completion_reply"] = True
     if q["choices"]:
         state["objective_type"] = q["choices"][0][0].split(":")[0]
     if action == "weekly" and q["action"] == "weekly":
@@ -903,6 +930,7 @@ def decide(c, cfg, day, old, state, action):
             state["objective_event"] = "measure agreed"
         return receipt
     if q["action"] == "complete" and action == "all" and len(items) == 2:
+        state["objective_event"] = "completed"
         return "\n".join(complete(c, cfg, day, t, state) for t in items)
     if q["action"] == "complete":
         key, _, value = action.partition(" ")
@@ -1048,7 +1076,7 @@ def weekly_suggestion(c, cfg, day, state, allowed):
             continue
         if r["evidence"] not in ("strength", "run") or r["measure"] == "minutes":
             continue
-        if r["periods"] and calculate(c, cfg, t, day)[1]:
+        if r["periods"] and calculate(c, cfg, t, day).reached:
             continue
         if c.execute(
             "SELECT 1 FROM weekly_outcomes WHERE week=%s AND parent_ref=%s",
@@ -1134,6 +1162,8 @@ def report(c):
        count(*) FILTER(WHERE event='local protected retrieval') local_reads,
        count(*) FILTER(WHERE event='assessment unavailable') failures,
        count(*) FILTER(WHERE subject ? 'continued_objective') continuations,
+       round(100.0*count(*) FILTER(WHERE subject ? 'completion_reply' AND event='completed')/
+             nullif(count(*) FILTER(WHERE subject ? 'completion_reply'),0),1) completion_reply_success_pct,
        (SELECT sum(coalesce(estimated_usd,reserved_usd)) FROM ai_usage u WHERE EXISTS(
            SELECT FROM t WHERE split_part(u.ref,'/',1) IN ('semantic:'||t.ref,'semantic:'||t.ref||':repair'))) selection_usd
        FROM t""").fetchone()

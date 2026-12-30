@@ -430,8 +430,8 @@ class Envelope(s.Strict):
     @model_validator(mode="before")
     @classmethod
     def optional_wording(cls, value):
-        if isinstance(value, dict):
-            value = {"related_goal": None} | value
+        if isinstance(value, dict) and not isinstance(value.get("related_goal"), str):
+            value = value | {"related_goal": None}
         if isinstance(value, dict) and not isinstance(value.get("receipt"), str):
             return value | {"receipt": None}
         return value
@@ -863,12 +863,24 @@ def compile_calls(raw, cfg, text, stamp, snapshot):
             r"(?i)\b(timer|timing|tracking|time|clock|stopwatch)\b", text
         ):
             raise ValueError("invalid_timer")
-        # Only exempt a title fragment after an evidenced listening action.
-        evidence = re.sub(
-            r"(?i)(\bI listened to an audiobook called [\w ’'-]{1,60}?)\bif\b(?=[\w ’'-]{1,60} for \d+ minutes?\.?$)",
-            r"\1",
-            text,
-        )
+        # Restrict the title exception to one completed observation that
+        # includes the entire owner statement and its duration. Never apply
+        # it to a timer or to instructions outside the quoted observation.
+        evidence = text
+        if name == "log_activity" and len(call["items"]) == 1:
+            item = call["items"][0]
+            if (
+                item["completion"] == "completed"
+                and item["quote"] == text
+                and item["duration_quote"]
+            ):
+                evidence = re.sub(
+                    r"(?i)^(I (?:listened to|read|watched) (?:an? |the )?(?:audiobook|book|film|episode|podcast) (?:called|titled) [\w ’'-]{0,60}?)\bif\b(?=[\w ’'-]{1,60} for "
+                    + re.escape(item["duration_quote"])
+                    + r"\.?$)",
+                    r"\1",
+                    text,
+                )
         if entry.policy == "capture" and re.search(
             r"""(?ix) ["“”`]|\b(?:don't|don’t|do\s+not|never|if|would|hypothetically|said|suppose|imagine|going\s+to|will|plan(?:ning)?\s+to)\b""",
             evidence,

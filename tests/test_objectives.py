@@ -430,3 +430,96 @@ def test_london_transition_and_exclusions(conn, month, day):
             (date, date + timedelta(days=1)),
         )
         assert "0/2" in o.review(c, CFG, date)
+
+
+def test_nine_weeks_and_verified_baseline(conn):
+    from datetime import date
+
+    from app import measurement
+    from app.config import Settings
+
+    cfg = Settings(telegram_user_id=1001, board_day=0)
+    day = date(2026, 1, 5)
+    with db.transaction(conn, cfg) as c:
+        for measure in ("consecutive", "qualifying"):
+            state = {}
+            p = o.Proposal(
+                scope="goal",
+                quote=measure,
+                adviser="fitness",
+                measure=measure,
+                evidence="strength",
+                threshold=2,
+                periods=8,
+                start=None,
+                end=None,
+                project_name=None,
+                trial_id=None,
+                parent=None,
+                automatic=False,
+                exclude_leave=False,
+            )
+            o.preview(c, cfg, day, state, p, {})
+            o.install(c, cfg, day, state["objective_pending"], [])
+        for w in range(9):
+            if w == 2:
+                continue
+            for i in [1, 3]:
+                d = day + timedelta(days=7 * w + i)
+                a = Activity(
+                    title="Completed a strength session",
+                    day=d,
+                    minutes=25,
+                    participation="gym",
+                    source_ref=f"{w}-{i}",
+                )
+                activities.insert(c, a, cfg)
+                print(w + 1, o.analyse(c, cfg, d, {"ids": [a.id]}))
+        review = o.review(c, cfg, d)
+        print(review)
+        assert "8/8 qualifying" in review and "6/8 consecutive" in review
+        assert review.count("Target reached") == 1
+        c.execute("UPDATE activities SET cancelled=true WHERE source_ref='6-1'")
+        assert "7/8 qualifying" in o.review(c, cfg, d)
+        trial = c.execute(
+            "INSERT INTO experiments(user_id,proposal,reason,baseline,expected,started,review_on) VALUES(aurora_uid(),'test','test','baseline','test',%s,%s) RETURNING id",
+            (day + timedelta(days=3), d),
+        ).fetchone()["id"]
+        ids = []
+        for i, minutes in enumerate([60, 60, 60, 30, 30]):
+            ids.append(
+                str(
+                    activities.insert(
+                        c,
+                        Activity(
+                            title="process",
+                            topic="test",
+                            day=day + timedelta(days=i),
+                            minutes=minutes,
+                            source_ref=f"base{i}",
+                        ),
+                        cfg,
+                    )
+                )
+            )
+        state = {}
+        p = p.model_copy(
+            update={
+                "quote": "Recover time",
+                "measure": "baseline",
+                "periods": None,
+                "evidence": "owner",
+                "threshold": None,
+                "trial_id": trial,
+            }
+        )
+        o.preview(c, cfg, day, state, p, {})
+        o.install(c, cfg, day, state["objective_pending"], [])
+        print(measurement.measure(c, d, f"measure {trial} {','.join(ids)} 15 5"))
+        assert "Awaiting owner-verified" in o.review(c, cfg, d)
+        print(measurement.measure(c, d, f"verify {trial}"))
+        print(o.review(c, cfg, d))
+        assert "Owner-verified net 40 min" in o.review(c, cfg, d)
+        assert "Verified comparison" in o.review(c, cfg, d)
+        c.execute("UPDATE activities SET minutes=45 WHERE source_ref='base4'")
+        assert "measurement needs review" in o.review(c, cfg, d)
