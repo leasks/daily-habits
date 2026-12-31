@@ -1279,6 +1279,8 @@ def answer(text, old):
         return "ambiguous"
     if q.get("missing") == "series" and s in ("consecutive", "yes", "qualifying"):
         return "qualifying" if s == "qualifying" else "consecutive"
+    if q["action"] == "pick_evidence" and re.fullmatch("[1-6]", s):
+        return "inspect " + s
     if q["action"] == "evidence" and s in ("strength", "run", "other"):
         return s
     if q["action"] == "policy" and s in ("agree", "yes", "confirm"):
@@ -1321,11 +1323,35 @@ def answer(text, old):
             return "focus " + s
 
 
-def evidence(c, day, state, aid):
+def recent_evidence(c, day, state):
+    rows = c.execute(
+        """SELECT id, xmin::text rev, day, title, effort_kind FROM activities
+        WHERE NOT cancelled AND NOT ongoing_effort AND kind IN ('activity','achievement')
+        AND status='CONFIRMED' AND source_type IN ('text','voice') AND day<=%s
+        ORDER BY day DESC,id DESC LIMIT 6""",
+        (day,),
+    ).fetchall()
+    if not rows:
+        return "No completed personal activities to assess yet. Use /evidence ID after logging one."
+    pending(
+        state, day, "pick_evidence", [], sources=[[r["id"], r["rev"]] for r in rows]
+    )
+    lines = ["Which activity should I check? For another entry use /evidence ID."]
+    for i, row in enumerate(rows, 1):
+        lines.append(
+            f"{i}. {row['day']} · {row['title'][:80]} · {row['effort_kind'] or 'unclassified'}"
+        )
+        buttons.add(state, (f"Check {i}", f"objective inspect {i}"))
+    return "\n".join(lines)
+
+
+def evidence(c, day, state, aid, revision=None):
     row = c.execute(
         """SELECT title,xmin::text rev,effort_kind,effort_source FROM activities WHERE id=%s AND NOT cancelled AND NOT ongoing_effort AND kind IN ('activity','achievement') AND status='CONFIRMED' AND source_type IN ('text','voice')""",
         (aid,),
     ).fetchone()
+    if revision is not None and (not row or row["rev"] != revision):
+        return "That activity has changed. Reopen /evidence."
     if not row:
         return "Choose one completed personal activity from /today."
     pending(state, day, "evidence", [], source=[aid, row["rev"]])
@@ -1402,6 +1428,11 @@ def decide(c, cfg, day, old, state, action, *, patch=None):
         state["completion_reply"] = True
     if q["choices"]:
         state["objective_type"] = q["choices"][0][0].split(":")[0]
+    if q["action"] == "pick_evidence" and re.fullmatch("inspect [1-6]", action):
+        index = int(action[-1]) - 1
+        if index >= len(q["sources"]):
+            return STALE
+        return evidence(c, day, state, *q["sources"][index])
     if action == "weekly" and q["action"] == "weekly":
         return transition(c, cfg, day, q["weekly"])
     if action == "unlink" and q["action"] == "unlink":

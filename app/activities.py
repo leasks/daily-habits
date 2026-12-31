@@ -704,10 +704,15 @@ def finish_turn(
 def respond(c, text, now, cfg, ref, source, state, reply):
     from . import owner_controls, portfolio
 
-    if text in ("/outcomes", "/measures"):
+    if text in ("/outcomes", "/measures", "/evidence"):
         from . import objectives
 
-        return objectives.review(c, cfg, now.astimezone(cfg.zone).date())
+        day = now.astimezone(cfg.zone).date()
+        if text == "/evidence":
+            return objectives.recent_evidence(c, day, state)
+        return objectives.review(
+            c, cfg, day, state=state if text == "/outcomes" else None
+        )
     if text in ("/timer", "/achievements", "/friction"):
         return owner_controls.command(c, cfg, now, text, state, {})
     if text.startswith("/") and (

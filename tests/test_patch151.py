@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from test_dispatch import CFG, activity, choose, log
+from test_eleven import verified
 from test_intelligence import DAY, turn
 from test_objectives import create, proposal
 
@@ -517,3 +518,92 @@ async def test_views(conn, model, view, text):
     assert ("Closed task" in msg) == (view == "achieved_week")
     assert ("Today's book" in msg) == (view in ("today", "week"))
     assert ("Strength routine" in msg) == (view in ("behind", "week"))
+
+
+async def test_protected_rest_and_productivity(conn, model):
+    with db.transaction(conn, CFG) as c:
+        memory.store(c, "boundary", "Protect recovery on holiday", DAY)
+        create(c, proposal("Family board games", "weekly"))
+        o.complete(c, CFG, DAY, o.targets(c, CFG, DAY)[0], {})
+    model.return_value = choose({"command": "productivity", "period": "today"})
+    answer = await turn(conn, CFG, 1, "Was today productive?")
+    assert (
+        "Family board games" in answer
+        and "Protect recovery" in answer
+        and "achieved" in answer.lower()
+    )
+    assert "Family board games" not in str(
+        model.call_args
+    ) and "Protect recovery" not in str(model.call_args)
+
+
+async def test_collision(conn, model):
+    with db.transaction(conn, CFG) as c:
+        for i in range(1, 9):
+            memory.store(c, "goal", f"Read book {i}", DAY)
+            activities.insert(
+                c,
+                Activity(
+                    day=DAY, source_ref=str(i), kind="commitment", title=f"Buy book {i}"
+                ),
+                CFG,
+            )
+    model.side_effect = [
+        choose({"command": "achieve_goal", "quote": "8", "subject": "none"}),
+        verified(),
+    ]
+    result = await turn(conn, CFG, 1, "I've completed goal 8.")
+    assert "achieved" in result.lower(), result
+    with db.transaction(conn, CFG) as c:
+        assert c.execute("SELECT id FROM knowledge WHERE NOT active").fetchall() == [
+            {"id": 8}
+        ]
+        assert not c.execute("SELECT 1 FROM commitments WHERE done").fetchone()
+
+
+async def test_rejection_with_new_policy(conn, model):
+    with db.transaction(conn, CFG) as c:
+        train(c, measure="minutes", threshold=25)
+    text = "I did 25 minutes of dumbbell presses"
+    model.return_value = exercise(text)
+    await turn(conn, CFG, 1, text)
+    assert "rejected" in await turn(conn, CFG, 2, "Unrelated")
+    model.return_value = choose(
+        {"command": "estimate_policy", "quote": "", "estimate": "exclude"}
+    )
+    await turn(conn, CFG, 3, "Please exclude estimated durations")
+    assert "Agreed" in await turn(conn, CFG, 4, "Yes")
+    assert "0/25" in await turn(conn, CFG, 5, "/outcomes")
+
+
+async def test_prompt_withdrawal_and_manual_override(conn, model):
+    with db.transaction(conn, CFG) as c:
+        train(c)
+    text = "I did 25 minutes of dumbbell presses"
+    model.return_value = exercise(text)
+    await turn(conn, CFG, 1, text)
+    await turn(conn, CFG, 2, text)
+    with db.transaction(conn, CFG) as c:
+        activities.correct(c, "/skip 1", CFG)
+    assert "changed" in await turn(conn, CFG, 3, "Completed")
+    model.return_value = choose(
+        {"command": "complete_objective", "quote": "Strength routine"}
+    )
+    await turn(conn, CFG, 4, "I have achieved the Strength routine outcome")
+    assert "achieved" in await turn(conn, CFG, 5, "Completed")
+    assert "evidence needs review" in await turn(conn, CFG, 6, "/outcomes")
+
+
+@pytest.mark.parametrize("stale", [False, True])
+async def test_evidence_menu(conn, model, stale):
+    with db.transaction(conn, CFG) as c:
+        insert(c, 1, title="Presses with a coach", effort_kind=None, effort_source=None)
+        insert(c, 2, title="Still running", ongoing_effort=True)
+    msg = await turn(conn, CFG, 1, "/evidence")
+    assert "Presses with a coach" in msg and "Still running" not in msg
+    if stale:
+        with db.transaction(conn, CFG) as c:
+            activities.correct(c, "/skip 1", CFG)
+    answer = await turn(conn, CFG, 2, "1")
+    assert ("changed" if stale else "personally complete") in answer
+    model.assert_not_awaited()
