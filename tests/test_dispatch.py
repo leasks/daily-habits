@@ -32,6 +32,7 @@ def activity(text, duration="20 minutes", minutes=20, **kw):
             duration_quote=duration,
             minutes=minutes,
             label=None,
+            effort="uncertain",
             signals=[],
             project_quote=None,
         )

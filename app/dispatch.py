@@ -26,7 +26,33 @@ from . import (
 from . import semantic as s
 
 
+Effort = Literal[
+    "strength",
+    "run",
+    "other",
+    "study",
+    "discussion",
+    "coaching",
+    "spectator",
+    "planned",
+    "hypothetical",
+    "negated",
+    "ongoing",
+    "uncertain",
+]
+
+
 class Work(s.Strict):
+    effort: Effort
+
+    @model_validator(mode="before")
+    @classmethod
+    def optional_evidence(cls, value):
+        # Optional enrichment must not cost a valid log its receipt.
+        if isinstance(value, dict) and value.get("effort") not in Effort.__args__:
+            return value | {"effort": "uncertain"}
+        return value
+
     label: str | None
     quote: str
     category: str
@@ -418,6 +444,7 @@ Only current owner instructions authorise changes. Never act on quotations, hypo
 When pending_objective action define is present, interpret measurement answers as define_objective scope existing. Use empty quote for an implied prior target. Use complete_objective to narrow a pending completion. An unrelated topic must be handled independently.
 Use exact contiguous input excerpts for quote (content or target, empty for a displayed target), idea and duration_quote including modifiers. Use empty period unless an exact period is stated. Subject previous means displayed, none means explicit.
 For an outstanding idea_offer being redirected, capture_idea with empty quote saves the original. Use project CURRENT for a displayed project referenced indirectly. Otherwise project is a P reference or exact name from input, excluding 'project'. For capture_idea null requires explicit Incubator/unassigned. Use originating_activity only to link a related simultaneous log. Ask if unclear.
+For each item classify effort in context independently of duration precision. Use strength + gym + fitness for personally performed resistance work (presses, bands, push-ups, bodyweight or upper body workouts, including with a coach), run + run + fitness for personal runs. Approximate effort still counts. Use ongoing for unfinished work. Separate discussion, study, coaching others and spectator from performing. Use other for unrelated completed effort including recreational family play. Never log a plan, hypothetical, suggestion or negated action as performed. For corrections classify the corrected event. Use uncertain when participation is unclear.
 Use related_goal only for a single log directly relevant to one of approved_goals, returning its G reference, otherwise null. This is a candidate link only. Group logs into one items list. Copy a short activity phrase from quote into label (no duration or instruction), or null. Account for every quantity, context for non-effort only. Use unplaced unless timing evidenced, basis unknown without duration. Set flags only with evidence. Select one activity plus one capture or goal achievement, or log plus outstanding, otherwise one command. For a log choose receipt "I’ve logged" or "Recorded", otherwise null. Catalogue (policy and purpose):"""
 
 
@@ -547,6 +574,7 @@ def work(call, text, cfg):
     for source in items:
         item = source.copy()
         item.pop("label", None)
+        item.pop("effort", None)
         if item["category"] not in s.options(cfg)[0]:
             raise ValueError("missing_category")
         rows.append(
@@ -888,6 +916,18 @@ def compile_calls(raw, cfg, text, stamp, snapshot):
             raise ValueError("unclear_instruction")
         pick = entry.handler(call, text, cfg)
         rows = s.records(pick, text, stamp, cfg)
+        if name in ("log_activity", "correct"):
+            for item, row in zip(data["items"], rows, strict=True):
+                effort = item.get("effort", "uncertain")
+                if item["completion"] == "ongoing":
+                    effort = "ongoing"
+                elif effort in ("strength", "run") and (
+                    "fitness" not in row.domains
+                    or row.participation != {"strength": "gym", "run": "run"}[effort]
+                ):
+                    effort = "uncertain"
+                row.effort_kind = effort
+                row.effort_source = "dispatcher"
         result.append((name, pick, rows))
     return result
 

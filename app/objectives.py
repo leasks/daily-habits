@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from typing import Literal
 
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from . import (
     board,
@@ -17,6 +17,7 @@ from . import (
     memory,
     owner_controls,
     participation,
+    review as ledger,
     planning,
     reasoning,
 )
@@ -57,6 +58,14 @@ class Proposal(BaseModel):
     parent: str | None
     automatic: bool
     exclude_leave: bool
+    estimate_policy: Literal["exclude", "include", "automatic"] | None
+
+    @model_validator(mode="before")
+    @classmethod
+    def legacy(cls, value):
+        if isinstance(value, dict):
+            return {"estimate_policy": None} | value
+        return value
 
 
 @dataclass
@@ -187,27 +196,36 @@ def observations(c, first, last):
 
 
 def qualifies(a, r, project=None):
-    if a["kind"] == "friction":
+    effort = a.get("effort_kind")
+    if (
+        a["kind"] not in ("activity", "achievement")
+        or a.get("ongoing_effort")
+        or a.get("status", "CONFIRMED") != "CONFIRMED"
+        or a.get("cancelled")
+        or effort in ("planned", "hypothetical", "negated", "ongoing")
+    ):
         return False
     if r["evidence"] == "project":
         return bool(project and a["project"] and a["project"].casefold() in project)
-    text = a["title"].casefold()
-    if participation.NON_PARTICIPATION.search(text) or re.search(
-        r"\b(read(?:ing)?|about|listen\w*|research\w*|video|tutorial|not|never|would|if)\b",
-        text,
-    ):
-        return False
+    if effort:
+        return effort == r["evidence"] and (
+            a["effort_source"] == "owner"
+            or a["participation"] == {"strength": "gym", "run": "run"}.get(effort)
+        )
     if a.get("mapping_source") == "owner" and a.get("category") != participation.HEALTH:
         return False
-    sport = a["participation"] or participation.classify(text)
+    if r["evidence"] == "run" and a.get("participation") == "run":
+        return True
+    if a.get("mapping_source") != "local":
+        return False
+    # Explicit local capture has no model interpretation. Only accept a
+    # self-contained session, never a substring of free-form narrative.
     if r["evidence"] == "run":
-        return sport == "run" and participation.classify(text) == "run"
-    return bool(
-        r["evidence"] == "strength"
-        and sport in ("gym", None)
-        and re.search(
-            r"\b(strength (?:session|training|workout)|dumbbell exercises|weightlifting|upper body workout)\b",
-            text,
+        return participation.classify(a["title"]) == "run"
+    return r["evidence"] == "strength" and bool(
+        re.fullmatch(
+            r"(?i)(?:i )?(?:(?:did|completed|spent) )?(?:\d+ minutes? (?:of )?)?(?:a )?strength (?:session|training|workout)[.!]?",
+            a["title"].strip(),
         )
     )
 
@@ -219,6 +237,12 @@ class Reading:
     label: str
     comparison: Literal["verified", "changed"] | None = None
     week_met: bool = False
+    reported: int = 0
+    estimated: int = 0
+    total: int = 0
+    unplaced: int = 0
+    overlap: int = 0
+    automatic_safe: bool = True
 
 
 def calculate(c, cfg, t, day):
@@ -267,32 +291,75 @@ def calculate(c, cfg, t, day):
             project = {v.casefold() for v in [p["name"], *p["aliases"]]}
     contributions = {}
     totals = Counter()
-    until = None
-    for a in observations(c, first, last):
+    policy = r["estimate_policy"]
+    spans = []
+    breakdown = Counter()
+    lo, hi = ledger.bounds(first, cfg.zone), ledger.bounds(last + DAY, cfg.zone)
+    rows = observations(c, first - DAY if timed else first, last)
+    # Credit reported minutes first. Approximate placement is independent
+    # of duration precision. Split placed effort at local period boundaries.
+    if timed:
+        rows.sort(key=lambda a: a["confidence"] == "estimated")
+    for a in rows:
         if (
             a["id"] <= r["activity_floor"]
             or a["id"] in excluded
             or not qualifies(a, r, project)
+            or a["relation"] in ("inside", "overlap")
+            or a["work_band"]
+            or a["work_subset"]
+            or a["all_day"]
         ):
             continue
-        if r["exclude_leave"] and holidays.active(c, a["day"])["away"]:
+        estimated = a["confidence"] == "estimated"
+        if timed and (not a["minutes"] or estimated and policy == "exclude"):
             continue
-        if a["relation"] in ("inside", "overlap"):
-            continue
-        if timed and (
-            not a["minutes"]
-            or a["confidence"] == "estimated"
-            or a["estimate_start"]
-            or a["timing_precision"] == "estimated"
-        ):
-            continue
-        if a["start_at"] and a["end_at"]:
-            if until and a["start_at"] < until:
+        left = a["start_at"] or a["estimate_start"]
+        right = a["end_at"] or a["estimate_end"]
+        placed = bool(left and right)
+        if placed and timed:
+            left, right = max(lo, left), min(hi, right)
+            if left >= right:
                 continue
-            until = a["end_at"]
-        n = a["minutes"] if timed else 1
-        contributions[a["id"]] = n
-        totals[week(cfg, a["day"])] += n
+            when = left.astimezone(cfg.zone).date()
+        else:
+            when = a["day"]
+        remaining = a["minutes"] if timed else 1
+        while first <= when <= last and remaining:
+            end = (
+                min(right, ledger.bounds(when + DAY, cfg.zone))
+                if placed and timed
+                else right
+            )
+            gross = (
+                min(remaining, int((end - left).total_seconds() // 60))
+                if placed and timed
+                else remaining
+            )
+            remaining -= gross
+            if not r["exclude_leave"] or not holidays.active(c, when)["away"]:
+                n = gross
+                if placed:
+                    if timed:
+                        n = min(
+                            gross,
+                            ledger.union([*spans, (left, end)]) - ledger.union(spans),
+                        )
+                        breakdown["overlap"] += gross - n
+                    elif any(left < b and right > a0 for a0, b in spans):
+                        n = 0
+                    spans.append((left, end))
+                elif timed:
+                    breakdown["unplaced"] += n
+                if n:
+                    contributions[a["id"]] = contributions.get(a["id"], 0) + n
+                    totals[week(cfg, when)] += n
+                    if timed:
+                        breakdown["estimated" if estimated else "reported"] += n
+            if not placed or not timed or end >= right:
+                break
+            left = end
+            when += DAY
     total = totals[current] if grouped else sum(totals.values())
     goal = r["threshold"]
     reached = total >= goal
@@ -314,7 +381,19 @@ def calculate(c, cfg, t, day):
         label += " · weekly target reached"
     if not contributions:
         label += " · insufficient evidence"
-    return Reading(contributions, reached, label, week_met=grouped and total >= goal)
+    if timed:
+        label += f" · {breakdown['reported']} reported, {breakdown['estimated']} estimated, {breakdown['unplaced']} unplaced, {breakdown['overlap']} overlapping minutes removed · estimates {policy}"
+    return Reading(
+        contributions,
+        reached,
+        label,
+        week_met=grouped and total >= goal,
+        total=total,
+        automatic_safe=not timed
+        or breakdown["reported"] >= goal
+        or policy == "automatic",
+        **breakdown,
+    )
 
 
 def review(c, cfg, day, allowed=None, limit=10):
@@ -509,6 +588,7 @@ def analyse(c, cfg, day, state):
             if (
                 n
                 and reached
+                and reading.automatic_safe
                 and t.rule["automatic"]
                 and t.kind in ("weekly", "goal")
                 and a["day"] == day
@@ -682,6 +762,12 @@ def preview(c, cfg, day, state, p, old):
         and p.scope in ("weekly", "goal")
     )
     data = p.model_dump() | {
+        "estimate_policy": p.estimate_policy
+        or (
+            selected[0].rule["estimate_policy"]
+            if selected and selected[0].rule
+            else "include"
+        ),
         "start": str(first),
         "end": str(end) if end else None,
         "automatic": automatic,
@@ -712,6 +798,11 @@ def preview(c, cfg, day, state, p, old):
         + (" · supports " + parent.title if parent else "")
         + f" from {first}"
         + (f" through {end}" if end else "")
+        + (
+            " · estimates " + data["estimate_policy"]
+            if p.measure in ("minutes", "cumulative")
+            else ""
+        )
         + (" · exclude leave" if p.exclude_leave else "")
         + (" · complete automatically" if automatic else " · ask before completing")
         + " · new activity only."
@@ -777,8 +868,8 @@ def install(c, cfg, day, q, items):
             if t.kind == "daily" and t.title == p.quote
         )
     c.execute(
-        """INSERT INTO objective_rules(user_id,target,subject_revision,version,first_day,last_day,measure,evidence,project_id,threshold,periods,automatic,exclude_leave,trial_id,activity_floor)
-    SELECT aurora_uid(),%s,%s,coalesce(max(version),0)+1,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,(SELECT coalesce(max(id),0) FROM activities) FROM objective_rules WHERE target=%s""",
+        """INSERT INTO objective_rules(user_id,target,subject_revision,version,first_day,last_day,measure,evidence,project_id,threshold,periods,automatic,exclude_leave,trial_id,estimate_policy,activity_floor)
+    SELECT aurora_uid(),%s,%s,coalesce(max(version),0)+1,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,(SELECT coalesce(max(id),0) FROM activities) FROM objective_rules WHERE target=%s""",
         (
             t.key,
             t.rev,
@@ -792,6 +883,7 @@ def install(c, cfg, day, q, items):
             p.automatic,
             p.exclude_leave,
             p.trial_id if p.measure == "baseline" else None,
+            p.estimate_policy or "exclude",
             t.key,
         ),
     )

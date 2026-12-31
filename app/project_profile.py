@@ -5,7 +5,7 @@ from .version import SCHEMA, VERSION
 PROFILES = {
     "aurora": {
         "purpose": "Single-owner Chief of Staff. Preserve private capture and minimise administration.",
-        "reviewed_base": "10fa756",
+        "reviewed_base": "918713aa50b148eb60779807f9400302f0c921c1",
         "application": VERSION,
         "deployed": "unverified",
         "schema": SCHEMA,

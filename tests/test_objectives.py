@@ -142,6 +142,7 @@ async def test_strength(conn, model):
                     "25 minutes",
                     25,
                     sport="gym",
+                    effort="strength",
                     domains=["fitness"],
                     category="Health and energy",
                 )
@@ -303,6 +304,8 @@ def test_periods_and_estimates(conn):
                 ),
                 CFG,
             )
+        assert "90/60" in o.review(c, CFG, DAY)
+        c.execute("UPDATE objective_rules SET estimate_policy='exclude'")
         assert "60/60" in o.review(c, CFG, DAY)
         assert "0/60" in o.review(c, CFG, DAY + timedelta(days=7))
         t = o.targets(c, CFG, DAY)[0]
@@ -335,7 +338,7 @@ async def test_engineering_packet(conn, model):
     reply = await turn(conn, cfg, 6, QUESTION)
     print(reply)
     packet = json.loads(model.call_args.kwargs["json"]["input"])
-    assert packet["evidence"]["engineering"]["project_profile"]["schema"] == 21
+    assert packet["evidence"]["engineering"]["project_profile"]["schema"] == 22
     assert RECOMMEND in reply
 
 

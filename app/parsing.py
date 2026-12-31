@@ -65,6 +65,9 @@ class Activity(BaseModel):
     mapping_source: str = "local"
     taxonomy: str | None = None
     opportunity: str | None = None
+    effort_kind: str | None = None
+    effort_source: str | None = None
+    ongoing_effort: bool = False
     participation: str | None = None
     domains: list[str] = Field(default_factory=list)
 

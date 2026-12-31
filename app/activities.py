@@ -212,6 +212,11 @@ def remember(c, topic, value):
 def change(c, a, action, **changes):
     if "category" in changes:
         changes["mapping_source"] = "owner"
+    if (
+        changes.keys() & {"title", "participation", "category", "domains"}
+        and "effort_kind" not in changes
+    ):
+        changes.update(effort_kind=None, effort_source=None)
     previous = a.model_dump(mode="json", include=set(changes))
     if "category" in changes and not a.taxonomy:
         old = c.execute(

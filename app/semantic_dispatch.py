@@ -1026,6 +1026,10 @@ def execute(c, cfg, out, ref, now, reply, state, old):
                 changes["domains"] = row.domains
             if "sport" in pick.edit:
                 changes["participation"] = row.participation
+                if row.effort_kind:
+                    changes.update(
+                        effort_kind=row.effort_kind, effort_source=row.effort_source
+                    )
                 domains = [
                     k for k in changes.get("domains", a.domains) if k != "fitness"
                 ]
@@ -1041,6 +1045,7 @@ def execute(c, cfg, out, ref, now, reply, state, old):
                 return "Confirm the sport as well before removing fitness."
             if "completion" in pick.edit:
                 changes["status"] = row.status
+                changes["ongoing_effort"] = pick.activities[0].completion == "ongoing"
             if "minutes" in pick.edit:
                 if not row.minutes or a.start_at or a.estimate_start or a.relation:
                     return "Review linked or placed times with /edit."
