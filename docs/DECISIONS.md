@@ -107,3 +107,9 @@ Keep Responses strict JSON behind ai.request. A discriminated operation union gr
 3. Keep the semantic candidate separate from eligibility. Default to local matching. Never invent a target from the amount logged. Measure verified trial change only inside the existing observation boundary.
 4. Store pending decisions on delivered, owner-bound turns. Lock and consume the exact proposal. Never use a generic topic change or a model's proposed receipt as approval.
 5. Extend the existing owner transaction with a savepoint for progress. Keep model access outside it. No scheduled follow-up, notification slot or additional classifier call is required.
+
+## 0.15.1 · Distinguish participation, time and owner decisions
+
+Use the existing typed activity selection to supply bounded effort evidence. The application checks its consistency with sport and domain, persists provenance and reads current sources for calculation. A separate model call per goal would duplicate cost and exposure. Uncertain records can be reviewed individually. A precise duration can have approximate placement. New measures include estimated durations while an existing policy stays explicit. Automatic closure with material estimated time requires specific approval.
+
+Keep native commitments and their undo audit. A local typed projection joins promise, activity and revisions to the other objective choices without conversion or cascading closure. Preserve ordered review identities on delivered turns. A continuation can refine a single draft field. Only the owner approves the replacement. Record suppression independently of eligibility and recheck the supporting threshold at decision time.

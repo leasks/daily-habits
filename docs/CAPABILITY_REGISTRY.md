@@ -1,6 +1,6 @@
 # Day 12 command coverage
 
-For schema 21, `objective_review` retrieves measured progress, `define_objective` previews a typed proposal and `complete_objective` requests a local target decision. The new local views are /outcomes and /measures. /unlink offers removal of the most recent confirmed association. See [continuity](CONVERSATION_CONTINUITY.md).
+For schema 22, `objective_review` retrieves measured progress, `define_objective` previews a typed proposal and `complete_objective` requests a local target decision. The local views are /outcomes and /measures. /evidence ID reviews a single completed activity. objective_view filters reviews, focus_objective resolves typed or numbered choices, objective_reply handles contextual replies, refine_objective edits a draft field and estimate_policy previews a new time policy. /unlink offers removal of the most recent confirmed association. See [continuity](CONVERSATION_CONTINUITY.md).
 
 The runtime catalogue combines app/capabilities.py with app/tools.py, the semantic schema and the checked operations in app/chief.py. This inventory covers registered names, aliases and additional Telegram controls. It excludes host-only Make targets. A view means its default display, subject to feature gates. A related route covers part of the command. Explicit means use the local control. The list is an implementation inventory, not a provider accuracy claim.
 

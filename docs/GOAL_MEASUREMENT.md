@@ -8,18 +8,36 @@ Use `/measures` to revisit confirmed goals without useful definitions. One quest
 |---|---|
 | count | Distinct qualifying manual sessions since the start |
 | frequency | Sessions in the current local week |
-| minutes | Known qualifying minutes in the current local week |
-| cumulative | Known qualifying minutes over the agreed range |
+| minutes | Eligible reported and permitted estimated minutes in the current local week |
+| cumulative | Eligible reported and permitted estimated minutes over the agreed range |
 | consecutive | Longest uninterrupted series of weeks meeting the session threshold |
 | qualifying | Number of weeks reaching that threshold, allowing gaps |
 | milestone, subjective, owner | Completion is Stephen's decision |
 | baseline | An explicitly identified experiment with owner-verified, still-current before and after observations |
 
-The comparison is at least the agreed positive threshold. Start defaults to the local agreement day and is displayed. Dates are inclusive. A partial opening week is not prorated. Holiday exclusion removes eligible days without changing the threshold. It does not suspend a streak. New rules append a revision with the latest activity ID as a lower bound. Consequently, old logs do not achieve a changed target. Superseded rules remain available in the database. There is no historical rescore command.
+The comparison is at least the agreed positive threshold. Start defaults to the local agreement day and is displayed. Dates are inclusive. A partial opening week is not prorated. Holiday exclusion removes eligible days without changing the threshold. It does not suspend a streak. New rules append a revision with the latest activity ID as a lower bound. Consequently, old logs do not achieve a changed target. Superseded rules remain available in the database. A policy-only edit keeps the original lower bound and copies prior rejections and suppression. Its approval explicitly authorises local recalculation without immediate completion.
 
 An evidence link stores IDs, revisions, day, classification, contribution and decision. Current calculations read the source again. A cancelled or edited record can invalidate the evidence. The confirmed outcome stays in place with a review warning. Source revisions use PostgreSQL xmin, as in the existing follow-through path. Restoring an archive can invalidate those stamps and requires checking old evidence. No private source prose is copied into the evidence table.
 
-Strength and running use conservative participation and wording checks. Project effort uses the registered name or aliases. Unplaced reported durations count. Estimated durations, included effort, ongoing activity, planned items and imported records are excluded from measured minutes. Later overlapping clock intervals are skipped entirely, so totals can be conservative. Two independent floating manual entries cannot reliably be identified as the same event. Check duplicates with /today and correct the original. The workout importer remains offline.
+## Deciding whether an activity counts
+
+The AI First tools request classifies each observation separately. A completed resistance session needs strength evidence, gym participation and the fitness domain. A personal run needs running evidence and the corresponding sport and domain. A workout with a coach can qualify. Discussion, study, spectating, coaching others and uncertain participation cannot establish a personal session. Ongoing, planned and cancelled activities do not contribute. Minutes are optional for a session count. Project effort needs the registered project name or alias.
+
+The dispatcher stores the interpretation and its source once. Invalid optional classification becomes uncertain. Older AI gym entries may need an owner decision because gym alone does not establish resistance training. Existing running participation can still qualify. Explicit local logging keeps conservative local classification. Open `/evidence` for the six most recent eligible activities. Use `/evidence 12` for a particular completed personal activity, check the description and choose Strength, Run or Other. The change is audited and reversible with `/undo`. No historical material goes to a provider. Use `/correct 12 sport none` to correct a sport. Recheck `/outcomes` after editing.
+
+## Time and completion
+
+The period follows the owner timezone and BOARD_DAY. Weekly effort splits placed intervals at local midnight using UTC elapsed time, including daylight saving transitions. Session counts follow the recorded local activity day. An approximate clock time remains separate from an approximate duration. The report shows total against target, reported minutes, estimated minutes, unplaced minutes and overlap removed. Unplaced time is part of the total. It must never be added again.
+
+Reported minutes take precedence where estimated intervals overlap them. Only additional coverage contributes. Included or explicitly overlapping child rows add no independent effort. Source identity prevents replays. Calendar and offline workout imports supply no objective credit. Distinct unplaced logs of the same real event lack a reliable common identifier. Correct the original or remove the duplicate with `/skip ID`.
+
+| Estimate policy | Behaviour |
+|---|---|
+| exclude | Excludes approximate durations. Existing schema 21 rules and downgrade writers get this default. |
+| include | Counts estimated duration for new time measures. Aurora asks before closing if the threshold depends on it. |
+| automatic | Explicitly permits estimated minutes to trigger an already automatic measure. Read the approval carefully. |
+
+Ask “How am I doing against my Aurora time goal?” to inspect the measure. Say “Include estimated minutes in my Aurora target” or “Exclude estimated durations from my Aurora goal.” Check the goal, policy and recalculation date, then agree. Changing the estimate policy does not turn on automatic completion. For a previously automatic cumulative goal, an explicit request to allow estimated minutes to trigger automatic completion has its own preview. A change to a numeric target starts a new measure with new evidence.
 
 A baseline comparison reuses /experiments. Verify comparability and actual net effort there. Aurora rechecks source dates, topic and amounts. It does not extrapolate savings to a week, infer fewer interruptions from silence or award a development milestone from recorded minutes. Use owner judgement for unsupported quantities such as lifted weight or a subjective improvement.
 

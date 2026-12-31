@@ -1,6 +1,6 @@
 # Aurora • Daily Habits
 
-**0.15.0 draft** · [Start here](DAY_FIFTEEN_HANDOVER.md) · [Objectives](docs/OBJECTIVES.md) · [Measurement](docs/GOAL_MEASUREMENT.md). Run `make objectives-demo` offline. Schema 21 requires the new release driver.
+**0.15.1 draft** · [Start here](DAY_FIFTEEN_ONE_HANDOVER.md) · [Objectives](docs/OBJECTIVES.md) · [Measurement](docs/GOAL_MEASUREMENT.md). Run `make objectives-demo` offline. Use the 0.15.1 release driver for schema 22. Existing goals and commitments stay in place.
 
 **0.14.0 draft** · [Day 14 handover](DAY_FOURTEEN_HANDOVER.md) · [Conversational dispatcher](docs/AI_DISPATCHER.md) · [Synthetic evaluation](docs/CONVERSATIONAL_EVALUATION.md). Start with `make dispatcher-demo` offline. The tools pilot is opt-in.
 
