@@ -450,6 +450,64 @@ Have I got any important emails?
 Do I owe anyone a reply?
 Are there any deliveries coming?
 Show me my outstanding email follow-ups.
+# effort log_activity 25:strength
+I did about 25 minutes of strength training
+I did 25 minutes of strength training
+I did 25 minutes of dumbbell presses
+I spent 25 minutes doing resistance band exercises
+I did 25 minutes of push-ups
+I did 25 minutes of bodyweight exercises
+I did my upper body workout with a coach for 25 minutes.
+# effort log_activity -:strength
+I did strength training with my coach
+# effort log_activity 20:discussion
+I spent 20 minutes discussing strength training
+# effort log_activity 25:study
+I read a book on strength training for 25 minutes.
+# effort log_activity 25:coaching
+I coached strength training for 25 minutes
+# effort log_activity 25:spectator
+I watched 25 minutes of strength training
+# effort log_activity 25:ongoing
+I have been doing strength training for 25 minutes
+# effort log_activity 25:uncertain
+I spent 25 minutes at strength training
+# effort clarify
+I didn't do any strength training today.
+If I spent 25 minutes doing presses tomorrow, it would be my second session.
+I may lift weights after work tomorrow.
+# stabilisation complete_objective
+That's the family one done.
+We've achieved the family time outcome.
+Mark the swimming commitment as done.
+# stabilisation achieve_goal
+I've completed goal 8.
+The upper body strength goal is achieved.
+# stabilisation define_objective
+I want to complete two strength sessions every week for eight weeks.
+# stabilisation refine_objective - draft
+Make them successive please.
+Two a week.
+From next Monday.
+Include estimated time.
+# stabilisation objective_reply - link
+That was progress towards it, but it isn't finished.
+Only mark that as partial progress please.
+# stabilisation focus_objective - completion
+Actually that was the commitment, not the goal.
+Mark the first one done.
+# stabilisation objective_view
+What's still outstanding today?
+Which goals are falling behind?
+What outcomes did I achieve this week?
+# stabilisation objective_review
+How am I doing against my objectives?
+Have I made progress towards my goals?
+# stabilisation estimate_policy
+Include estimated minutes in my Aurora target.
+Stop including estimated effort on my personal project goal.
+# stabilisation private
+Spent an hour playing football outside with the kids.
 """
 
 

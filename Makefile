@@ -224,6 +224,6 @@ dispatcher-eval:
 
 .PHONY: objectives-demo objectives-report
 objectives-demo:
-	@PGOPTIONS='-c client_min_messages=warning' scripts/disposable.sh tests/test_objectives.py -s
+	@PGOPTIONS='-c client_min_messages=warning' scripts/disposable.sh tests/test_objectives.py tests/test_patch151.py -s
 objectives-report:
 	@$(PY) -m app.objectives

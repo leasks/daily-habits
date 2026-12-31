@@ -23,6 +23,14 @@ SYNTHETIC = Settings(telegram_user_id=1001)
 def fixture(context, text):
     from . import correspondence
 
+    if context in ("link", "draft"):
+        return fixture("-", text) | {
+            "pending_objective": {
+                "action": "link" if context == "link" else "define",
+                "draft": context == "draft",
+                "choices": [[1, "weekly"]],
+            }
+        }
     if correspondence.local_read(text):
         return "local_mail"
     if context == "offer" and dispatch.bound(text, {"idea_offer": "trial"}):
@@ -78,6 +86,14 @@ def score(expected, param, raw):
             for n in names
         )
     )
+    param, _, effort = param.partition(":")
+    if effort:
+        result["participation"] = 1
+        result["participation_correct"] = int(
+            len(calls) == 1
+            and len(calls[0].get("items", [])) == 1
+            and calls[0]["items"][0].get("effort") == effort
+        )
     if param != "-":
         values = []
         for o in calls:

@@ -957,8 +957,32 @@ def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
             """INSERT INTO commitments(user_id,activity_id,due) VALUES(1,1,current_date);
         INSERT INTO user_preferences(user_id,key,value) VALUES(1,':board:2026-12-20','{"revision": 2, "choices": []}');""",
         )
+    if version == 22:
+        psql(
+            "-d",
+            db_name,
+            "-c",
+            """INSERT INTO objective_rules(user_id,target,subject_revision,version,first_day,measure,evidence,threshold,automatic)
+            VALUES(1,'goal:1','1',1,current_date,'cumulative','strength',90,true);
+            INSERT INTO objective_links(user_id,target,target_revision,rule_version,activity_id,source_revision,day,classification,decision)
+            VALUES(1,'goal:1','1',1,1,'1',current_date,'possible','reject');""",
+        )
     for _ in range(2):
         psql("-d", db_name, "-f", "sql/migrate.sql")
+    if version == 22:
+        assert (
+            subprocess.check_output(
+                [
+                    "psql",
+                    "-XAt",
+                    "-d",
+                    db_name,
+                    "-c",
+                    "SELECT estimate_policy,automatic,threshold,decision,effort_source IS NULL FROM objective_rules,objective_links,activities",
+                ]
+            ).strip()
+            == b"exclude|t|90|reject|t"
+        )
     if version >= 17:
         assert (
             subprocess.check_output(
