@@ -41,6 +41,7 @@ def recent(c, now, reply=None, *, consume=True):
     ):
         for key in (
             "objective_pending",
+            "objective_display",
             "idea_permission",
             "category_ref",
             "goal_targets",

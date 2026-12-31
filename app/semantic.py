@@ -979,6 +979,7 @@ def previous(c, cfg, stamp, reply):
                 "prior_action",
                 "idea_offer",
                 "objective_pending",
+                "objective_display",
                 "incident",
                 "idea_choices",
                 "surface",
@@ -1096,9 +1097,15 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
                     f"G{i}": v
                     for i, (_, v) in enumerate(snapshot[1]["approved_goals"], 1)
                 }
+            if display := old.get("objective_display"):
+                packet["displayed_objectives"] = [
+                    [i, row[0].split(":")[0]] for i, row in enumerate(display, 1)
+                ]
             if q := old.get("objective_pending"):
                 packet["pending_objective"] = {
                     "action": q["action"],
+                    "draft": bool(q.get("draft")),
+                    "missing": q.get("missing"),
                     "choices": [
                         [i, v[0].split(":")[0]] for i, v in enumerate(q["choices"], 1)
                     ],

@@ -484,7 +484,22 @@ def handle(
         elif action := objectives.answer(text, old):
             if (
                 not reply
-                and action in ("approve", "done", "progress", "reject", "both")
+                and action
+                in (
+                    "approve",
+                    "done",
+                    "progress",
+                    "reject",
+                    "both",
+                    "policy",
+                    "strength",
+                    "run",
+                    "other",
+                    "stop",
+                    "later",
+                    "consecutive",
+                    "qualifying",
+                )
                 and c.execute(
                     """SELECT count(*)>1 AS ambiguous FROM conversation_turns WHERE occurred BETWEEN %s::timestamptz-interval '2 hours' AND %s AND cardinality(sent_ids)>0 AND subject->'objective_pending'->>'action'=%s""",
                     (now, now, old["objective_pending"]["action"]),
@@ -493,8 +508,19 @@ def handle(
                 response = "Several choices are open. Reply directly or use the button on the one you mean."
             else:
                 response = objectives.decide(c, cfg, day, old, state, action)
+        elif match := re.fullmatch(r"/evidence #?([1-9]\d{0,17})", text.strip()):
+            response = objectives.evidence(c, day, state, int(match[1]))
+        elif match := re.fullmatch(
+            r"/outcomes ([1-9]\d{0,5})(?: (today|week|behind|achieved_week))?",
+            text.strip(),
+        ):
+            response = objectives.review(
+                c, cfg, day, state=state, page=int(match[1]), view=match[2] or "all"
+            )
         elif text.strip() in ("/outcomes", "/measures"):
-            response = objectives.review(c, cfg, day)
+            response = objectives.review(
+                c, cfg, day, state=state if text.strip() == "/outcomes" else None
+            )
             if text.strip() == "/measures":
                 response += objectives.ask_measure(c, cfg, day, state)
         elif text.startswith("/outcomes "):
