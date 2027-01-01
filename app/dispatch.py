@@ -17,6 +17,7 @@ from . import (
     authorisation,
     buttons,
     capabilities,
+    feedback,
     intelligence,
     objectives,
     portfolio,
@@ -224,6 +225,13 @@ def registry():
             Capability(name, purpose, tuple(fields.items()), policy, handler, alias)
         )
 
+    add(
+        "response_feedback",
+        "Rate a recent answer or flag an error. For explicit activity corrections prefer correct. Never treat feedback as implementation approval.",
+        "dialogue",
+        objective,
+        choice=feedback.Label,
+    )
     add(
         "show_adviser_profile",
         "Inspect what a specialist remembers",
@@ -880,6 +888,9 @@ def resources(c, cfg, text, old):
             for row in memory.facts(c, authorisation.today(cfg), ["goal"])
             if row["shareable"]
             and profile.eligible(row)
+            and not (
+                row.get("adviser") == "fitness" and memory.pref(c, "fitness_block")
+            )
             and not s.restricted(row["content"])
         ][:8]
     return labels, versions
@@ -1201,7 +1212,8 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         ):
             return "I couldn’t identify the change. Reply directly to the proposal with one target, date or measurement choice, or use its buttons."
         if plan.missing == "unavailable":
-            return "I can’t do that here."
+            state["execution"] = "missing capability"
+            return "That operation is unavailable. Use /help to see what’s enabled or reply /feedback to flag the gap."
         if plan.missing:
             return f"Which {plan.missing} did you mean?"
         if out.reason in ("budget", "disabled", "unpriced", "provider_error"):
@@ -1212,7 +1224,8 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 if local:
                     return local
             return "I couldn’t reach the model within the current settings and budget. Nothing changed. Use /log for local capture."
-        return "Could you clarify what you’d like me to do? Nothing changed."
+        state["execution"] = "validation failed"
+        return "I couldn’t verify the selected action. Try one action with its target, or use /log for local capture."
     if (
         intelligence.mode(c, cfg) != "ai_first"
         or cfg.cos_dispatch_mode != "tools"
@@ -1250,6 +1263,9 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 return "I couldn’t verify the linked project and idea. Nothing saved. Which project should I use?"
     for name, pick, rows in plan.calls:
         day = now.astimezone(cfg.zone).date()
+        if name == "response_feedback":
+            state["execution"] = "feedback"
+            return feedback.prompt(c, now, reply, state, plan.objective["choice"])
         if name in ("adviser_memory", "show_adviser_profile"):
             from . import profile
 
@@ -1379,8 +1395,9 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 )
                 return f"Save this idea to {project['name']}’s backlog? {op.quote}"
             if out.verdict(op) != "allow" and name in portfolio.KINDS:
+                state["execution"] = "authorisation required"
                 lines.append(
-                    "I couldn’t verify permission for that change. Nothing else was saved."
+                    "I couldn’t verify permission for that change. For a new idea, use /idea followed by the idea to save it in the Incubator."
                 )
                 continue
             if name == "capture_idea" and op.subject == "previous":

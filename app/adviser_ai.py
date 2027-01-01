@@ -233,6 +233,8 @@ def packet(c, cfg, day, keys, intent):
 def prepare(c, cfg, day, scope):
     from . import semantic
 
+    if "fitness" in scope["keys"] and memory.pref(c, "fitness_block"):
+        return "private", None
     role = scope["role"]
     if not getattr(cfg, role + "_ai_enabled"):
         return "permission", None

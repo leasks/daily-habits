@@ -54,6 +54,18 @@ def tick(c, cfg, now):
         "DELETE FROM conversation_turns WHERE occurred < %s - %s*interval '1 day'",
         (now, min(7, cfg.raw_days)),
     )
+    # Remove expired drafts independently of ordinary inbox retention.
+    health.attempt(
+        c,
+        now,
+        "draft-expiry",
+        lambda: c.execute(
+            """UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'profile_draft'-'idea_draft'-'privacy_offer'
+        WHERE (subject ? 'privacy_offer' AND occurred<=%s-%s*interval '1 minute')
+        OR (subject ?| array['idea_draft','profile_draft'] AND occurred<=%s-interval '2 hours')""",
+            (now, cfg.privacy_override_timeout_minutes, now),
+        ),
+    )
     from . import holidays
 
     cfg = holidays.effective(c, cfg, day)

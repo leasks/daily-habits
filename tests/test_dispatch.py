@@ -21,8 +21,14 @@ def provider(monkeypatch):
     return post
 
 
-def choose(*ops, receipt=None):
-    return mock({"operations": list(ops), "receipt": receipt})
+def choose(*ops, receipt=None, relationships=None):
+    return mock(
+        {
+            "operations": list(ops),
+            "receipt": receipt,
+            "relationships": relationships or [],
+        }
+    )
 
 
 def activity(text, duration="20 minutes", minutes=20, **kw):

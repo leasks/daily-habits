@@ -206,6 +206,8 @@ async def process(conn, bot):
                 )
                 return True
             if hold and "voice" in payload:
+                if hold == "next":
+                    c.execute("DELETE FROM user_preferences WHERE key=':privacy_hold'")
                 finish_message(
                     c, ref, "Voice kept private. Send text or use /new.", cfg
                 )

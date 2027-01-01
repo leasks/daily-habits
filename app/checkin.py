@@ -49,7 +49,7 @@ def allowed(c, cfg, now, delivery=False):
 
 def options(c, cfg, day):
     result = {}
-    if cfg.cos_objective_context:
+    if cfg.cos_objective_context and not memory.pref(c, "fitness_block"):
         for t in objectives.targets(c, cfg, day):
             if not (
                 t.kind == "goal"
@@ -110,20 +110,19 @@ def options(c, cfg, day):
 def snapshot(c, cfg, day):
     choices = options(c, cfg, day)
     for key in list(choices):
-        if memory.pref(c, "checkin." + key) in (
-            str(day),
-            choices[key][1],
-        ) or memory.pref(c, "dismiss." + key) == str(day):
+        if memory.pref(c, "checkin." + key) == choices[key][1] or memory.pref(
+            c, "dismiss." + key
+        ) == str(day):
             del choices[key]
     counts = c.execute(
         """SELECT count(*) FILTER(WHERE kind='activity' AND status='CONFIRMED' AND day=%s) activities,
-    count(*) FILTER(WHERE kind='commitment' AND EXISTS(SELECT FROM commitments k WHERE k.activity_id=a.id AND NOT done AND NOT muted AND due<=%s)) due
+    count(*) FILTER(WHERE kind='commitment' AND EXISTS(SELECT 1 FROM commitments k WHERE k.activity_id=a.id AND NOT done AND NOT muted AND due<=%s)) due
     FROM activities a WHERE NOT cancelled AND NOT ai_excluded AND source_type IN ('text','voice')""",
         (day, day),
     ).fetchone()
     counts["accepted_plan"] = bool(
         c.execute(
-            "SELECT FROM daily_plans WHERE day=%s AND accepted", (day,)
+            "SELECT 1 FROM daily_plans WHERE day=%s AND accepted", (day,)
         ).fetchone()
     )
     return choices, counts
@@ -158,6 +157,14 @@ async def assess(conn, cfg, now):
             "INSERT INTO proactive_runs(user_id,slot,stamp,result) VALUES(aurora_uid(),%s,%s,'suppressed') ON CONFLICT DO NOTHING",
             (slot, now),
         ).rowcount:
+            return
+        if (
+            c.execute(
+                "SELECT count(*) n FROM proactive_runs WHERE slot<0 AND (stamp AT TIME ZONE %s)::date=%s AND result!='suppressed'",
+                (cfg.timezone, day),
+            ).fetchone()["n"]
+            >= 2
+        ):
             return
         if not allowed(c, cfg, now):
             return
@@ -194,6 +201,10 @@ async def assess(conn, cfg, now):
         outcome = "unavailable"
     with db.transaction(conn, cfg) as c:
         c.execute("SELECT pg_advisory_xact_lock(817361)")
+        c.execute(
+            "UPDATE ai_usage SET result=NULL WHERE split_part(ref,'/',1)=%s",
+            (f"proactive:checkin:{slot}",),
+        )
         if decision != "SILENT":
             outcome = "suppressed"
             if key in choices and current(c):

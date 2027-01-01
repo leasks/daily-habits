@@ -85,6 +85,11 @@ def respond(c, cfg, day, arg, state):
             return f"Local through {end}. Sharing cleared."
         if (
             not eligible(row)
+            or (
+                m[3] == "fitness"
+                and memory.pref(c, "fitness_block")
+                and m[1] != "revoke"
+            )
             or m[3] not in (*REGISTRY, "planning")
             or m[3] in ("work", "engineering")
         ):
@@ -145,6 +150,13 @@ def propose(c, day, state, call, text):
     from . import privacy
 
     role = call["adviser"]
+    if (
+        role == "fitness"
+        and memory.pref(c, "fitness_block")
+        and call["command"] != "show_adviser_profile"
+        and call["choice"] != "forget"
+    ):
+        return "Fitness sharing is paused. Use /remember for a private note or /privacy to review."
     if call["command"] == "show_adviser_profile":
         lines = [f"{role.title()} profile · approved context"]
         for row in c.execute(
@@ -169,7 +181,7 @@ def propose(c, day, state, call, text):
     value = quote
     if action != "forget" and (not quote or quote not in text):
         return "Please give the exact fact to remember, including units."
-    if action in ("remove", "forget", "revoke") and not row:
+    if action in ("remove", "forget") and not row:
         return "No matching profile item. Check /profile."
     if row:
         if action == "append":

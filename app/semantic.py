@@ -1032,7 +1032,7 @@ async def interpret(
             and privacy.eligible(text, level)
         )
         if once or (
-            level != "strict"
+            (level != "strict" or old.get("privacy_offer"))
             and dispatch.protected(old)
             and not reply
             and cfg.cos_dispatch_mode == "tools"

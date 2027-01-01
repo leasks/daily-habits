@@ -242,6 +242,12 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key in ("rating", "improvement"):
+        from . import feedback
+
+        if key == "rating":
+            return feedback.rate(c, state, old["rating_target"], value)
+        return feedback.capture(c, old, state, value)
     if key == "checkin":
         if value == "dismiss":
             activities.remember(c, ":dismiss." + old["checkin"], str(day))

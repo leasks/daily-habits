@@ -336,3 +336,110 @@ async def test_checkin(conn, provider, decision):
             assert not proactive.valid(c, cfg, out[0], now)
         if decision == "NEXT_BRIEFING":
             assert "interruptions" in checkin.deferred(c, cfg, now.date())
+
+
+async def test_rating(conn, provider):
+    from test_intelligence import DAY
+
+    from app import portfolio
+
+    with db.transaction(conn, CFG) as c:
+        portfolio.register(c, "Aurora", DAY, {})
+    await turn(conn, CFG, 1, "/log Spent 20 minutes reading synthetic diary")
+    provider.return_value = choose(
+        {"command": "response_feedback", "choice": "association"}
+    )
+    msg = await turn(conn, CFG, 2, "That suggestion was unrelated")
+    assert "Save this general improvement" in msg, msg
+    await press(conn, 2)
+    with db.transaction(conn, CFG) as c:
+        rows = c.execute("SELECT original FROM ideas").fetchall()
+        assert (
+            len(rows) == 1 and "association" in str(rows) and "diary" not in str(rows)
+        )
+    assert "association" in await turn(conn, CFG, 5, "/feedback")
+
+
+async def test_controls(conn, provider):
+    from app import privacy
+
+    await turn(conn, CFG, 1, "Switch to trusted privacy mode.")
+    with db.transaction(conn, CFG) as c:
+        assert privacy.mode(c, CFG) == "strict"
+    assert "trusted" in await press(conn, 1)
+    with db.transaction(conn, CFG) as c:
+        assert privacy.mode(c, CFG) == "trusted"
+    await turn(conn, CFG, 4, "Keep the next message private.")
+    await turn(conn, CFG, 5, LEAVE)
+    await turn(conn, CFG, 6, "My API key at work is abc")
+    provider.assert_not_awaited()
+    provider.return_value = choose({"command": "today"})
+    await turn(conn, CFG, 7, "Show my schedule")
+    assert provider.await_count == 1
+    assert "abc" not in str(provider.await_args)
+
+
+async def test_profile_sharing(conn, provider):
+    from test_intelligence import DAY
+
+    from app import profile
+
+    op = {
+        "command": "adviser_memory",
+        "adviser": "fitness",
+        "field": "equipment",
+        "choice": "replace",
+        "quote": EQUIPMENT,
+    }
+    provider.return_value = choose(op)
+    await turn(conn, CFG, 1, "Remember " + EQUIPMENT)
+    await press(conn, 1)
+    await turn(conn, CFG, 4, "/profile also 1 strategy")
+    with db.transaction(conn, CFG) as c:
+        assert set(profile.approved(c, DAY, ["fitness", "strategy"])) == {
+            "fitness",
+            "strategy",
+        }
+    await turn(conn, CFG, 5, "/profile revoke 1 strategy")
+    with db.transaction(conn, CFG) as c:
+        assert set(profile.approved(c, DAY, ["fitness", "strategy"])) == {"fitness"}
+    provider.return_value = choose(op | {"choice": "remove", "quote": "2kg dumbbells"})
+    await turn(conn, CFG, 6, "Remove my 2kg dumbbells")
+    msg = await press(conn, 6)
+    assert "2, 4" not in msg and "4, 6" in msg, msg
+    provider.return_value = choose(op | {"choice": "forget", "quote": ""})
+    await turn(conn, CFG, 9, "Forget my home equipment list")
+    await press(conn, 9)
+    with db.transaction(conn, CFG) as c:
+        assert not profile.approved(c, DAY, ["fitness", "strategy"])
+
+
+async def test_friction(conn, provider):
+    from test_dispatch import activity, log
+
+    text = "My break was interrupted for another avoidable escalation about bad data"
+    provider.return_value = choose(
+        log(
+            activity(
+                text,
+                duration=None,
+                minutes=None,
+                basis="unknown",
+                frustration=True,
+                signals=[
+                    "leave interrupted",
+                    "possible escalation",
+                    "suspected data issue",
+                ],
+            )
+        )
+    )
+    msg = await turn(conn, CFG, 1, text)
+    assert "flagged" in msg, msg
+    with db.transaction(conn, CFG) as c:
+        assert c.execute("SELECT minutes,frustration FROM activities").fetchall() == [
+            {"minutes": None, "frustration": True}
+        ]
+        assert not c.execute(
+            "SELECT FROM automation_opportunities WHERE verified_minutes IS NOT NULL"
+        ).fetchone()

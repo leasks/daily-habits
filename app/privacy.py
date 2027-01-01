@@ -43,6 +43,7 @@ def command(text):
     return {
         "what are my privacy settings": "show",
         "what information are you sharing with ai": "show",
+        "stop sharing my fitness information with ai": "fitness-off",
         "keep the next message private": "next",
         "keep this conversation local": "local",
         "allow that message just this once": "once",
@@ -52,7 +53,7 @@ def command(text):
 
 def clear(c):
     c.execute("""UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'privacy_offer'-'privacy_mode'-'profile_draft'-'idea_draft'
-    WHERE subject ?| array['privacy_offer','privacy_mode','profile_draft','idea_draft','link_choices']""")
+    WHERE subject ?| array['privacy_offer','privacy_mode','profile_draft','idea_draft','link_choices','improvement','rating_target']""")
     c.execute(
         """UPDATE personal_logs SET payload=payload-'once' || '{"cancelled_once":true}' WHERE NOT processed AND payload ? 'once'"""
     )
@@ -62,6 +63,25 @@ def panel(c, cfg, state, arg):
     from .activities import remember
 
     state.update(_reason="private")
+    if arg == "fitness-off":
+        clear(c)
+        remember(c, ":fitness_block", "yes")
+        c.execute(
+            "DELETE FROM user_preferences WHERE key LIKE ':context.%%' AND string_to_array(split_part(value,':',2),',') @> ARRAY['fitness']"
+        )
+        c.execute("DELETE FROM user_preferences WHERE key LIKE ':link.%%'")
+        c.execute(
+            "UPDATE knowledge SET shareable=false WHERE adviser='fitness' OR kind LIKE 'profile.fitness.%%'"
+        )
+        c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
+        return "Stopped fitness adviser AI and strength check-ins. Cleared fitness grants and all matching titles. New messages and general summaries still use your AI settings. Use /ai local to stop general AI processing."
+    if arg == "fitness-on":
+        clear(c)
+        state["privacy_mode"] = ["fitness-on", "fitness"]
+        buttons.add(
+            state, ("Allow fitness", "privacy confirm"), ("Cancel", "privacy cancel")
+        )
+        return "Allow enabled fitness consultations and strength check-ins again? Previously removed grants stay revoked."
     if arg == "objectives":
         choices = candidates(c, cfg, all_items=True)
         state["link_choices"] = list(choices)
@@ -105,9 +125,10 @@ def panel(c, cfg, state, arg):
     ).fetchone()["n"]
     return (
         f"Privacy · {current} · {MODES[current]}\n"
-        f"AI processing · {intelligence.mode(c, cfg)} · one-time overrides {'available' if cfg.privacy_allow_one_time_override and cfg.cos_dispatch_mode == 'tools' else 'off'} · hold {memory.pref(c, 'privacy_hold') or 'none'}\n"
+        f"AI processing · {intelligence.mode(c, cfg)} · one-time overrides {'available' if cfg.privacy_allow_one_time_override and cfg.cos_dispatch_mode == 'tools' and intelligence.mode(c, cfg) == 'ai_first' and not memory.pref(c, 'privacy_hold') else 'off'} · hold {memory.pref(c, 'privacy_hold') or 'none'}\n"
         "Manual text and approved transcripts only. Credentials and sensitive records blocked. Imports require separate permission.\n"
         f"Advisers · {cfg.adviser_context_mode} · Board · {cfg.board_context_mode} · {grants} saved scope entries. Inspect /profile and revoke with /private ID.\n"
+        f"Fitness block · {memory.pref(c, 'fitness_block') or 'off'} · /privacy fitness-off or /privacy fitness-on.\n"
         "Activity matching · /privacy objectives or /privacy unlink.\n/privacy strict, balanced, trusted or default · /privacy next or local · /new clears holds and pending approvals."
     )
 
@@ -153,10 +174,11 @@ def original(c, cfg, permit):
         minutes=cfg.privacy_override_timeout_minutes
     ):
         return None
-    data = row["payload"]
+    data = row["payload"] or {}
     text = data.get("text", "")
     if (
-        set(data) == {"text", "incoming"}
+        data
+        and set(data) == {"text", "incoming"}
         and reasoning.digest(text) == digest
         and eligible(text)
     ):
@@ -178,6 +200,9 @@ def callback(c, cfg, old, state, value):
         return "Activity matching permission updated."
     if value == "confirm" and old.get("privacy_mode"):
         arg, target = old["privacy_mode"]
+        if arg == "fitness-on":
+            remember(c, ":fitness_block", "")
+            return panel(c, cfg, state, "show")
         if arg != "default" or target == cfg.privacy_mode:
             remember(c, ":privacy", "" if arg == "default" else arg)
             return panel(c, cfg, state, "show")
@@ -209,6 +234,7 @@ def candidates(c, cfg, *, all_items=False):
     for target in objectives.targets(c, cfg, authorisation.today(cfg)):
         if (
             target.muted
+            or (target.adviser == "fitness" and memory.pref(c, "fitness_block"))
             or target.adviser in ("engineering", "work")
             or len(target.title) > 150
             or HARD.search(target.title)

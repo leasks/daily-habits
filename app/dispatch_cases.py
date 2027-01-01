@@ -1,6 +1,9 @@
 """Synthetic utterances only. Section headers specify group, operations and evidence."""
 
 CORPUS = """
+# context response_feedback
+That last suggestion had nothing to do with what I asked.
+You picked the wrong action that time.
 # context adviser_memory
 Um can the fitness coach keep a note that my home kit includes two 8kg weights?
 Please add another 6kg weight to my fitness kit.

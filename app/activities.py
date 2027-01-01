@@ -476,7 +476,13 @@ def handle(
         day = now.astimezone(cfg.zone).date()
         from . import privacy
 
-        if control := privacy.command(text):
+        if text.strip() == "/feedback":
+            from . import feedback
+
+            response = (
+                feedback.prompt(c, now, reply, state) if reply else feedback.report(c)
+            )
+        elif control := privacy.command(text):
             response = privacy.panel(c, cfg, state, control)
         elif (hold := memory.pref(c, "privacy_hold")) and text.strip() != "/new":
             if hold == "next":
