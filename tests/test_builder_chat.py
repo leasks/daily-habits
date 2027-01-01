@@ -187,7 +187,7 @@ def test_status_fail_closed(
 
 
 @pytest.fixture
-def channel(chat_project, monkeypatch, tmp_path):
+def channel(chat_project, monkeypatch, tmp_path, socket_dir):
     # Real local protocol with temporary mount equivalents and no live client.
     monkeypatch.setattr(client, "boundary", Mock())
     monkeypatch.setattr(client, "IDENTITY", chat.HOME)
@@ -196,7 +196,7 @@ def channel(chat_project, monkeypatch, tmp_path):
     client.WORK.mkdir()
     monkeypatch.setattr(client, "SCRATCH", tmp_path)
     monkeypatch.setattr(client, "SCHEMA_PATH", tmp_path / "output.json")
-    monkeypatch.setattr(client, "SOCKET", str(tmp_path / "client.sock"))
+    monkeypatch.setattr(client, "SOCKET", str(socket_dir / "client.sock"))
     with socket.socket(socket.AF_UNIX) as listener:
         listener.bind(client.SOCKET)
         listener.listen()
@@ -397,13 +397,13 @@ def test_runtime_and_upgrade(tmp_path):
     )
     script = (
         script.replace('cd "$(dirname "$0")/.."', "true")
-        .replace("/opt/aurora-builder", str(base))
+        .replace("/opt/aurora-builder", f'"{base}"')
         .replace("/etc/systemd/system/", "builder/")
     )
     home = tmp_path / "state/codex-home"
     home.mkdir(parents=True)
     (home / "auth.json").write_text("preserve")
-    script = script.replace("/var/lib/aurora-builder", str(tmp_path / "state"))
+    script = script.replace("/var/lib/aurora-builder", f'"{tmp_path}/state"')
 
     script = script.replace(
         "-m app.builder_admin version",

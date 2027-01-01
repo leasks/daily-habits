@@ -1,5 +1,7 @@
 # Architecture
 
+In 0.15.2 [scheduled processing](SCHEDULER_HEALTH.md) uses owner transactions and nested savepoints. The independent worker checks heartbeat age. [Test and release verification](TEST_WORKSPACE.md) share a guarded ordinary-user workspace and short private sockets. The production service and PostgreSQL settings are unchanged.
+
 ```mermaid
 flowchart LR
   TG[Private Telegram chat] -->|getUpdates| W[Async worker]

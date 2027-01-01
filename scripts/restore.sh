@@ -15,15 +15,12 @@ if ! command -v initdb >/dev/null; then
   done
 fi
 umask 077
-dir=$(mktemp -d)
-export PGHOST="$dir" PGPORT=55369 PGDATABASE=aurora_stage PGUSER=postgres
-cleanup(){
- pg_ctl -D "$dir/db" -m fast -w stop >/dev/null || return
- rm -rf -- "$dir"
-}
-initdb -U postgres -D "$dir/db" --auth-local=trust --auth-host=reject -E UTF8 --no-locale >/dev/null
-trap cleanup EXIT
-pg_ctl -D "$dir/db" -l "$dir/log" -o "-k $dir -h '' -p $PGPORT" -w start >/dev/null
+if [[ ${AURORA_RESTORE_READY:-} != "$PPID" ]]; then
+  export AURORA_RESTORE_READY=$$
+  exec /usr/bin/python3 -I scripts/test_workspace.py restore scripts/restore.sh "$@"
+fi
+[[ -n ${AURORA_PG_AREA:-} && $PGDATABASE == aurora_stage && $PGPORT == 55369 && $PGHOST == /tmp/aurora-s-* &&
+   $(psql -XAt -d postgres -c 'SHOW data_directory') == "$AURORA_PG_AREA/cluster" ]] || fail 'No staging cluster'
 createdb aurora_stage
 psql -Xq -v ON_ERROR_STOP=1 -c 'CREATE ROLE app; CREATE ROLE aurora_app; CREATE ROLE aurora LOGIN IN ROLE aurora_app'
 pg_restore --exit-on-error --no-owner --no-privileges -d aurora_stage "$archive" 2>/dev/null || fail 'Restore failed. Check dump and client versions.'
@@ -34,7 +31,7 @@ before=$(counts)
 psql -Xq -v ON_ERROR_STOP=1 -f sql/migrate.sql >/dev/null 2>&1 || fail 'Staging migration failed'
 [[ $(counts) == "$before" ]] || fail 'Row counts changed'
 passive_counts(){
- psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'email_runs',count(*) FROM email_runs UNION ALL SELECT 'email_seen',count(*) FROM email_seen UNION ALL SELECT 'follow_ups',count(*) FROM follow_ups UNION ALL SELECT 'work_checkins',count(*) FROM work_checkins UNION ALL SELECT 'email_sources',count(*) FROM email_sources UNION ALL SELECT 'email_progress',count(*) FROM email_progress UNION ALL SELECT 'experiments',count(*) FROM experiments UNION ALL SELECT 'reply_metrics',count(*) FROM reply_metrics UNION ALL SELECT 'attention',count(*) FROM attention UNION ALL SELECT 'proactive_runs',count(*) FROM proactive_runs UNION ALL SELECT 'daily_plans',count(*) FROM daily_plans UNION ALL SELECT 'decisions',count(*) FROM decisions UNION ALL SELECT 'holidays',count(*) FROM holidays UNION ALL SELECT 'engineering_jobs',count(*) FROM engineering_jobs UNION ALL SELECT 'ideas',count(*) FROM ideas UNION ALL SELECT 'incidents',count(*) FROM incidents"
+ psql -XAt -v ON_ERROR_STOP=1 -c "SELECT 'email_runs',count(*) FROM email_runs UNION ALL SELECT 'email_seen',count(*) FROM email_seen UNION ALL SELECT 'follow_ups',count(*) FROM follow_ups UNION ALL SELECT 'work_checkins',count(*) FROM work_checkins UNION ALL SELECT 'email_sources',count(*) FROM email_sources UNION ALL SELECT 'email_progress',count(*) FROM email_progress UNION ALL SELECT 'experiments',count(*) FROM experiments UNION ALL SELECT 'reply_metrics',count(*) FROM reply_metrics UNION ALL SELECT 'attention',count(*) FROM attention UNION ALL SELECT 'proactive_runs',count(*) FROM proactive_runs UNION ALL SELECT 'daily_plans',count(*) FROM daily_plans UNION ALL SELECT 'decisions',count(*) FROM decisions UNION ALL SELECT 'holidays',count(*) FROM holidays UNION ALL SELECT 'engineering_jobs',count(*) FROM engineering_jobs UNION ALL SELECT 'ideas',count(*) FROM ideas UNION ALL SELECT 'incidents',count(*) FROM incidents UNION ALL SELECT 'weekly_outcomes',count(*) FROM weekly_outcomes UNION ALL SELECT 'objective_rules',count(*) FROM objective_rules UNION ALL SELECT 'objective_links',count(*) FROM objective_links"
 }
 passive=$(passive_counts)
 echo "$passive"
@@ -45,10 +42,10 @@ echo 'PASS isolated restore and migration. Staging cluster will be discarded.'
 if [[ ${3:-} == --export-data ]]; then
  [[ ${4:-} == /* && ! -e $4 && ! -L $4 ]] || fail 'Supply a new absolute destination'
  # A restored database must never replay a paid approval or a delivered button.
- psql -Xq -v ON_ERROR_STOP=1 -c "UPDATE email_progress SET alert_after=NULL; UPDATE email_seen SET alert='suppressed',detail='restored' WHERE alert IN ('pending','deferred','queued'); UPDATE engineering_jobs SET status='cancelled' WHERE status IN ('scheduled','running'); UPDATE conversation_turns SET subject=subject-'ui'-'offer' WHERE subject ? 'offer';" >/dev/null
+ psql -Xq -v ON_ERROR_STOP=1 -c "UPDATE email_progress SET alert_after=NULL; UPDATE email_seen SET alert='suppressed',detail='restored' WHERE alert IN ('pending','deferred','queued'); UPDATE engineering_jobs SET status='cancelled' WHERE status IN ('scheduled','running'); UPDATE conversation_turns SET subject=subject-'ui'-'offer' WHERE subject ? 'offer'; UPDATE conversation_turns SET subject=subject-'objective_pending'-'ui'-'keyboard' WHERE subject ? 'objective_pending';" >/dev/null
  export_tmp=$(mktemp "$(dirname "$4")/.transfer.XXXXXXXX")
- trap 'rm -f -- "$export_tmp"; cleanup' EXIT
- tables=(users daily_checkins daily_reflections memories coach_outputs activities projects activity_events personal_logs commitments automation_opportunities user_preferences integration_sync_state scheduled_job_runs ai_usage interpretation_queue aurora_owner knowledge conversation_turns work_checkins email_progress email_runs email_seen email_sources follow_ups experiments reply_metrics attention proactive_runs daily_plans decisions holidays engineering_jobs ideas incidents)
+ trap 'rm -f -- "$export_tmp"' EXIT
+ tables=(users daily_checkins daily_reflections memories coach_outputs activities projects activity_events personal_logs commitments automation_opportunities user_preferences integration_sync_state scheduled_job_runs ai_usage interpretation_queue aurora_owner knowledge conversation_turns work_checkins email_progress email_runs email_seen email_sources follow_ups experiments reply_metrics attention proactive_runs daily_plans decisions holidays engineering_jobs ideas incidents weekly_outcomes objective_rules objective_links)
  args=()
  for t in "${tables[@]}"; do args+=(-t "public.$t"); done
  pg_dump -Fc --data-only --no-privileges "${args[@]}" -d aurora_stage -f "$export_tmp" 2>/dev/null || fail 'Data export failed'

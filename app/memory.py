@@ -40,6 +40,8 @@ def recent(c, now, reply=None, *, consume=True):
         hours=12 if reply else 2
     ):
         for key in (
+            "objective_pending",
+            "objective_display",
             "idea_permission",
             "category_ref",
             "goal_targets",

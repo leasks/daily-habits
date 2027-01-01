@@ -158,6 +158,13 @@ def pairs(c, cfg, day, *, external=False):
         for g in memory.facts(c, day, ["goal"])
         if g["confidence"] == "confirmed"
     )
+    local = {
+        (r["target"], r["activity_id"]): r["decision"]
+        for r in c.execute(
+            "SELECT target,activity_id,decision FROM objective_links WHERE activity_id=ANY(%s) AND decision IS NOT NULL ORDER BY decided_at",
+            ([a["id"] for a in activities],),
+        ).fetchall()
+    }
     for kind, tid, domain, title, rev, first, last in targets:
         if domain not in allowed:
             continue
@@ -179,6 +186,14 @@ def pairs(c, cfg, day, *, external=False):
                 ),
                 None,
             )
+            if (
+                not result
+                and kind == "goal"
+                and (choice := local.get((f"goal:{tid}", a["id"])))
+            ):
+                if external or choice in ("reject", "stop", "undo"):
+                    continue
+                result = "yes" if choice == "progress" else None
             yield token, result, domain, title, a
 
 

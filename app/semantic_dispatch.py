@@ -42,6 +42,8 @@ def save(c, cfg, ref, source, rows, state, private=False, items=None):
             a.related_id = ids[-1]
         if not insert(c, a, cfg):
             raise ValueError("duplicate source")
+        if items and items[i].completion == "ongoing" and a.kind == "activity":
+            c.execute("UPDATE activities SET ongoing_effort=true WHERE id=%s", (a.id,))
         if private:
             c.execute("UPDATE activities SET ai_excluded=true WHERE id=%s", (a.id,))
             c.execute("DELETE FROM interpretation_queue WHERE activity_id=%s", (a.id,))
@@ -484,6 +486,26 @@ def advise(c, cfg, day, out, old, state):
             f"{minutes} recorded minutes. Coverage may be partial. Time alone cannot establish outcomes.\n"
             + friction.report(c, first, last, 3)
         )
+        from . import holidays, objectives
+
+        review += (
+            "\nLocal priorities · model access may be limited. "
+            + ("On leave. " if holidays.active(c, last)["away"] else "")
+            + "Rest, family and learning can count too.\n"
+            + objectives.review(c, cfg, last, limit=4)
+        )
+        if boundaries := memory.facts(c, last, ["boundary"]):
+            review += "\nProtected time · " + " · ".join(
+                f["content"][:80]
+                for f in boundaries[:2]
+                if f["confidence"] == "confirmed"
+            )
+        if achieved := [
+            t.title[:80]
+            for t in objectives.targets(c, cfg, last, True)
+            if t.done and t.achieved and first <= t.achieved <= last
+        ]:
+            review += "\nAgreed results achieved · " + " · ".join(achieved[:2])
         state["tool"] = "productivity"
         if "strategy" not in keys or not specialists.enabled(cfg, "strategy"):
             return "This review needs the Strategy adviser.\n" + review
@@ -493,7 +515,11 @@ def advise(c, cfg, day, out, old, state):
             keys = ["strategy"]
             review = "Strategy leads this combined review.\n" + review
         if not minutes:
-            return "Insufficient recorded effort to assess productivity.\n" + review
+            return (
+                "An agreed result was achieved. Missing time records limit the rest of this assessment.\n"
+                if achieved
+                else "Insufficient recorded effort to assess productivity.\n"
+            ) + review
         if (
             not cfg.productivity_context
             or cfg.adviser_question_context != "screened_personal"
@@ -1016,6 +1042,10 @@ def execute(c, cfg, out, ref, now, reply, state, old):
                 changes["domains"] = row.domains
             if "sport" in pick.edit:
                 changes["participation"] = row.participation
+                if row.effort_kind:
+                    changes.update(
+                        effort_kind=row.effort_kind, effort_source=row.effort_source
+                    )
                 domains = [
                     k for k in changes.get("domains", a.domains) if k != "fitness"
                 ]
@@ -1031,6 +1061,7 @@ def execute(c, cfg, out, ref, now, reply, state, old):
                 return "Confirm the sport as well before removing fitness."
             if "completion" in pick.edit:
                 changes["status"] = row.status
+                changes["ongoing_effort"] = pick.activities[0].completion == "ongoing"
             if "minutes" in pick.edit:
                 if not row.minutes or a.start_at or a.estimate_start or a.relation:
                     return "Review linked or placed times with /edit."

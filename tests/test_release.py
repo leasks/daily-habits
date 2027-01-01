@@ -80,7 +80,9 @@ def test_real_git_dry_run(tmp_path, monkeypatch, capsys):
     # Exercise fetch and archive using only a local fixture origin.
     repo = tmp_path / "repository"
     release.copy_release(Path.cwd(), repo)
-    (repo / "Makefile").write_text("test:\n\ttest ! -e secret.env\n")
+    (repo / "Makefile").write_text(
+        'test:\n\ttest ! -e secret.env\n\tcase "$$PWD" in "$$AURORA_TEST_RUN"/extract-*/candidate) true ;; *) exit 1 ;; esac\n'
+    )
     (repo / ".gitignore").write_text(".venv\n*.env\n")
     (repo / ".venv").symlink_to(Path.cwd() / ".venv")
     (repo / "secret.env").write_text("ignored")
@@ -105,6 +107,15 @@ def test_real_git_dry_run(tmp_path, monkeypatch, capsys):
         release.pin("candidate")
     monkeypatch.setattr(release, "REMOTES", {str(repo)})
     monkeypatch.setattr(release, "LIVE", tmp_path / "absent")
+    monkeypatch.syspath_prepend(str(Path(release.__file__).parent))
+    import test_workspace
+
+    with monkeypatch.context() as patch:
+        gate = Mock(side_effect=AssertionError("Preview must not run the suite"))
+        patch.setattr(test_workspace, "full_gate", gate)
+        release.plan("upgrade-preview", "candidate")
+        assert "Preview only" in capsys.readouterr().out
+        gate.assert_not_called()
     release.plan("upgrade-plan", "candidate")
     assert "Installed no deployment" in capsys.readouterr().out
     (repo / "app/worker.py").write_text("edited")
@@ -118,7 +129,7 @@ def test_incompatible_schema_stops_recovery(monkeypatch):
     monkeypatch.setattr(release, "run", Mock())
     monkeypatch.setattr(release, "install", install)
     monkeypatch.setattr(release, "health", Mock(side_effect=RuntimeError))
-    monkeypatch.setattr(release, "psql", lambda _: "21")
+    monkeypatch.setattr(release, "psql", lambda _: "23")
     with pytest.raises(RuntimeError, match="Unexpected database schema"):
         release.rotate("new", "old", ["aurora.service"], True)
     install.assert_called_once_with("new")
@@ -140,6 +151,8 @@ def test_incompatible_schema_stops_recovery(monkeypatch):
         (18, 18),
         (19, 19),
         (20, 20),
+        (21, 21),
+        (22, 22),
     ],
 )
 def test_release_health_for_compatible_snapshot(
@@ -181,6 +194,9 @@ def test_release_health_for_compatible_snapshot(
         "0.13.1",
         "0.13.2",
         "0.13.3",
+        "0.14.0",
+        "0.15.0",
+        "0.15.1",
     ],
 )
 def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
@@ -189,8 +205,12 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
     live = tmp_path / "live"
     release.copy_release(root, live)
     schema = (
-        20
-        if base in ("0.13.0", "0.13.1", "0.13.2", "0.13.3")
+        22
+        if base == "0.15.1"
+        else 21
+        if base == "0.15.0"
+        else 20
+        if base in ("0.13.0", "0.13.1", "0.13.2", "0.13.3", "0.14.0")
         else 19
         if base in ("0.11.2.1", "0.12.0", "0.12.1")
         else 18
@@ -250,8 +270,8 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
                 assert release.files(live) == prior
         release.apply(args)
         assert release.files(live) == release.files(root)
-        assert release.version().split()[1] == "0.14.0"
-        monkeypatch.setattr(release, "checks", lambda _: 20)
+        assert release.version().split()[1] == "0.15.2"
+        monkeypatch.setattr(release, "checks", lambda _: 22)
         release.apply([])
         assert prior == release.files(live)
         assert release.version().split()[1] == base

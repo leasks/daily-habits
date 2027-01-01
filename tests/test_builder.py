@@ -369,8 +369,8 @@ def test_untrusted_results(project, result):
         service.check(result, request(project)["brief"])
 
 
-def test_relay(tmp_path):
-    path = tmp_path / "gw"
+def test_relay(socket_dir):
+    path = socket_dir / "gw"
     with (
         patch("http.client.HTTPSConnection") as provider,
         proxy.gateway(path, "synthetic-private", "fixture"),

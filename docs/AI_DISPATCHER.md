@@ -1,5 +1,7 @@
 # Conversational dispatch pilot
 
+For 0.15.0 read [the new handover](../DAY_FIFTEEN_HANDOVER.md). The Day 14 instructions below apply to schema 20. Schema 21 adds define_objective, complete_objective and objective_review. A definition is a proposal. The model cannot install a rule or execute its own calculation. Optional related_goal is a reference to a screened, approved candidate. The application chooses the eligible source, applies the rule and renders numbers locally. The existing paid commentary switches can apply to eligible project and frustration receipts. A progress decision takes precedence.
+
 Use [Stephen’s handover](../DAY_FOURTEEN_HANDOVER.md) for the exact installation and rollback steps. Schema 20, services and dependencies stay unchanged.
 
 ## Activation
@@ -34,4 +36,11 @@ One log batch can pair with one idea, goal achievement or outstanding review. A 
 
 ## Known boundaries
 
-The [inventory](CAPABILITY_REGISTRY.md) is the pilot scope. Explicit commands, recovery controls, local family projection and manual pending retries retain their previous paths. Unavailable mail views are omitted. Disabled specialist requests can still be selected to explain the restriction locally. Full project lists, private goal text and promise wording aren't exported for discovery. Projects use at most 16 approved or mentioned labels from the first 100 active rows. Goal and commitment snapshots are bounded to 32 each, running timers to eight. Other subjects use displayed references and local lookup. Topic switching is deliberately conservative. Ongoing effort without a timer counts as confirmed elapsed time and has no new persistent in-progress status. General retrieval is local. Existing synthesis remains available for authorised specialist, planning and conversation paths. A model may still misunderstand intent or omit an action. The response is the record of what actually happened.
+The [inventory](CAPABILITY_REGISTRY.md) is the pilot scope. Explicit commands, recovery controls, local family projection and manual pending retries retain their previous paths. Unavailable mail views are omitted. Disabled specialist requests can still be selected to explain the restriction locally. Full project lists, private goal text and promise wording aren't exported for discovery. Projects use at most 16 approved or mentioned labels from the first 100 active rows. Goal and commitment snapshots are bounded to 32 each, running timers to eight. Other subjects use displayed references and local lookup. Topic switching is deliberately conservative. Activities marked ongoing_effort remain visible as elapsed effort and are excluded from completed objective evidence. General retrieval is local. Existing synthesis remains available for authorised specialist, planning and conversation paths. A model may still misunderstand intent or omit an action. The response is the record of what actually happened.
+
+
+## Day 15.1
+
+The Work contract carries one effort classification per item in the normal request. Optional evidence errors default to uncertain. The local measurement engine validates participation and completion, reads source revisions and computes time. No per-objective provider request or historical sweep is scheduled. The existing standalone guard allows a narrow, local elapsed activity fallback if selection is unavailable. For other observations use /log and /evidence ID.
+
+A selection can propose a filtered objective review, identify a displayed ordinal, refine a typed draft field, propose a completion choice or change an estimate policy. These tools do not accept arbitrary record queries. Review [continuity](CONVERSATION_CONTINUITY.md) and [measurement](GOAL_MEASUREMENT.md) before enabling the pilot.

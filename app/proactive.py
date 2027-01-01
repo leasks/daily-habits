@@ -162,6 +162,8 @@ def delivered(c, ref, now):
         "SELECT subject FROM conversation_turns WHERE ref=%s", (ref,)
     ).fetchone()
     if not turn:
+        if ref.startswith("job:health:"):
+            c.execute("UPDATE proactive_runs SET delivered=%s WHERE ref=%s", (now, ref))
         return
     for aid, rev in turn["subject"].get("surface", []):
         c.execute(
@@ -185,6 +187,16 @@ def valid(c, cfg, row, now, *, rebuild=False):
         or (row["expires_at"] and row["expires_at"] <= now)
     ):
         return False
+    if name == "health":
+        from . import job_health
+
+        stamp = job_health.stamps(c).get("jobs")
+        return bool(
+            stamp
+            and ref == f"job:health:{int(stamp.timestamp())}"
+            and job_health.stale(c, now)
+            and not block(c, cfg, now, True)
+        )
     if name == "review":
         from . import board
 
@@ -273,6 +285,10 @@ def valid(c, cfg, row, now, *, rebuild=False):
                     "SELECT 1 FROM work_checkins WHERE day=%s AND step='prompt'", (day,)
                 ).fetchone()
             )
+        )
+    if state.get("reduced"):
+        return state.get("digest") == briefings.fingerprint(
+            briefings.reduced(c, cfg, turn["occurred"], name)
         )
     if attention.mode(c, cfg) != "off":
         attention.refresh(c, cfg, now)

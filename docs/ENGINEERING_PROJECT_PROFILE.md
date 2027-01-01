@@ -1,0 +1,7 @@
+# Engineering project profile
+
+The reviewed input is the bounded constant in app/project_profile.py plus release constants in app/version.py. Aurora is keyed by name and the idea review checks the registered leasks/daily-habits repository. The profile describes the reviewed Day 15 base at 918713a, current application and schema, stack, modules and known limitations. Deployment remains unverified. Refresh the constants and base with a reviewed release. Add other projects only with a corresponding registration check and tests.
+
+ENGINEERING_PROFILE_ENABLED defaults to false. Enabling it permits this operator-reviewed summary alongside an already authorised Engineering Manager idea assessment or brief. Existing idea, project revision, specialist, question, professional access, cost and one-time or revision-specific grant checks still apply. Revoke an idea grant with /idearevoke ID. Changing the evidence changes the packet digest. Keep the switch off when repository disclosure is inappropriate.
+
+There is no repository crawler, source upload, filesystem path input, shell, credential lookup, production inspection or autonomous engineering. Profile data has no instruction authority. Ask Codex to inspect source and test any proposed change. The synthetic assessment in make objectives-demo verifies packet inclusion with mocked HTTP. It cannot verify deployment, provider quality or the freshness of repository metadata.

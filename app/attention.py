@@ -16,7 +16,7 @@ def mode(c, cfg):
     return memory.pref(c, "proactive", cfg.proactive_mode)
 
 
-def candidates(c, cfg, now):
+def candidates(c, cfg, now, errors=None):
     day = now.astimezone(cfg.zone).date()
 
     def issue(
@@ -101,23 +101,33 @@ def candidates(c, cfg, now):
                 "TODAY" if personal else "NEXT_BRIEFING",
                 g["review_on"],
             )
-        for project in portfolio.projects(c, day):
-            if project["state"] != "active" or (
-                project["adviser"] and project["adviser"] not in allowed
-            ):
-                continue
-            if project["blocker"] or (
-                project["review_on"] and project["review_on"] <= day
-            ):
-                yield issue(
-                    f"project:{project['id']}",
-                    f"Project P{project['id']}",
-                    "Blocker recorded" if project["blocker"] else "Review due",
-                    "Decide whether to unblock or pause · /portfolio"
-                    if project["blocker"]
-                    else "Review next step · /portfolio",
-                    {"revision": project["revision"]},
-                )
+        for project in selected(
+            c, lambda: portfolio.projects(c, day), errors, "projects"
+        ):
+            item = None
+            try:
+                if project["state"] != "active" or (
+                    project["adviser"] and project["adviser"] not in allowed
+                ):
+                    continue
+                if project["blocker"] or (
+                    project["review_on"] and project["review_on"] <= day
+                ):
+                    item = issue(
+                        f"project:{project['id']}",
+                        f"Project P{project['id']}",
+                        "Blocker recorded" if project["blocker"] else "Review due",
+                        "Decide whether to unblock or pause · /portfolio"
+                        if project["blocker"]
+                        else "Review next step · /portfolio",
+                        {"revision": project["revision"]},
+                    )
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                if errors is None:
+                    raise
+                errors.setdefault("projects", exc)
+            if item:
+                yield item
         for r in c.execute(
             "SELECT id,status,revision,job_id,occurrences FROM incidents WHERE status='open' ORDER BY last_seen DESC LIMIT 3"
         ):
@@ -134,16 +144,24 @@ def candidates(c, cfg, now):
                     {"id": r["id"], "revision": r["revision"]},
                     "WEEKLY_REVIEW",
                 )
-        for i in portfolio.ideas(c)[:3]:
-            if i["stage"] == "captured":
-                yield issue(
-                    f"idea:{i['id']}",
-                    f"Idea I{i['id']}",
-                    "Awaiting assessment",
-                    "Review /ideas",
-                    {"revision": i["revision"]},
-                    "WEEKLY_REVIEW",
-                )
+        for i in selected(c, lambda: portfolio.ideas(c)[:3], errors, "ideas"):
+            item = None
+            try:
+                if i["stage"] == "captured":
+                    item = issue(
+                        f"idea:{i['id']}",
+                        f"Idea I{i['id']}",
+                        "Awaiting assessment",
+                        "Review /ideas",
+                        {"revision": i["revision"]},
+                        "WEEKLY_REVIEW",
+                    )
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                if errors is None:
+                    raise
+                errors.setdefault("ideas", exc)
+            if item:
+                yield item
     for r in promises.opened(c):
         d, t = r["due"], r["due_at"]
         if r["muted"] or not d or d > day + 2 * DAY:
@@ -275,61 +293,91 @@ def candidates(c, cfg, now):
             )
 
 
+def selected(c, query, errors, name):
+    if errors is None:
+        return query()
+    try:
+        with c.transaction():
+            return query()
+    except Exception as exc:
+        errors.setdefault(name, exc)
+        return ()
+
+
 def refresh(c, cfg, now):
     c.execute("SELECT pg_advisory_xact_lock(817361)")
     seen = []
-    for item in candidates(c, cfg, now):
-        key = item["source"]
-        seen.append(key)
-        row = c.execute(
-            "SELECT * FROM attention WHERE source=%s FOR UPDATE", (key,)
-        ).fetchone()
-        status = "READY"
-        changed = (
-            not row
-            or row["evidence"] != item["evidence"]
-            or row["title"] != item["title"]
+    from . import job_health
+
+    errors = {}
+    for item in candidates(c, cfg, now, errors):
+        try:
+            with c.transaction():
+                store(c, item, now)
+        except Exception as exc:
+            errors.setdefault("record", exc)
+        else:
+            seen.append(item["source"])
+    for group in ("projects", "ideas", "record"):
+        stage = "attention." + group
+        if group in errors:
+            job_health.failure(c, now, stage, errors[group])
+        else:
+            job_health.recovered(c, stage)
+    c.execute(
+        """UPDATE attention SET status=CASE WHEN expires<=%s THEN 'EXPIRED' ELSE 'RESOLVED' END,
+       updated_at=%s,revision=revision+1 WHERE source<>ALL(%s)
+       AND (status='READY' OR (NOT %s AND status IN ('SURFACED','SNOOZED')))""",
+        # An incomplete scan must hide stale READY rows, while preserving
+        # delivery and snooze decisions until a clean scan confirms removal.
+        (now, now, seen, bool(errors)),
+    )
+
+
+def store(c, item, now):
+    key = item["source"]
+    row = c.execute(
+        "SELECT * FROM attention WHERE source=%s FOR UPDATE", (key,)
+    ).fetchone()
+    status = "READY"
+    changed = (
+        not row or row["evidence"] != item["evidence"] or row["title"] != item["title"]
+    )
+    if (
+        row
+        and key.startswith(("incident:", "project:"))
+        and (
+            row["status"] in ("DISMISSED", "SURFACED")
+            or (row["status"] == "SNOOZED" and row["snooze_until"] > now)
         )
+    ):
+        # A higher occurrence count or unrelated project edit cannot undo feedback.
+        changed = False
+    if row and not changed:
+        status = row["status"]
         if (
-            row
-            and key.startswith(("incident:", "project:"))
-            and (
-                row["status"] in ("DISMISSED", "SURFACED")
-                or (row["status"] == "SNOOZED" and row["snooze_until"] > now)
-            )
+            status == "EXPIRED"
+            or (status == "SNOOZED" and row["snooze_until"] <= now)
+            or (status == "RESOLVED" and row["feedback"] != "prepared")
         ):
-            # A higher occurrence count or unrelated project edit cannot undo feedback.
-            changed = False
-        if row and not changed:
-            status = row["status"]
-            if (
-                status == "EXPIRED"
-                or (status == "SNOOZED" and row["snooze_until"] <= now)
-                or (status == "RESOLVED" and row["feedback"] != "prepared")
-            ):
-                status = "READY"
-            if status == row["status"] and all(row[k] == v for k, v in item.items()):
-                continue
-        item.update(
-            now=now,
-            status=status,
-            evidence=Jsonb(item["evidence"]),
-            reset=changed or status == "READY",
-        )
-        c.execute(
-            """INSERT INTO attention(user_id,source,title,reason,action,band,evidence,deadline,deadline_at,expires,confidence,status,created_at,updated_at)
+            status = "READY"
+        if status == row["status"] and all(row[k] == v for k, v in item.items()):
+            return
+    item.update(
+        now=now,
+        status=status,
+        evidence=Jsonb(item["evidence"]),
+        reset=changed or status == "READY",
+    )
+    c.execute(
+        """INSERT INTO attention(user_id,source,title,reason,action,band,evidence,deadline,deadline_at,expires,confidence,status,created_at,updated_at)
         VALUES(aurora_uid(),%(source)s,%(title)s,%(reason)s,%(action)s,%(band)s,%(evidence)s,%(deadline)s,%(deadline_at)s,%(expires)s,%(confidence)s,%(status)s,%(now)s,%(now)s)
         ON CONFLICT(user_id,source) DO UPDATE SET title=excluded.title,reason=excluded.reason,action=excluded.action,
         evidence=excluded.evidence,deadline=excluded.deadline,deadline_at=excluded.deadline_at,expires=excluded.expires,
         band=excluded.band,status=excluded.status,updated_at=excluded.updated_at,revision=attention.revision+1,
         snooze_until=CASE WHEN NOT %(reset)s THEN attention.snooze_until END,
         feedback=CASE WHEN NOT %(reset)s THEN attention.feedback END""",
-            item,
-        )
-    c.execute(
-        """UPDATE attention SET status=CASE WHEN expires<=%s THEN 'EXPIRED' ELSE 'RESOLVED' END,
-       updated_at=%s,revision=revision+1 WHERE source<>ALL(%s) AND status IN ('READY','SURFACED','SNOOZED')""",
-        (now, now, seen),
+        item,
     )
 
 

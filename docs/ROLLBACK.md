@@ -1,5 +1,9 @@
 # Recover an upgrade
 
+On schema 22, use the [0.15.1 rollback procedure](../DAY_FIFTEEN_ONE_HANDOVER.md#rollback). Keep that driver for health and recovery. Older binaries ignore the participation evidence and estimate policy. Drain pending decisions and review automatic rules before rotation.
+
+On schema 21, follow the [Day 15 rollback procedure](../DAY_FIFTEEN_HANDOVER.md#rollback). Keep the 0.15.0 source driver even when restoring 0.14.0 code. Clear pending decisions and drain delivery before rotating files. No down migration.
+
 **0.12.1** · Use the pinned 0.12.1 source driver. Stop paid processing and drain pending messages first. Preserve schema 19. Previous runtimes lack the independent write check and the new private note format. Follow the [controlled rollback steps](../DAY_TWELVE_ONE_HANDOVER.md). Earlier release notes follow.
 
 **0.11.2** · Use the 0.11.2 pinned source for maintenance. Turn off paid paths, revoke temporary wording grants, drain pending messages and take a fresh backup before rotation. Retain schema 18 and user data. Older runtimes lack the new safeguards. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.

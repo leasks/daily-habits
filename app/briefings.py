@@ -47,6 +47,17 @@ def debrief(c, cfg, day):
     )
 
 
+def reduced(c, cfg, now, name, save=False):
+    """No optional attention, AI or portfolio state. Honour leave restrictions."""
+    from . import holidays
+    from .activities import report
+
+    day = now.astimezone(cfg.zone).date()
+    if holidays.active(c, day)["full_mode"]:
+        return holidays.digest(c, cfg, now, name)
+    return report(c, day, cfg, name, save)
+
+
 def render(c, cfg, now, name, state, save=False):
     from . import engineering
 

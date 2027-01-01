@@ -1,5 +1,9 @@
 # Reviewed upgrades
 
+For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the Day 15.2 handover before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
+
+**0.15.2** · Follow [the reviewed procedure](../DAY_FIFTEEN_TWO_HANDOVER.md) for schema 22. Update the ordinary user's source checkout to the executable pin first. The source driver admits a [private workspace](TEST_WORKSPACE.md) before archive extraction. Both upgrade-plan and upgrade independently verify the full offline suite. The development subset never satisfies a release gate.
+
 **0.12.0 candidate** · Use the [controlled Ubuntu upgrade](../DAY_TWELVE_HANDOVER.md). Keep the managed environment and PostgreSQL identity. Do not rerun setup or bind. [Day 12 guide](../DAY_TWELVE_HANDOVER.md). Earlier release notes follow.
 
 **0.11.2** · Use the exact 0.11.2 executable in the handover. The source and remote target must match. Upgrade from schema 16, 17 or 18 without intermediate installations. Check the separate manifest before rotation. See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.

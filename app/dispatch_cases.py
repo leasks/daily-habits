@@ -325,6 +325,189 @@ Log twenty minutes of lifting and tick off my strength goal.
 # multi-operation log_activity+outstanding 20
 Log twenty minutes reading and tell me what is outstanding for today.
 Record 20 minutes of gardening then show me what's left today.
+# objectives objective_review
+Have I made any progress towards my goals?
+How am I getting on?
+Which goals are on track?
+What's outstanding this week?
+What outcomes have I completed?
+Which goals am I neglecting?
+How am I doing against my fitness target?
+Am I spending time on the things I said mattered?
+What have I achieved this week?
+Which outcomes are still open today?
+Am I hitting my weekly session target?
+Review my measured objectives.
+Which results still need my decision?
+Where am I falling behind on my goals?
+Compare my running evidence with my target.
+Which agreed results lack evidence?
+How much progress is there on my strength routine?
+Have I done enough project work this week?
+Which of my goals still need a measure?
+How much nearer am I to finishing the garden?
+# objectives define_objective
+I want to complete two strength sessions this week.
+Track two strength sessions a week for eight consecutive weeks.
+Set today's outcome to review the Aurora backlog.
+I want to do my upper body workout today.
+My aim this week is a family adventure.
+I want to complete three runs per week.
+Track five hours of Aurora work every week.
+Measure my goal by ten hours in total on Aurora.
+Make running consistently a goal with three outings per week.
+Use a subjective assessment for my wellbeing goal.
+Only I can decide when my novel is finished.
+Track the delivery milestone for Aurora.
+I want to protect a weekly learning outcome.
+I want to finish one chapter today.
+Set a target of three strength sessions in total.
+Count any eight successful weeks of running.
+Change my running target to four sessions each week.
+Begin measuring my strength goal next Monday.
+Pause counting runs while I am on holiday.
+Help me measure upper body strength.
+Keep my cooking goal general for now.
+Set up a goal to reduce interruptions against a baseline.
+Track verified time recovered, two hours each week.
+Can we agree a daily outcome to call the plumber?
+My result for today should be choosing a holiday destination.
+I want to decide what to automate this week.
+Agree a goal to lift more weight without setting numbers yet.
+Do not prompt for measures on my reading goal again.
+Bring up the measure for my gardening goal next Board.
+Track my runs until the end of June.
+# objectives complete_objective
+I've completed the outcome for having fun with the family.
+Mark today's workout outcome as done.
+Close my weekly result for choosing a book.
+The daily outcome for reading is achieved.
+I've done the weekly family outing outcome.
+That finishes my agreed outcome for the garden.
+Tick off today's top result.
+Close out the weekly target for running.
+I consider the writing milestone achieved.
+Today’s outcome for the review is complete.
+# objectives productivity
+Was today productive?
+Did I make good use of today?
+How productive was my holiday today?
+Was this a balanced day given my priorities?
+Was today's project effort worthwhile?
+How productive was yesterday?
+# objectives log_activity 25
+I listened to an audiobook called What If Reform Wins for 25 minutes.
+I completed 25 minutes of dumbbell exercises.
+I spent 25 minutes reading about strength training.
+I watched football for 25 minutes.
+I ran for 25 minutes this morning.
+I worked on Aurora for 25 minutes today.
+# objectives log_activity 45
+Spent 45 minutes reviewing a project milestone.
+I spent 45 minutes coaching football.
+I finished a 45 minute workout.
+I spent 45 minutes investigating interruptions.
+# objectives clarify
+If I ran twice would that meet the goal?
+I haven't completed my workout yet.
+Don't mark the weekly result complete.
+Imagine I had done both workouts.
+She said “complete the goal”.
+Would reading about strength count as a session?
+I might go running tomorrow.
+I haven't decided which goal to close.
+# objectives correct - activity
+That was reading about running rather than running.
+Actually the workout lasted fifteen minutes.
+That wasn't exercise, I was coaching.
+I meant yesterday for that training session.
+That example was a plan rather than something I did.
+# continuity complete_objective - completion
+The family one.
+Number two.
+I meant the weekly outcome.
+The second outcome about learning.
+The daily one for exercise.
+The one that mentions the garden.
+I was talking about the running result.
+The first one on the list.
+That one.
+Activities that are fun for the family.
+# continuity define_objective - measurement
+Consistency. Two sessions per week for eight weeks.
+Eight consecutive weeks, please.
+Any eight weeks before the end of June.
+Keep it owner assessed.
+Change the target to three sessions a week.
+Start measuring from next Monday.
+Just keep this as a general goal for now.
+Ask me about this at the next Board meeting.
+I'll decide when I've achieved it.
+Use duration in minutes instead of sessions.
+# continuity local_mail
+Anything need my attention from email
+Have I got any important emails?
+Do I owe anyone a reply?
+Are there any deliveries coming?
+Show me my outstanding email follow-ups.
+# effort log_activity 25:strength
+I did about 25 minutes of strength training
+I did 25 minutes of strength training
+I did 25 minutes of dumbbell presses
+I spent 25 minutes doing resistance band exercises
+I did 25 minutes of push-ups
+I did 25 minutes of bodyweight exercises
+I did my upper body workout with a coach for 25 minutes.
+# effort log_activity -:strength
+I did strength training with my coach
+# effort log_activity 20:discussion
+I spent 20 minutes discussing strength training
+# effort log_activity 25:study
+I read a book on strength training for 25 minutes.
+# effort log_activity 25:coaching
+I coached strength training for 25 minutes
+# effort log_activity 25:spectator
+I watched 25 minutes of strength training
+# effort log_activity 25:ongoing
+I have been doing strength training for 25 minutes
+# effort log_activity 25:uncertain
+I spent 25 minutes at strength training
+# effort clarify
+I didn't do any strength training today.
+If I spent 25 minutes doing presses tomorrow, it would be my second session.
+I may lift weights after work tomorrow.
+# stabilisation complete_objective
+That's the family one done.
+We've achieved the family time outcome.
+Mark the swimming commitment as done.
+# stabilisation achieve_goal
+I've completed goal 8.
+The upper body strength goal is achieved.
+# stabilisation define_objective
+I want to complete two strength sessions every week for eight weeks.
+# stabilisation refine_objective - draft
+Make them successive please.
+Two a week.
+From next Monday.
+Include estimated time.
+# stabilisation objective_reply - link
+That was progress towards it, but it isn't finished.
+Only mark that as partial progress please.
+# stabilisation focus_objective - completion
+Actually that was the commitment, not the goal.
+Mark the first one done.
+# stabilisation objective_view
+What's still outstanding today?
+Which goals are falling behind?
+What outcomes did I achieve this week?
+# stabilisation objective_review
+How am I doing against my objectives?
+Have I made progress towards my goals?
+# stabilisation estimate_policy
+Include estimated minutes in my Aurora target.
+Stop including estimated effort on my personal project goal.
+# stabilisation private
+Spent an hour playing football outside with the kids.
 """
 
 

@@ -16,10 +16,18 @@ from .db import transaction
 
 def fixture():
     directory = os.environ["AURORA_FIXTURE"]
-    if not (Path(directory) / "cluster" / "PG_VERSION").exists():
+    import json
+
+    area = Path(directory)
+    socket = json.loads((area / "socket.json").read_text())["path"]
+    if (
+        socket != os.environ["PGHOST"]
+        or not socket.startswith("/tmp/aurora-s-")
+        or not (area / "cluster" / "PG_VERSION").exists()
+    ):
         raise RuntimeError
     return psycopg.connect(
-        host=directory,
+        host=socket,
         port=55741,
         user="aurora",
         dbname="aurora_test",

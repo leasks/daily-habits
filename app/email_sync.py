@@ -416,6 +416,15 @@ async def sync(conn, cfg, now, *, scheduled=False, preview=False, fixture=None):
                     email_report.update(c, account, run, now, "capacity", {})
         if failed:
             raise CoverageError
+        if scheduled and not preview:
+            from . import job_health, jobs
+
+            with db.transaction(conn, cfg) as c:
+                if not errors and not remaining:
+                    jobs.heartbeat(c, "jobs.email", now)
+                    job_health.recovered(c, "email-sync")
+                else:
+                    job_health.failure(c, now, "email-sync", CoverageError())
         label = "preview candidates" if preview else "new observations"
         return f"Indexed mail only · scanned {scanned} · {label} {saved} · incomplete {errors + len(remaining)}"
     finally:

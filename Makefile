@@ -13,9 +13,24 @@ demo:
 	@scripts/disposable.sh demo
 test:
 	@scripts/disposable.sh
+.PHONY: test-storage test-cleanup-preview test-cleanup test-fast test-profile jobs-report
+test-storage:
+	@/usr/bin/python3 -I scripts/test_workspace.py storage
+test-cleanup-preview:
+	@/usr/bin/python3 -I scripts/test_workspace.py preview
+test-cleanup:
+	@/usr/bin/python3 -I scripts/test_workspace.py cleanup
+test-fast:
+	@echo "Development only · focused regression checks"
+	@scripts/disposable.sh tests/test_scheduler152.py tests/test_workspace152.py tests/test_postgres.py::test_history_and_rls tests/test_postgres.py::test_jobs tests/test_patch151.py
+test-profile:
+	@AURORA_TEST_PROFILE=1 scripts/disposable.sh
+jobs-report:
+	@systemctl is-active aurora-jobs.timer || true
+	@$(PY) -m app.cli jobs-report
 lint:
-	@$(PY) -m ruff check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py scripts/maintenance.py
-	@$(PY) -m ruff format --check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py scripts/maintenance.py
+	@$(PY) -m ruff check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py scripts/maintenance.py scripts/test_workspace.py
+	@$(PY) -m ruff format --check app tests scripts/release.py scripts/builder_package.py scripts/ledger_key.py scripts/maintenance.py scripts/test_workspace.py
 	@for f in scripts/*.sh; do bash -n "$$f" || exit; done
 	@shellcheck -x -P scripts scripts/*.sh
 .PHONY: polling-status
@@ -29,7 +44,7 @@ conversation-demo:
 	@scripts/disposable.sh conversation_demo
 
 export TARGET
-release = version check-update upgrade-plan upgrade rollback health
+release = version check-update upgrade-preview upgrade-plan upgrade rollback health
 .PHONY: $(release)
 $(release):
 	@/usr/bin/python3 -I scripts/release.py $@
@@ -221,3 +236,9 @@ dispatcher-eval-plan:
 	@$(PY) -m app.dispatch_eval plan
 dispatcher-eval:
 	@$(PY) -m app.dispatch_eval live
+
+.PHONY: objectives-demo objectives-report
+objectives-demo:
+	@PGOPTIONS='-c client_min_messages=warning' scripts/disposable.sh tests/test_objectives.py tests/test_patch151.py -s
+objectives-report:
+	@$(PY) -m app.objectives

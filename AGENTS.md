@@ -1,5 +1,13 @@
 # Aurora engineering memory
 
+For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the Day 15.2 handover before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
+
+## Day 15.2 engineering conventions
+
+Read [the 0.15.2 handover](DAY_FIFTEEN_TWO_HANDOVER.md), [workspace safeguards](docs/TEST_WORKSPACE.md) and [scheduler health](docs/SCHEDULER_HEALTH.md). Schema remains 22. Preserve the outer scheduling lock and owner transaction. Put optional writes in savepoints. Fault-test both Python and SQL errors, redaction, owner decisions, final validation and same-slot retries. Supply real revisions in projections.
+
+Run `make test-storage` first. Use `scripts/disposable.sh`, pytest tmp_path and the inherited private run for every database fixture, demo, dump and archive. Use short socket fixtures for AF_UNIX. Keep release planning under the same lock and storage guard before extraction. Never broaden stale cleanup to arbitrary temporary files or tune a live database. Preserve real concurrent, migration, backup and RLS tests. Use `make test-fast` only for iteration. Run `make test-profile`, record consumption, verify cleanup, and run the remote pinned upgrade-plan with its independent full suite. Keep the gate mandatory and run the ordinary-user source driver from the reviewed pin.
+
 Aurora is Stephen’s single-owner personal Chief of Staff. Return time, respect protected activities and minimise daily administration. The production machine is an Ubuntu Server Mac mini. This checkout is a development environment. Leave Aurora Ledger, live mailboxes, employer systems and production resources alone unless explicitly tasked.
 
 ## Map
@@ -209,3 +217,19 @@ Keep optional wording off by default. Commit the log before the optional request
 Read DAY_FOURTEEN_HANDOVER.md and docs/{DAY_FOURTEEN_ARCHITECTURE,AI_DISPATCHER,CONVERSATIONAL_EVALUATION}.md. Schema 20, next migration 021. Keep COS_DISPATCH_MODE=legacy as the rollback default. In tools mode generate the provider contract from app/dispatch.py and share execution in semantic_dispatch.execute. Review access explicitly when extending the catalogue. Keep model calls outside owner transactions, current scope and quantity checks inside their respective gates, and only use delivered proposals for confirmation. Never send the local resource snapshot or let optional wording authorise a change.
 
 Run make dispatcher-demo, scripts/disposable.sh tests/test_dispatch.py, make lint test, scripts/verify_units.sh and the pinned remote planner. Only dispatcher-eval-plan is offline. Keep paid trials, live integrations, diagnostic capture and builder execution off in development.
+
+## Day 15 · 0.15.0 draft
+
+Read DAY_FIFTEEN_HANDOVER.md and docs/{OBJECTIVES,GOAL_MEASUREMENT,CONVERSATION_CONTINUITY,ENGINEERING_PROJECT_PROFILE}.md. Base 10fa756 contains PRs #33–35. Additive schema 21 retains Day 14 compatibility. Use the 0.15 driver for upgrades and rollback on 21. The next migration is 022. Preserve the restore allowlist, release manifest and forced RLS.
+
+Keep app/objectives.py local. Snapshot the exact target, revision, source and rule. Preserve activity capture when optional progress fails. Test both earned progress and false positives. Do not backdate rules, extrapolate missing effort or let a semantic candidate close a promise. Preserve delivered nonce checks and expiry. Keep pending labels, plan and mail text out of selection packets. COS_OBJECTIVE_CONTEXT requires screened shared goals. ENGINEERING_PROFILE_ENABLED adds only static reviewed evidence to an eligible revision-bound engineering packet. Both default off.
+
+Use make objectives-demo dispatcher-demo, make lint test, scripts/verify_units.sh and the pinned remote planner. Only dispatcher-eval-plan is offline. Keep EVALUATION_MAX_USD at zero in development. Recheck a populated upgrade, disposable transfer, code rollback and release digest after managed edits. No live services or paid requests.
+
+## Day 15.1 engineering memory
+
+Continue draft #36 on feature/aurora-day-fifteen. Reviewed Day 15 base 918713a, patch executable 0cd18ef. See DAY_FIFTEEN_ONE_HANDOVER.md before any installation. Use the 0.15.1 source driver on schema 22, including health and rollback. Do not edit released migrations. Existing rules and old writers default to exclude. Preserve explicit authorisation for automatic completion with estimates.
+
+- app/dispatch.py Work carries structured effort in the existing selection call. app/objectives.py checks completed personal participation independently of duration, unions placed minutes by local day and keeps an owner correction path in /evidence. Avoid title-word classification of AI effort. Keep proposal and evidence dates, revisions and action scope separate.
+- A local commitment projection uses both row revisions and completes through activities.correct. No implicit parent closure. The short-lived objective_pending subject is consumed under the owner lock. Only typed metadata is projected. Keep raw promise text, evidence and draft wording out of classification packets. Recheck the entire threshold on a link decision.
+- Run make objectives-demo and make dispatcher-demo offline. Evaluate new groups with make dispatcher-eval-plan GROUP=effort SAMPLE=17 or GROUP=stabilisation SAMPLE=22. No paid accuracy claim. No configuration, provider, Builder or permission expansion.

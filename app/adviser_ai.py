@@ -75,7 +75,7 @@ class Direct(BaseModel):
 DIRECT = """Answer the question directly in natural British English. Use paragraphs or numbered
 steps, quantities, versions, percentages and times as useful. Answer may be empty for a
 necessary clarification. Ask at most one question ending in ? (or empty string).
-For productivity assess the requested dates only. Category effort can overlap.
+For productivity assess the requested dates only. Private aims may be withheld. Never infer no priorities from missing context. Respect rest, family, coaching, learning and leave. Do not assume leisure involved family. Category effort can overlap.
 Domain participation includes linked activities. Never add domains, unplaced or estimated minutes to clock totals.
 Linked effort is the whole duration of a concurrent record, not necessarily the overlap length. Coverage is partial, gaps
 are unknown. Value rest, family and leave. Compare with available goals, protect

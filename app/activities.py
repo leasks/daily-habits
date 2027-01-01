@@ -212,6 +212,11 @@ def remember(c, topic, value):
 def change(c, a, action, **changes):
     if "category" in changes:
         changes["mapping_source"] = "owner"
+    if (
+        changes.keys() & {"title", "participation", "category", "domains"}
+        and "effort_kind" not in changes
+    ):
+        changes.update(effort_kind=None, effort_source=None)
     previous = a.model_dump(mode="json", include=set(changes))
     if "category" in changes and not a.taxonomy:
         old = c.execute(
@@ -466,9 +471,66 @@ def handle(
         from . import semantic, semantic_dispatch
 
         old = memory.recent(c, now, reply, consume=False)
-        from . import dispatch
+        from . import dispatch, objectives
 
-        if text.strip() in ("/new", "/context") or dispatch.bound(text, old):
+        day = now.astimezone(cfg.zone).date()
+        if cmd := correspondence.local_read(text):
+            state.update(
+                restricted=True,
+                objective_event="local protected retrieval",
+                _reason="mail_private",
+            )
+            response = correspondence.respond(c, cmd, day, cfg, {}, state, now)
+        elif action := objectives.answer(text, old):
+            if (
+                not reply
+                and action
+                in (
+                    "approve",
+                    "done",
+                    "progress",
+                    "reject",
+                    "both",
+                    "policy",
+                    "strength",
+                    "run",
+                    "other",
+                    "stop",
+                    "later",
+                    "consecutive",
+                    "qualifying",
+                )
+                and c.execute(
+                    """SELECT count(*)>1 AS ambiguous FROM conversation_turns WHERE occurred BETWEEN %s::timestamptz-interval '2 hours' AND %s AND cardinality(sent_ids)>0 AND subject->'objective_pending'->>'action'=%s""",
+                    (now, now, old["objective_pending"]["action"]),
+                ).fetchone()["ambiguous"]
+            ):
+                response = "Several choices are open. Reply directly or use the button on the one you mean."
+            else:
+                response = objectives.decide(c, cfg, day, old, state, action)
+        elif match := re.fullmatch(r"/evidence #?([1-9]\d{0,17})", text.strip()):
+            response = objectives.evidence(c, day, state, int(match[1]))
+        elif match := re.fullmatch(
+            r"/outcomes ([1-9]\d{0,5})(?: (today|week|behind|achieved_week))?",
+            text.strip(),
+        ):
+            response = objectives.review(
+                c, cfg, day, state=state, page=int(match[1]), view=match[2] or "all"
+            )
+        elif text.strip() in ("/outcomes", "/measures"):
+            response = objectives.review(
+                c, cfg, day, state=state if text.strip() == "/outcomes" else None
+            )
+            if text.strip() == "/measures":
+                response += objectives.ask_measure(c, cfg, day, state)
+        elif text.startswith("/outcomes "):
+            response = (
+                objectives.weekly_change(c, cfg, day, state, text.strip())
+                or "Use /outcomes reopen, defer or drop with the weekly number."
+            )
+        elif text.strip() == "/unlink":
+            response = objectives.unlink(c, day, state)
+        elif text.strip() in ("/new", "/context") or dispatch.bound(text, old):
             if text.strip() == "/new":
                 response = dispatch.fresh(c, state)
             elif text.strip() == "/context":
@@ -476,6 +538,8 @@ def handle(
                 topic = (
                     "protected local conversation"
                     if dispatch.protected(old)
+                    else "objective awaiting a decision"
+                    if old.get("objective_pending")
                     else "idea awaiting confirmation"
                     if old.get("idea_offer")
                     else "selected project"
@@ -489,6 +553,9 @@ def handle(
                 response = dispatch.confirm(
                     c, cfg, now, old, dispatch.answer(text), state, reply
                 )
+        else:
+            response = None
+        if response is not None:
             return finish_turn(
                 c,
                 cfg,
@@ -551,6 +618,23 @@ def finish_turn(
         cfg,
         now.astimezone(cfg.zone).date(),
     )
+    if state.get("logged") and state.get("ids"):
+        from copy import deepcopy
+
+        from . import objectives
+
+        try:
+            candidate = deepcopy(state)
+            with c.transaction():
+                extra = objectives.analyse(
+                    c, cfg, now.astimezone(cfg.zone).date(), candidate
+                )
+            state.update(candidate)
+            if extra:
+                state.pop("ack", None)
+                response += "\n" + extra
+        except Exception:
+            state["objective_event"] = "assessment unavailable"
     buttons.build(state)
     role = state.pop("_role", None)
     reason = state.pop("_reason", "deterministic")
@@ -620,6 +704,15 @@ def finish_turn(
 def respond(c, text, now, cfg, ref, source, state, reply):
     from . import owner_controls, portfolio
 
+    if text in ("/outcomes", "/measures", "/evidence"):
+        from . import objectives
+
+        day = now.astimezone(cfg.zone).date()
+        if text == "/evidence":
+            return objectives.recent_evidence(c, day, state)
+        return objectives.review(
+            c, cfg, day, state=state if text == "/outcomes" else None
+        )
     if text in ("/timer", "/achievements", "/friction"):
         return owner_controls.command(c, cfg, now, text, state, {})
     if text.startswith("/") and (

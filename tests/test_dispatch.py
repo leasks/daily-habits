@@ -32,6 +32,7 @@ def activity(text, duration="20 minutes", minutes=20, **kw):
             duration_quote=duration,
             minutes=minutes,
             label=None,
+            effort="uncertain",
             signals=[],
             project_quote=None,
         )
@@ -475,7 +476,7 @@ async def test_wrong_repair(conn, provider):
 
 @pytest.mark.parametrize(
     ("text", "expected"),
-    [(t, int(p)) for _, e, p, _, t in cases() if e == "log_activity"],
+    [(t, int(p)) for _, e, p, _, t in cases() if e == "log_activity" and p.isdecimal()],
 )
 async def test_corpus_elapsed(conn, provider, text, expected):
     from app import quantity

@@ -11,6 +11,7 @@ from . import (
     capabilities,
     db,
     email_sync,
+    job_health,
     jobs,
     polling,
     workday,
@@ -34,6 +35,26 @@ async def admin(cfg, command):
             raise ValueError
 
 
+def scheduled(conn, cfg, now):
+    try:
+        with db.transaction(conn, cfg) as c:
+            ok = jobs.tick(c, cfg, now)
+    except Exception as exc:
+        with db.transaction(conn, cfg) as c:
+            job_health.failure(c, now, "tick", exc, True)
+        return False
+    if cfg.mailopoly_enabled and cfg.mailopoly_scheduled:
+        try:
+            result = asyncio.run(email_sync.sync(conn, cfg, now, scheduled=True))
+        except Exception as exc:
+            with db.transaction(conn, cfg) as c:
+                job_health.failure(c, now, "email-sync", exc)
+        else:
+            if result and result != "Already syncing":
+                print(result)
+    return ok
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -52,6 +73,7 @@ def main():
             "workday-preview",
             "worker",
             "tick",
+            "jobs-report",
             "calendar",
             "calendar-status",
             "import-ics",
@@ -117,18 +139,21 @@ def main():
         with db.connect() as conn:
             asyncio.run(email_sync.command(conn, cfg, now, cmd))
         return
+    if cmd == "jobs-report":
+        with db.connect() as conn, db.transaction(conn, cfg, readonly=True) as c:
+            print(job_health.report(c, cfg, now))
+        return
     if cmd == "tick":
-        with db.connect() as conn:
-            with db.transaction(conn, cfg) as c:
-                jobs.tick(c, cfg, now)
-            if cfg.mailopoly_enabled and cfg.mailopoly_scheduled:
-                try:
-                    if result := asyncio.run(
-                        email_sync.sync(conn, cfg, now, scheduled=True)
-                    ):
-                        print(result)
-                except Exception as exc:
-                    print(f"Email sync incomplete ({type(exc).__name__})")
+        try:
+            with db.connect() as conn:
+                ok = scheduled(conn, cfg, now)
+        except Exception as exc:
+            logging.getLogger("aurora.jobs").error(
+                "%s", job_health.describe("tick", exc, True)
+            )
+            raise
+        if not ok:
+            raise SystemExit("Essential processing failed. Check make jobs-report")
         return
     if cmd == "calendar-status":
         print(
