@@ -81,7 +81,7 @@ def test_real_git_dry_run(tmp_path, monkeypatch, capsys):
     repo = tmp_path / "repository"
     release.copy_release(Path.cwd(), repo)
     (repo / "Makefile").write_text(
-        'test:\n\ttest ! -e secret.env\n\ttest "$$PWD" = "$$AURORA_TEST_RUN"/extract-*/candidate\n'
+        'test:\n\ttest ! -e secret.env\n\tcase "$$PWD" in "$$AURORA_TEST_RUN"/extract-*/candidate) true ;; *) exit 1 ;; esac\n'
     )
     (repo / ".gitignore").write_text(".venv\n*.env\n")
     (repo / ".venv").symlink_to(Path.cwd() / ".venv")

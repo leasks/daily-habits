@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app import activities, board, db, jobs, specialists
+from app import activities, board, db, job_health, jobs, specialists
 from app.config import Settings
 from app.demo import fixture
 from app.specialists import DAY, Sample, assess
@@ -138,8 +138,12 @@ def test_slots(conn, monkeypatch, mode):
 
             with monkeypatch.context() as patch:
                 patch.setattr(board, "render", fail)
-                with pytest.raises(ValueError), c.transaction():
-                    jobs.tick(c, cfg, NOW)
+                # The stage rolls back its own reservation. Other jobs may commit.
+                assert not jobs.tick(c, cfg, NOW)
+                assert "jobs" not in job_health.stamps(c)
+                assert (
+                    job_health.read(c, "jobs.last.essential")["error"] == "ValueError"
+                )
             assert (
                 not board.history(c)
                 and not c.execute("SELECT * FROM scheduled_job_runs").fetchone()

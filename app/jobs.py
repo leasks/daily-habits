@@ -247,7 +247,14 @@ def generate(c, cfg, now, day, name):
             buttons.build(state)
             from . import adviser_ai
 
-            adviser_ai.stage(c, cfg, day, state, "board", "prioritise")
+            def stage_analysis():
+                proposed = state.copy()
+                adviser_ai.stage(c, cfg, day, proposed, "board", "prioritise")
+                return proposed
+
+            state = health.attempt(
+                c, now, "board-analysis", stage_analysis, default=state
+            )
             state.pop("_role", None)
             state["digest"] = briefings.fingerprint(response)
             ref = f"job:board:{day}"

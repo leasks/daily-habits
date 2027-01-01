@@ -263,3 +263,29 @@ def test_quiet_window(conn):
         assert "suppressed → generated → queued" in health.report(
             c, cfg, when + 60 * MIN
         )
+
+
+def test_failed_portfolio_scan_preserves_prior_delivery(conn, monkeypatch):
+    with db.transaction(conn, CFG) as c:
+        portfolio.register(c, "Synthetic", NOW.date(), {})
+        c.execute("UPDATE projects SET blocker='Dependency'")
+        jobs.tick(c, CFG, NOW)
+        (row,) = c.execute("SELECT * FROM outbox WHERE turn_ref LIKE 'job:attention:%'")
+        proactive.delivered(c, row["turn_ref"], NOW)
+        with monkeypatch.context() as m:
+            m.setattr(portfolio, "projects", broken)
+            jobs.tick(c, CFG, NOW + 15 * MIN)
+        jobs.tick(c, CFG, NOW + 150 * MIN)
+        assert not attention.ranked(c, True)
+        assert (
+            c.execute(
+                "SELECT count(*) n FROM outbox WHERE turn_ref LIKE 'job:attention:%' AND created_at IS NOT NULL"
+            ).fetchone()["n"]
+            == 0
+        )
+        assert (
+            c.execute(
+                "SELECT count(*) n FROM proactive_runs WHERE ref IS NOT NULL"
+            ).fetchone()["n"]
+            == 1
+        )

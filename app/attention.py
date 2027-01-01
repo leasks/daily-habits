@@ -326,8 +326,11 @@ def refresh(c, cfg, now):
             job_health.recovered(c, stage)
     c.execute(
         """UPDATE attention SET status=CASE WHEN expires<=%s THEN 'EXPIRED' ELSE 'RESOLVED' END,
-       updated_at=%s,revision=revision+1 WHERE source<>ALL(%s) AND status IN ('READY','SURFACED','SNOOZED')""",
-        (now, now, seen),
+       updated_at=%s,revision=revision+1 WHERE source<>ALL(%s)
+       AND (status='READY' OR (NOT %s AND status IN ('SURFACED','SNOOZED')))""",
+        # An incomplete scan must hide stale READY rows, while preserving
+        # delivery and snooze decisions until a clean scan confirms removal.
+        (now, now, seen, bool(errors)),
     )
 
 
