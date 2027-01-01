@@ -498,6 +498,7 @@ When pending_objective action define is present and there is no draft, interpret
 Use exact contiguous input excerpts for quote (content or target, empty for a displayed target), idea and duration_quote including modifiers. Use empty period unless an exact period is stated. Subject previous means displayed, none means explicit.
 For an outstanding idea_offer being redirected, capture_idea with empty quote saves the original. Use project CURRENT for a displayed project referenced indirectly. Otherwise project is a P reference or exact name from input, excluding 'project'. For capture_idea null requires explicit Incubator/unassigned. Use originating_activity only to link a related simultaneous log. Ask if unclear.
 For each item classify effort in context independently of duration precision. Use strength + gym + fitness for personally performed resistance work (presses, bands, push-ups, bodyweight or upper body workouts, including with a coach), run + run + fitness for personal runs. Approximate effort still counts. Use ongoing for unfinished work. Separate discussion, study, coaching others and spectator from performing. Use other for unrelated completed effort including recreational family play. Never log a plan, hypothetical, suggestion or negated action as performed. For corrections classify the corrected event. Use uncertain when participation is unclear.
+For a single log return relationships to supplied objectives by R reference. Default [] even when dates, words or categories overlap. Require concrete evidence of the same action or purpose. Never count preparation as performance. Use possible_completion and confirm only if completion is plausible. Give a brief rationale.
 Use related_goal only for a single log directly relevant to one of approved_goals, returning its G reference, otherwise null. This is a candidate link only. Group logs into one items list. Copy a short activity phrase from quote into label (no duration or instruction), or null. Account for every quantity, context for non-effort only. Use unplaced unless timing evidenced, basis unknown without duration. Set flags only with evidence. Select one activity plus one capture or goal achievement, or log plus outstanding, otherwise one command. For a log choose receipt "I’ve logged" or "Recorded", otherwise null. Catalogue (policy and purpose):"""
 
 
@@ -506,7 +507,34 @@ def contract(cfg):
     return build_contract(enabled)
 
 
+class Relationship(s.Strict):
+    reference: str
+    relationship: Literal[
+        "progress", "possible_completion", "support", "obstacle", "context", "none"
+    ]
+    confidence: Literal["low", "medium", "high"]
+    rationale: str
+    confirm: bool
+
+
 class Envelope(s.Strict):
+    relationships: list[Relationship]
+
+    @model_validator(mode="before")
+    @classmethod
+    def optional_links(cls, value):
+        if isinstance(value, dict):
+            links = value.get("relationships")
+            try:
+                if isinstance(links, list) and len(links) <= 6:
+                    return value | {
+                        "relationships": [Relationship.model_validate(v) for v in links]
+                    }
+            except ValueError:
+                pass
+            return value | {"relationships": []}
+        return value
+
     @model_validator(mode="before")
     @classmethod
     def optional_wording(cls, value):
@@ -847,6 +875,7 @@ class Plan:
     missing: str = ""
     label: str | None = None
     objective: dict | None = None
+    links: list | None = None
     related_goal: int | None = None
 
 
@@ -1060,6 +1089,16 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
         for i, (gid, _) in enumerate(snapshot[1].get("approved_goals", []), 1):
             if raw.get("related_goal") == f"G{i}":
                 plan.related_goal = gid
+        plan.links = []
+        for item in raw.get("relationships", []):
+            stamp = (out.candidates or {}).get(item["reference"])
+            if (
+                stamp
+                and item["confidence"] == "high"
+                and item["rationale"].strip()
+                and item["relationship"] not in ("none", "context")
+            ):
+                plan.links.append([stamp, item["relationship"], item["confirm"]])
         plan.wording = raw.get("receipt")
         for call in raw["operations"]:
             if call["command"] in ("log_activity", "start_timer"):
@@ -1381,6 +1420,13 @@ def apply(c, cfg, out, ref, now, reply, state, old):
             ):
                 line = line.replace(" on " + rows[0].category, " · " + plan.label, 1)
             state["receipt"] = "verified"
+            if len(rows) == 1 and plan.links:
+                from . import privacy
+
+                active = [t.stamp for t in privacy.candidates(c, cfg).values()]
+                state["relationships"] = [
+                    item for item in plan.links if item[0] in active
+                ]
             if len(rows) == 1 and plan.related_goal:
                 state["candidate_goal"] = plan.related_goal
             if len(plan.calls) > 1 or cfg.cos_acknowledgement_mode == "local":

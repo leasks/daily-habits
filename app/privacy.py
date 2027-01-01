@@ -11,7 +11,8 @@ MODES = {
     "trusted": "Also ordinary workplace and colleague references",
 }
 ROUTINE = re.compile(
-    r"\b(?:at work|children|child|kids?|daughters?|sons?|my wife|my husband)\b", re.IGNORECASE
+    r"\b(?:at work|children|child|kids?|daughters?|sons?|my wife|my husband)\b",
+    re.IGNORECASE,
 )
 BROADER = re.compile(r"\b(?:workplace|colleagues?)\b", re.IGNORECASE)
 HARD = re.compile(
@@ -51,7 +52,7 @@ def command(text):
 
 def clear(c):
     c.execute("""UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'privacy_offer'-'privacy_mode'-'profile_draft'-'idea_draft'
-    WHERE subject ?| array['privacy_offer','privacy_mode','profile_draft','idea_draft']""")
+    WHERE subject ?| array['privacy_offer','privacy_mode','profile_draft','idea_draft','link_choices']""")
     c.execute(
         """UPDATE personal_logs SET payload=payload-'once' || '{"cancelled_once":true}' WHERE NOT processed AND payload ? 'once'"""
     )
@@ -61,6 +62,23 @@ def panel(c, cfg, state, arg):
     from .activities import remember
 
     state.update(_reason="private")
+    if arg == "objectives":
+        choices = candidates(c, cfg, all_items=True)
+        state["link_choices"] = list(choices)
+        lines = [
+            "Allow a screened title in future AI tool requests for activity matching. A revision ends access. /privacy unlink revokes all."
+        ]
+        for i, (token, t) in enumerate(choices.items(), 1):
+            action = "Revoke" if memory.pref(c, "link." + token) == "yes" else "Allow"
+            buttons.add(state, (f"{action} {i}", f"privacy {action} {i}"))
+            lines.append(f"{i}. {t.kind} · {t.title}")
+        return "\n".join(lines)
+    if arg == "unlink":
+        c.execute("DELETE FROM user_preferences WHERE key LIKE ':link.%%'")
+        c.execute(
+            "UPDATE conversation_turns SET subject=subject-'ui'-'keyboard' WHERE subject ? 'link_choices'"
+        )
+        return "Revoked all title grants for activity matching."
     if arg == "once":
         return "Use Allow once on the original message so I can verify exactly what you approved."
     if arg in ("next", "local"):
@@ -90,7 +108,7 @@ def panel(c, cfg, state, arg):
         f"AI processing · {intelligence.mode(c, cfg)} · one-time overrides {'available' if cfg.privacy_allow_one_time_override and cfg.cos_dispatch_mode == 'tools' else 'off'} · hold {memory.pref(c, 'privacy_hold') or 'none'}\n"
         "Manual text and approved transcripts only. Credentials and sensitive records blocked. Imports require separate permission.\n"
         f"Advisers · {cfg.adviser_context_mode} · Board · {cfg.board_context_mode} · {grants} saved scope entries. Inspect /profile and revoke with /private ID.\n"
-        "/privacy strict, balanced, trusted or default · /privacy next or local · /new clears holds and pending approvals."
+        "Activity matching · /privacy objectives or /privacy unlink.\n/privacy strict, balanced, trusted or default · /privacy next or local · /new clears holds and pending approvals."
     )
 
 
@@ -148,6 +166,16 @@ def original(c, cfg, permit):
 def callback(c, cfg, old, state, value):
     from .activities import remember
 
+    if value.startswith(("Allow ", "Revoke ")):
+        action, n = value.split()
+        token = old["link_choices"][int(n) - 1]
+        if token not in candidates(c, cfg, all_items=True):
+            return "That objective changed. Reopen /privacy objectives."
+        c.execute(
+            "UPDATE conversation_turns SET subject=subject-'ui'-'keyboard' WHERE subject ? 'link_choices'"
+        )
+        remember(c, ":link." + token, "yes" if action == "Allow" else "")
+        return "Activity matching permission updated."
     if value == "confirm" and old.get("privacy_mode"):
         arg, target = old["privacy_mode"]
         if arg != "default" or target == cfg.privacy_mode:
@@ -165,3 +193,47 @@ def callback(c, cfg, old, state, value):
         if value == "edit"
         else "Kept your existing settings and message private."
     )
+
+
+def candidates(c, cfg, *, all_items=False):
+    from . import objectives, semantic
+
+    if (
+        not all_items
+        and not c.execute(
+            "SELECT 1 FROM user_preferences WHERE key LIKE ':link.%%' LIMIT 1"
+        ).fetchone()
+    ):
+        return {}
+    result = {}
+    for target in objectives.targets(c, cfg, authorisation.today(cfg)):
+        if (
+            target.muted
+            or target.adviser in ("engineering", "work")
+            or len(target.title) > 150
+            or HARD.search(target.title)
+            or semantic.restricted(target.title)
+        ):
+            continue
+        if (
+            target.kind == "commitment"
+            and not c.execute(
+                "SELECT 1 FROM activities WHERE id=%s AND NOT ai_excluded",
+                (int(target.key.split(":")[1]),),
+            ).fetchone()
+        ):
+            continue
+        if (
+            target.kind == "goal"
+            and not c.execute(
+                "SELECT 1 FROM knowledge WHERE id=%s AND shareable",
+                (int(target.key.split(":")[1]),),
+            ).fetchone()
+        ):
+            continue
+        token = reasoning.digest([target.stamp, target.title])
+        if all_items or memory.pref(c, "link." + token) == "yes":
+            result[token] = target
+        if len(result) >= 12:
+            break
+    return result

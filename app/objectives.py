@@ -316,6 +316,10 @@ class Reading:
 
 def calculate(c, cfg, t, day):
     r = t.rule
+    if t.done and r and r["threshold"]:
+        if not t.achieved:
+            return Reading({}, False, "Achievement date unknown")
+        day = t.achieved
     if r and r["measure"] == "baseline":
         from . import measurement
 
@@ -534,6 +538,7 @@ def review(c, cfg, day, allowed=None, limit=10, *, page=1, state=None, view="all
                 or any(not v["valid"] and v["decision"] == "done" for v in links)
                 or t.rule
                 and t.rule["threshold"]
+                and t.achieved
                 and not reading.reached
             ):
                 status += " · evidence needs review"
@@ -678,7 +683,7 @@ def relevant(a, t):
         "running",
     }:
         return qualifies(a, {"evidence": "run" if "running" in words else "strength"})
-    if words.intersection(text.split()):
+    if len(words.intersection(text.split())) >= 2:
         return True
     if words & {"family", "children", "kids"}:
         return bool(
@@ -747,9 +752,19 @@ def analyse(c, cfg, day, state):
                 and holidays.active(c, a["day"])["away"]
             ):
                 continue
+            relation = next(
+                (v for v in state.get("relationships", []) if v[0] == t.stamp), None
+            )
             if (
                 not n
-                and not relevant(a, t)
+                and not relation
+                and not (
+                    (
+                        state.get("dispatcher") != "tools"
+                        or state.get("execution") == "recorded locally"
+                    )
+                    and relevant(a, t)
+                )
                 and t.key != f"goal:{state.get('candidate_goal')}"
             ):
                 continue
@@ -757,7 +772,7 @@ def analyse(c, cfg, day, state):
                 "measured"
                 if n
                 else "friction"
-                if a["kind"] == "friction"
+                if a["kind"] == "friction" or relation and relation[1] == "obstacle"
                 else "possible"
             )
             if c.execute(
@@ -797,6 +812,16 @@ def analyse(c, cfg, day, state):
                         else f". {t.rule['threshold'] - reading.total} minutes to go."
                     )
                 lines.append(t.title[:50] + " · " + label)
+            if (
+                not n
+                and relation
+                and (relation[1] != "possible_completion" or not relation[2])
+            ):
+                c.execute(
+                    "UPDATE objective_links SET decision='progress' WHERE target=%s AND activity_id=%s AND rule_version=%s AND decision IS NULL",
+                    (t.key, a["id"], t.version),
+                )
+                continue
             if (
                 kind == "friction"
                 or (t.rule and t.rule["measure"] == "baseline")

@@ -944,6 +944,7 @@ class Outcome:
     check_ref: str = ""
     check_failure: str = ""
     plan: object | None = None
+    candidates: dict | None = None
     once: bool = False
     budget_limit: str = ""
 
@@ -1154,6 +1155,15 @@ async def interpret(
                     k for k in specialists.REGISTRY if specialists.enabled(cfg, k)
                 ],
             )
+            candidates = {} if once else privacy.candidates(c, cfg)
+            if candidates:
+                packet["objectives"] = {
+                    f"R{i}": [t.kind, t.title]
+                    for i, t in enumerate(candidates.values(), 1)
+                }
+                result.candidates = {
+                    f"R{i}": t.stamp for i, t in enumerate(candidates.values(), 1)
+                }
             if once:
                 packet = {k: packet[k] for k in ("input", "local_time", "timezone")}
                 packet["previous"] = {"advisers": []}
@@ -1164,6 +1174,7 @@ async def interpret(
     def current(c):
         return (
             intelligence.mode(c, cfg) == "ai_first"
+            and (not result.candidates or privacy.candidates(c, cfg) == candidates)
             and privacy.mode(c, cfg) == level
             and not memory.pref(c, "privacy_hold")
             and (not once or privacy.original(c, cfg, once) == text)

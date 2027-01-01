@@ -106,3 +106,91 @@ async def test_leave(conn, provider, case):
         assert len(c.execute("SELECT * FROM commitments").fetchall()) == int(
             case in ("once", "trusted")
         )
+
+
+@pytest.mark.parametrize("match", ["empty", "invalid", "completion", "malformed"])
+async def test_links(conn, provider, match):
+    from test_dispatch import activity, log
+    from test_intelligence import DAY
+    from test_semantic import mock
+
+    from app import activities
+    from app.parsing import Activity
+
+    with db.transaction(conn, CFG) as c:
+        activities.insert(
+            c,
+            Activity(
+                kind="commitment",
+                day=DAY,
+                title="Pay cleaner next Saturday",
+                source_ref="pending",
+            ),
+            CFG,
+        )
+    assert "Pay cleaner" in await turn(conn, CFG, 1, "/privacy objectives")
+    assert "updated" in await press(conn, 1)
+    text = (
+        "Spent 20 minutes paying the cleaner"
+        if match == "completion"
+        else "Spent 20 minutes researching rail fares for next summer"
+    )
+    item = {
+        "reference": "R99" if match == "invalid" else "R1",
+        "relationship": "possible_completion",
+        "rationale": "same obligation",
+        "confidence": "high",
+        "confirm": True,
+    }
+    provider.return_value = mock(
+        {
+            "operations": [log(activity(text))],
+            "relationships": []
+            if match == "empty"
+            else [None if match == "malformed" else item],
+        }
+    )
+    answer = await turn(conn, CFG, 5, text)
+    assert "Logged" in answer, answer
+    assert ("Pay cleaner" in answer) == (match == "completion"), answer
+    assert "Pay cleaner" in provider.await_args.kwargs["json"]["input"]
+    with db.transaction(conn, CFG) as c:
+        assert not c.execute("SELECT done FROM commitments").fetchone()["done"]
+        assert len(c.execute("SELECT * FROM objective_links").fetchall()) == int(
+            match == "completion"
+        )
+
+
+@pytest.mark.parametrize(
+    "end", ["2026-12-31", "2026-03-28", "2026-10-24", "2026-01-31"]
+)
+def test_history(conn, end):
+    from datetime import date, timedelta
+
+    from test_objectives import create, proposal
+    from test_patch151 import insert
+
+    from app import objectives, owner_controls
+
+    day = date.fromisoformat(end)
+    with db.transaction(conn, CFG) as c:
+        create(
+            c,
+            proposal(
+                "Resistance",
+                "goal",
+                measure="frequency",
+                threshold=2,
+                evidence="strength",
+                adviser="fitness",
+            ),
+            day,
+        )
+        for i in (1, 2):
+            insert(c, i, day=day)
+        owner_controls.goal(c, day, 1, None, "achieved", {})
+        later = day + timedelta(days=4)
+        msg = objectives.review(c, CFG, later)
+        assert "2/2" in msg and "needs review" not in msg, msg
+        c.execute("UPDATE activities SET cancelled=true WHERE id=2")
+        assert "needs review" in objectives.review(c, CFG, later)
