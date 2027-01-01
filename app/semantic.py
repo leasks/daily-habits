@@ -1024,6 +1024,8 @@ async def interpret(
         if privacy.command(text) or memory.pref(c, "privacy_hold"):
             return None
         old, subject_hash = previous(c, cfg, stamp, reply)
+        if not once and dispatch.draft_reply(text, old):
+            return None
         level = privacy.mode(c, cfg)
         relaxed = (
             cfg.cos_dispatch_mode == "tools"

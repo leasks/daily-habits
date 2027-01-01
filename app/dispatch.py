@@ -751,6 +751,37 @@ def answer(text):
     return text.casefold().replace("’", "'").strip(" .!")
 
 
+def draft_reply(text, old):
+    # Only non-disclosing backlog drafts accept a short text confirmation.
+    return old.get("idea_draft") and answer(text) in (
+        YES - {"actually put it in the incubator"}
+    ) | NO | {"forget it"}
+
+
+def resume_draft(c, cfg, now, ref, state, reply, text, old):
+    from . import menus
+
+    row = c.execute(
+        """SELECT subject,sent_ids FROM conversation_turns
+      WHERE subject ? 'idea_draft' AND subject ? 'ui' AND cardinality(sent_ids)>0
+      AND occurred BETWEEN %s-interval '2 hours' AND %s AND (%s::bigint IS NULL OR %s=ANY(sent_ids))
+      ORDER BY serial DESC LIMIT 1 FOR UPDATE""",
+        (authorisation.now(), now, reply, reply),
+    ).fetchone()
+    if not row or row["subject"]["idea_draft"] != old["idea_draft"]:
+        return "That draft expired. Check /ideas."
+    ui = row["subject"]["ui"]
+    action = "ideadraft save" if answer(text) in YES else "ideadraft cancel"
+    payload = {
+        "message_id": row["sent_ids"][-1],
+        "callback": f"au:{ui['nonce']}:{ui['actions'].index(action)}",
+    }
+    return (
+        menus.callback(c, payload, authorisation.now(), cfg, ref, state)
+        or "That draft expired."
+    )
+
+
 def bound(text, old):
     return bool(old.get("idea_offer")) and answer(text) in YES | NO
 
@@ -1236,9 +1267,14 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         return "The selection has changed. Please choose it again."
     if out.once:
         state.update(_reason="private", restricted=True)
-        if len(plan.calls) != 1 or plan.calls[0][0] not in (
-            "commitment",
-            "log_activity",
+        if (
+            len(plan.calls) != 1
+            or (plan.calls[0][0] == "log_activity" and len(plan.calls[0][2]) != 1)
+            or plan.calls[0][0]
+            not in (
+                "commitment",
+                "log_activity",
+            )
         ):
             return (
                 "That action needs a separate instruction. I only checked this message."

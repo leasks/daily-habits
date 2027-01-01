@@ -250,7 +250,8 @@ async def test_adviser(conn, provider):
         assert EQUIPMENT not in str(adviser_ai.prepare(c, cfg, DAY, scope))
 
 
-async def test_idea(conn, provider):
+@pytest.mark.parametrize("action", ["button", "Go ahead.", "Forget it."])
+async def test_idea(conn, provider, action):
     from test_dispatch import capture
     from test_intelligence import DAY
     from test_semantic import mock
@@ -264,9 +265,15 @@ async def test_idea(conn, provider):
     assert idea in await turn(conn, CFG, 1, "Idea for Aurora: " + idea)
     with db.transaction(conn, CFG) as c:
         assert not c.execute("SELECT * FROM ideas").fetchall()
-    await press(conn, 1)
+    if action == "button":
+        await press(conn, 1)
+    else:
+        await turn(conn, CFG, 2, action)
     with db.transaction(conn, CFG) as c:
         assert privacy.mode(c, CFG) == "strict"
+        if action == "Forget it.":
+            assert not c.execute("SELECT * FROM ideas").fetchall()
+            return
         assert c.execute("SELECT original,project_id FROM ideas").fetchall() == [
             {"original": idea, "project_id": 1}
         ]
@@ -443,3 +450,98 @@ async def test_friction(conn, provider):
         assert not c.execute(
             "SELECT FROM automation_opportunities WHERE verified_minutes IS NOT NULL"
         ).fetchone()
+
+
+async def test_approved_family(conn, provider):
+    from test_dispatch import activity, log
+    from test_intelligence import DAY
+    from test_objectives import create, proposal
+    from test_semantic import mock
+
+    cfg = CFG.model_copy(update={"privacy_mode": "balanced"})
+    with db.transaction(conn, cfg) as c:
+        create(c, proposal("Enjoy family time outdoors"))
+    await turn(conn, cfg, 1, "/privacy objectives")
+    await press(conn, 1, cfg=cfg)
+    text = "Spent 20 minutes cycling with the children"
+    provider.return_value = mock(
+        {
+            "operations": [log(activity(text, domains=["family"], effort="other"))],
+            "relationships": [
+                {
+                    "reference": "R1",
+                    "relationship": "possible_completion",
+                    "confidence": "high",
+                    "rationale": "outdoor family activity",
+                    "confirm": True,
+                }
+            ],
+        }
+    )
+    msg = await turn(conn, cfg, 4, text)
+    assert "Enjoy family" in msg, msg
+    with db.transaction(conn, cfg) as c:
+        assert (
+            c.execute("SELECT status FROM weekly_outcomes").fetchone()["status"]
+            == "open"
+        )
+        assert (
+            c.execute(
+                "SELECT effort_kind FROM activities WHERE day=%s", (DAY,)
+            ).fetchone()["effort_kind"]
+            == "other"
+        )
+
+
+async def test_forward(conn, provider):
+    from test_intelligence import NOW
+
+    with db.transaction(conn, CFG) as c:
+        telegram.ingest(
+            c,
+            [
+                {
+                    "update_id": 1,
+                    "message": {
+                        "message_id": 1,
+                        "from": {"id": 1001},
+                        "chat": {"id": 1001, "type": "private"},
+                        "forward_origin": {"type": "user"},
+                        "text": LEAVE,
+                        "date": int(NOW.timestamp()),
+                    },
+                }
+            ],
+            CFG,
+        )
+    assert await worker.process(conn, SimpleNamespace(cfg=CFG, call=AsyncMock()))
+    provider.assert_not_awaited()
+    with db.transaction(conn, CFG) as c:
+        assert not c.execute("SELECT * FROM commitments").fetchall()
+        assert not c.execute(
+            "SELECT * FROM conversation_turns WHERE subject ? 'privacy_offer'"
+        ).fetchall()
+
+
+def test_settings(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("PRIVACY_MODE", "trusted")
+    monkeypatch.setenv("PRIVACY_ALLOW_ONE_TIME_OVERRIDE", "true")
+    monkeypatch.setenv("PRIVACY_OVERRIDE_TIMEOUT_MINUTES", "10")
+    monkeypatch.setenv("COS_PROACTIVE_AI_ENABLED", "false")
+    monkeypatch.setenv("COS_PROACTIVE_AI_TIMES", "11:30,16:30")
+    monkeypatch.setenv("TELEGRAM_USER_ID", "1001")
+    monkeypatch.setattr("app.config.load_dotenv", lambda *a, **k: None)
+    cfg = Settings.load()
+    assert (
+        cfg.privacy_mode == "trusted"
+        and cfg.privacy_allow_one_time_override
+        and cfg.privacy_override_timeout_minutes == 10
+    )
+    assert (
+        not cfg.cos_proactive_ai_enabled and cfg.cos_proactive_ai_times == "11:30,16:30"
+    )
+    monkeypatch.setenv("COS_PROACTIVE_AI_TIMES", "09:00,12:00,16:00")
+    with pytest.raises(ValueError):
+        Settings.load()

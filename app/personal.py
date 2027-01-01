@@ -166,7 +166,11 @@ def respond(c, cfg, day, text, old, state):
         if not re.fullmatch(r"\d{1,12}", arg):
             return "Choose a memory number from /profile."
         row = c.execute("SELECT * FROM knowledge WHERE id=%s", (int(arg),)).fetchone()
-        if not row or (cmd == "/share" and row["kind"] in PRIVATE):
+        from .profile import local_only
+
+        if not row or (
+            cmd == "/share" and (row["kind"] in PRIVATE or local_only(row["kind"]))
+        ):
             return "Unknown or protected memory. Relationships and sensitive topics stay local."
         c.execute(
             "UPDATE knowledge SET shareable=%s WHERE id=%s", (cmd == "/share", int(arg))

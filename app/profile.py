@@ -18,10 +18,20 @@ BLOCK = re.compile(
 )
 
 
+def local_only(kind):
+    return kind.startswith(("profile.work.", "profile.engineering.")) or kind.endswith(
+        ".constraint"
+    )
+
+
 def eligible(row):
     value = row["content"]
     if row["kind"].startswith("profile."):
-        return row["confidence"] == "confirmed" and safe_value(value)
+        return (
+            not local_only(row["kind"])
+            and row["confidence"] == "confirmed"
+            and safe_value(value)
+        )
     return (
         row["kind"] in SAFE
         and row["confidence"] == "confirmed"
@@ -206,7 +216,7 @@ def propose(c, day, state, call, text):
             value = ", ".join(parts)
     if action != "forget" and not safe_value(value):
         return "Use /remember for a private fact. Adviser context needs a short general preference or equipment list without identifying details."
-    share = role not in ("work", "engineering") and action != "forget"
+    share = not local_only(kind) and action != "forget"
     privacy.clear(c)
     state["profile_draft"] = [
         kind,
@@ -278,7 +288,7 @@ def confirm(c, day, old, state, answer):
     revision = c.execute(
         "UPDATE knowledge SET adviser=%s WHERE id=%s RETURNING revision", (role, ident)
     ).fetchone()["revision"]
-    if role not in ("engineering", "work"):
+    if not local_only(kind):
         remember(c, f":context.{ident}", f"{revision}:{role}")
     state["fact"] = ident
     return f"I’ve updated your {role} profile. {value}"

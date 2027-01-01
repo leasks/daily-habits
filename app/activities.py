@@ -494,6 +494,8 @@ def handle(
                 )
                 or "Kept local. Use /new to end local conversation or /log for local capture."
             )
+        elif dispatch.draft_reply(text, old):
+            response = dispatch.resume_draft(c, cfg, now, ref, state, reply, text, old)
         elif cmd := correspondence.local_read(text):
             state.update(
                 restricted=True,
