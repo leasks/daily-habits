@@ -1,6 +1,10 @@
 # Aurora engineering memory
 
-For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the Day 15.2 handover before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
+## Day 16 review branch
+
+Read [the handover](DAY_SIXTEEN_HANDOVER.md) before changing the dispatcher. Keep schema 22, the Day 15.2 supervisor and the mandatory release verification gate. A profile grant belongs to the confirmed knowledge revision. An inbox override is valid only for its original private Telegram update. Never use a classifier verdict for disclosure. Check generated packets and replay callbacks in managed PostgreSQL tests. Scheduled assessments run after tick and mail, outside business transactions. Test suppression at delivery as well as selection.
+
+For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the handover for the selected release before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
 
 ## Day 15.2 engineering conventions
 

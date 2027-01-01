@@ -113,3 +113,7 @@ Keep Responses strict JSON behind ai.request. A discriminated operation union gr
 Use the existing typed activity selection to supply bounded effort evidence. The application checks its consistency with sport and domain, persists provenance and reads current sources for calculation. A separate model call per goal would duplicate cost and exposure. Uncertain records can be reviewed individually. A precise duration can have approximate placement. New measures include estimated durations while an existing policy stays explicit. Automatic closure with material estimated time requires specific approval.
 
 Keep native commitments and their undo audit. A local typed projection joins promise, activity and revisions to the other objective choices without conversion or cascading closure. Preserve ordered review identities on delivered turns. A continuation can refine a single draft field. Only the owner approves the replacement. Record suppression independently of eligibility and recheck the supporting threshold at decision time.
+
+## Day 16
+
+The strict default protects upgrades. Approval uses delivered, owner-scoped Telegram keyboards. A model can propose a profile or idea change but cannot grant itself access. Reuse the existing knowledge revision, adviser scope, inbox identity, feedback turn and proactive run table. This keeps the previous executable compatible with schema 22. Negative proactive slots distinguish local-date assessment minutes from ordinary positive Unix time intervals. Exclude negative watchdog entries by reference when reporting.

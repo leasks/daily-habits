@@ -1,6 +1,8 @@
 # Reviewed upgrades
 
-For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the Day 15.2 handover before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
+Use the [Day 16 draft handover](../DAY_SIXTEEN_HANDOVER.md) for the executable pin and limitations. The parent is the unmerged Day 15 feature branch. Keep the source driver at the reviewed commit, use upgrade-preview for a quick inspection and keep the full upgrade gate. No database migration or dependency change.
+
+For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the handover for the selected release before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
 
 **0.15.2** · Follow [the reviewed procedure](../DAY_FIFTEEN_TWO_HANDOVER.md) for schema 22. Update the ordinary user's source checkout to the executable pin first. The source driver admits a [private workspace](TEST_WORKSPACE.md) before archive extraction. Both upgrade-plan and upgrade independently verify the full offline suite. The development subset never satisfies a release gate.
 

@@ -42,3 +42,7 @@ Ask “How am I doing against my Aurora time goal?” to inspect the measure. Sa
 A baseline comparison reuses /experiments. Verify comparability and actual net effort there. Aurora rechecks source dates, topic and amounts. It does not extrapolate savings to a week, infer fewer interruptions from silence or award a development milestone from recorded minutes. Use owner judgement for unsupported quantities such as lifted weight or a subjective improvement.
 
 Confirming completion is the default. A preview explicitly marked automatic can authorise a newly defined goal or standalone weekly target for count, cumulative minutes or a series of weeks. Single repeating weekly measures, existing-rule edits and owner assessments require confirmation. The activity path is the only automatic trigger. Review after corrections or classification changes.
+
+## Day 16
+
+Completed measured goals use the recorded achievement day to establish the final local period. Calculations reread source evidence to catch cancellation and correction. For an undated legacy achievement, show the unknown date and avoid assigning a new measurement period. Active maintenance targets still roll over. A semantic link alone cannot contribute a session.

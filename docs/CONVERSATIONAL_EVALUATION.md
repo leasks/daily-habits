@@ -42,3 +42,7 @@ For a local comparison ten independent Telegram updates per mode logged “Spent
 | Repairs, clarifications, rejections, local fallbacks | 0 | 0 |
 
 These measurements test accounting and local execution only. The mock reported 120 and 40 tokens at USD 1 and 2 per million respectively. They do not predict actual token usage, latency, prices or accuracy.
+
+## Day 16
+
+Run the offline group with make dispatcher-eval-plan GROUP=context SAMPLE=10. Keep paid evaluation separate. For a supervised pilot, sample ordinary requests and classify completion, slash-command rescue, repeated questions, verified writes, privacy blocks, accepted overrides and missing capability. Inspect /why, /feedback, /profile, /outcomes and jobs-report. Reconcile ratings and corrections against sampled delivered turns. Measure relevant links divided by judged suggestions, retrieved authorised facts divided by requested eligible facts, successful routine logs divided by attempted routine logs and no-command completions divided by ordinary requests. Compare against 90%, complete eligible retrieval, 98% and 95% respectively. Track silence, dismissals, useful feedback, role spend, scheduler failures and daily attention counts separately. Investigate any external action without authority or more than two discretionary interruptions. Synthetic results do not establish pilot rates.

@@ -20,3 +20,11 @@ See [queue semantics](ATTENTION_QUEUE.md), [permissions](PRIVACY.md) and [spendi
 ## Day 13 pilot
 
 See [local candidates, eligibility and holiday exceptions](DAY_THIRTEEN.md#attention-and-engineering). The queue shares its existing timer, notification capacity and feedback. Response style and /proactive remain separate. Personal interventions are opt-in during ordinary leave. Do not treat a missing progress link as a missed workout.
+
+## Day 16
+
+COS_PROACTIVE_AI_ENABLED defaults to false. Set COS_PROACTIVE_AI_TIMES to one or two distinct local HH:MM values separated by a comma. Default 11:30,16:30. The existing CLI timer assesses only matching minutes after successful essential processing and the scheduled mail attempt. AI First and proactive mode are required. There is no catch-up or second service.
+
+The model sees counts for accepted plan presence, manual activity and due commitments and locally eligible options. Strength requires shared measurable evidence and COS_OBJECTIVE_CONTEXT. Idea counts require PORTFOLIO_ATTENTION and PROJECT_INTERRUPTIONS. Repeated manual interruptions use recent signals. No raw notes, profile text, mail or calendar descriptions are supplied. Occupancy is a local veto. The model chooses silence, deferral to the evening briefing, a question, suggestion or adviser review. Local templates render eligible options and delivery checks evidence again. Dismiss suppresses the topic for the day. No adviser call or project action follows automatically.
+
+For assessment status filter proactive_runs by slot < 0 AND (ref IS NULL OR ref LIKE 'job:attention:checkin:%'). Health alerts also use negative slots and conservatively reduce available opportunities. The existing PROACTIVE_DAILY_CAP, discretionary and notification limits, quiet time, leave, occupancy and cooldowns apply. A silent-local result costs nothing. A silent model decision still incurs inference cost.

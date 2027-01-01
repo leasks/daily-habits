@@ -80,3 +80,7 @@ done
 Use the matching PostgreSQL binary directory if pg_ctl is outside PATH. Compare the PID owner, process start time, command and /proc/PID/cwd with the exact disposable cluster. Only a positively identified orphaned disposable server may be stopped by its owner with `pg_ctl -D "$dir" -m fast -w stop` using that verified directory. Re-run preview afterwards. Leave any ambiguity, unexpected socket entries or stale PID files for administrator review. Unmarked historical temporary folders are outside this cleaner's scope.
 
 Both upgrade-plan and upgrade run the full suite against the exact fetched archive and verify the managed manifest after testing. A prior success cannot prove unchanged tools, dependencies, environment or checkout. No result cache or skip switch is used.
+
+## Day 16 verification
+
+Install requirements-dev.txt and requirements-mailopoly.txt in the ordinary user's source virtual environment before offline verification. A missing MCP package can skip the correspondence fixtures. Check for zero skips. Keep the previous release probe, full profile and pinned upgrade-plan sequential. The latter extracts its own candidate and runs the gate again.

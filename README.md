@@ -1,8 +1,12 @@
 # Aurora • Daily Habits
 
-For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the Day 15.2 handover before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
+**Aurora 0.16.0 · draft** | [Day 16 setup, status and limitations](DAY_SIXTEEN_HANDOVER.md)
 
-**0.15.2 installation candidate** · [Day 15.2 handover](DAY_FIFTEEN_TWO_HANDOVER.md) · [Test storage](docs/TEST_WORKSPACE.md) · [Scheduler health](docs/SCHEDULER_HEALTH.md). Select the new source driver before planning an upgrade. Check capacity with `make test-storage`. On the installed system run `sudo -u aurora make -s -C /opt/aurora jobs-report`. Earlier release notes below are historical.
+Use /privacy to review processing, /privacy objectives to approve individual matching titles and /profile to inspect specialist context. For example, ask your fitness coach to remember your home equipment and check the preview before saving. Use /feedback to review recent ratings. Existing installations stay strict by default. Additional scheduled inference is off.
+
+For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the handover for the selected release before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
+
+**Previous 0.15.2 installation candidate** · [Day 15.2 handover](DAY_FIFTEEN_TWO_HANDOVER.md) · [Test storage](docs/TEST_WORKSPACE.md) · [Scheduler health](docs/SCHEDULER_HEALTH.md). Select the new source driver before planning an upgrade. Check capacity with `make test-storage`. On the installed system run `sudo -u aurora make -s -C /opt/aurora jobs-report`. Earlier release notes below are historical.
 
 **0.15.1 draft** · [Start here](DAY_FIFTEEN_ONE_HANDOVER.md) · [Objectives](docs/OBJECTIVES.md) · [Measurement](docs/GOAL_MEASUREMENT.md). Run `make objectives-demo` offline. Use the 0.15.1 release driver for schema 22. Existing goals and commitments stay in place.
 

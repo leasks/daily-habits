@@ -43,3 +43,7 @@ The normal adviser role uses the configured model, budget lock, response validat
 ### 0.13.2 permission replies
 
 A delivered specialist offer accepts Allow once, Allow for this revision, Keep local or Cancel by button or exact reply. Review the selected record before deciding. The offer expires within two hours or at a local day change. Revocation removes both grant types and outstanding offers for the idea. A single-request grant is checked against the resumed request through inference and delivery. The revision option replaces the per-idea role grant. Paid calls may fail or require a bounded repair. No provider receives the new local friction list.
+
+## Day 16
+
+In tools mode ask to remember an equipment list, preference, programme, schedule, constraint or priority. Inspect the exact proposal before saving. Work, engineering and constraint entries are local only. Other roles use existing approved_personal retrieval, with up to six specialist items in addition to two ordinary facts. Use /profile also ID strategy to add a recipient, /profile revoke ID strategy to remove one and /private ID to revoke the entire grant. /profile allow ID fitness replaces recipients. Existing role, Board and question gates still apply. See [knowledge controls](PERSONAL_KNOWLEDGE.md).

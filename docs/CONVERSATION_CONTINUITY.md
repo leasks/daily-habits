@@ -23,3 +23,7 @@ A commitment is identified by its activity ID and both current PostgreSQL row re
 A measurement draft keeps the original scope, wording, adviser, dates, target, periods, evidence, exclusions, relationship and completion policy. Answering “Yes” to a consecutive-week question sets that field and produces a fresh preview. Use “From next Monday” or “Two a week” to request a field change. An approval consumes the exact delivered token under the owner lock. An intervening standalone activity can be logged without cancelling the question. Reply directly to the question to return to it. “Cancel that” retires the current proposal. Use /new for a clean break.
 
 When a measured link is accepted, the original source must still be current and the current evidence must still meet the threshold. If another supporting activity changed, review the new result. An explicit manual achievement remains a separate owner decision.
+
+## Day 16
+
+Allow once reuses the original timestamp and text with an empty conversation. The original provider request and an independent authority check share the existing semantic budget. A callback nonce is consumed once even if Telegram sends another update. Confirm a profile replacement or a project idea on its own preview. /new clears these buttons. For feedback reply /feedback to a delivered message or use a natural rating with the tools dispatcher. A proposed improvement contains only the category and fixed regression guidance. The owner must approve saving it.

@@ -60,3 +60,7 @@ For 0.10.0 use the [Day 10 source driver and recovery procedure](../DAY_TEN_HAND
 ## Day 14
 
 Set COS_DISPATCH_MODE=legacy in the protected environment and restart the worker for immediate selection rollback. For full code rollback on schema 20, use the reviewed Day 14 driver and [maintenance sequence](../DAY_FOURTEEN_HANDOVER.md). Drain outstanding replies, revoke unwanted grants and preserve optional unit state. Code rollback does not undo writes.
+
+## Day 16
+
+The 0.16.0 draft uses schema 22. Before rolling back, select strict, revoke grants, clear pending approvals with /new, turn off optional assessment and drain pending deliveries. Keep the reviewed source driver for make rollback and verify the deployed manifest and scheduler. A previous executable cannot interpret new controls or enforce the new temporary holds. Preserve the isolated backup.

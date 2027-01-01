@@ -52,3 +52,7 @@ The original written number grammar matched the suffix of twenty-five. Decimal a
 The owner timer boundary is source_type text or voice. Exclude imports consistently from interpretation counts, session matching and recovery, including discard. Keep friction attached to its original activity. Do not count an included child again. Similarity uses structured evidence and cannot establish cause.
 
 The optional ack role receives four booleans only. It is post-commit, separately capped and uses the same UTC accounting lock as other conversational roles. Verify an HTTP failure cannot erase a log or duplicate a reply. Do not use the eligible marker to initiate background work.
+
+## Day 16
+
+Use app/privacy.py for local disclosure policy, app/profile.py for specialist facts, app/feedback.py for response ratings and app/checkin.py for optional assessments. Preserve the owner lock and the two-stage AI reservation check. Keep model-selected links separate from measured contributions. Review approved title scope, forgotten facts, stale drafts and silent outcomes on every release.
