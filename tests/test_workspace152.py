@@ -199,3 +199,30 @@ def test_timeout(root, monkeypatch):
     monkeypatch.setenv("AURORA_TEST_TIMEOUT_SECONDS", "1")
     with ws.workspace() as path:
         assert ws.run_child(path, ["sleep", "30"], os.environ, [], False) == 124
+
+
+def test_restricted_proc_cwd_does_not_block_repeat_restore(root, monkeypatch):
+    original = os.readlink
+    calls = []
+
+    def restricted(link, *args, **kwargs):
+        if str(link) == f"/proc/{os.getpid()}/cwd":
+            calls.append(link)
+            raise PermissionError(13, "Permission denied", str(link))
+        return original(link, *args, **kwargs)
+
+    monkeypatch.setattr(os, "readlink", restricted)
+    with ws.workspace() as path:
+        for _ in range(2):
+            assert ws.cluster(path, "restore", ["true"], []) == 0
+            assert not (path / "pg-restore").exists()
+    assert calls and not path.exists()
+
+
+def test_visible_process_cwd_still_blocks_cleanup(root, monkeypatch):
+    path = ws.create_run(root)
+    with monkeypatch.context() as m:
+        m.chdir(path)
+        with pytest.raises(RuntimeError, match="Process still using"):
+            ws.remove(path, owner=True)
+    assert path.is_dir()

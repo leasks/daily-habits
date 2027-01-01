@@ -292,6 +292,11 @@ def plan(command, target):
             )
         (root / ".venv").symlink_to(Path.cwd() / ".venv", target_is_directory=True)
         run(".venv/bin/python", "-m", "pip", "check", cwd=root)
+        if command == "upgrade-preview":
+            print(
+                "Preview only. No tests or deployment. Run make upgrade with this pin for full verification and approval."
+            )
+            return
         full_gate(area, root)
         require(fingerprint == digest(files(root)), "Candidate changed in tests")
         if command == "upgrade-plan":
@@ -691,7 +696,7 @@ if __name__ == "__main__":
                 "· deployed",
                 version(),
             )
-        elif action in ("upgrade", "upgrade-plan", "check-update"):
+        elif action in ("upgrade", "upgrade-plan", "upgrade-preview", "check-update"):
             plan(
                 action,
                 os.environ.get("TARGET") or output("git", "branch", "--show-current"),

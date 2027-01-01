@@ -213,14 +213,16 @@ def sockets(path, pattern="pg-*"):
 def verify(path):
     require(shutil.rmtree.avoids_symlink_attacks, "FD-safe deletion unavailable")
     inspect_tree(path)
-    # Extra protection against a killed supervisor leaving a live postmaster.
+    # Supplement the run lock, tree and postmaster.pid checks. Ubuntu can
+    # deny cwd access even to unrelated processes belonging to this UID.
+    # Never suppress a failure to inspect the workspace itself.
     for proc in Path("/proc").glob("[0-9]*"):
         try:
             if proc.stat().st_uid == UID and Path(
                 os.readlink(proc / "cwd")
             ).is_relative_to(path):
                 raise RuntimeError("Process still using workspace")
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue
     return list(sockets(path))
 
@@ -532,24 +534,28 @@ def cluster(path, kind, command, cancel):
                 return status
             if cancel:
                 return 128 + cancel[0]
-            server = subprocess.Popen(
-                [
-                    "postgres",
-                    "-D",
-                    str(data),
-                    "-k",
-                    str(sock),
-                    "-h",
-                    "",
-                    "-p",
-                    env["PGPORT"],
-                    *options,
-                ],
-                env=env,
-                stdout=log,
-                stderr=log,
-                start_new_session=True,
-            )
+            # Keep a shared lease across supervisor death and the short
+            # startup interval before PostgreSQL creates postmaster.pid.
+            with locked(path, shared=True) as lease:
+                server = subprocess.Popen(
+                    [
+                        "postgres",
+                        "-D",
+                        str(data),
+                        "-k",
+                        str(sock),
+                        "-h",
+                        "",
+                        "-p",
+                        env["PGPORT"],
+                        *options,
+                    ],
+                    env=env,
+                    stdout=log,
+                    stderr=log,
+                    start_new_session=True,
+                    pass_fds=(lease,),
+                )
             for _ in range(300):
                 if cancel:
                     return 128 + cancel[0]

@@ -107,6 +107,15 @@ def test_real_git_dry_run(tmp_path, monkeypatch, capsys):
         release.pin("candidate")
     monkeypatch.setattr(release, "REMOTES", {str(repo)})
     monkeypatch.setattr(release, "LIVE", tmp_path / "absent")
+    monkeypatch.syspath_prepend(str(Path(release.__file__).parent))
+    import test_workspace
+
+    with monkeypatch.context() as patch:
+        gate = Mock(side_effect=AssertionError("Preview must not run the suite"))
+        patch.setattr(test_workspace, "full_gate", gate)
+        release.plan("upgrade-preview", "candidate")
+        assert "Preview only" in capsys.readouterr().out
+        gate.assert_not_called()
     release.plan("upgrade-plan", "candidate")
     assert "Installed no deployment" in capsys.readouterr().out
     (repo / "app/worker.py").write_text("edited")
