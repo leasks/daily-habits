@@ -1,5 +1,7 @@
 # Aurora engineering memory
 
+For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the Day 15.2 handover before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
+
 ## Day 15.2 engineering conventions
 
 Read [the 0.15.2 handover](DAY_FIFTEEN_TWO_HANDOVER.md), [workspace safeguards](docs/TEST_WORKSPACE.md) and [scheduler health](docs/SCHEDULER_HEALTH.md). Schema remains 22. Preserve the outer scheduling lock and owner transaction. Put optional writes in savepoints. Fault-test both Python and SQL errors, redaction, owner decisions, final validation and same-slot retries. Supply real revisions in projections.

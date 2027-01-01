@@ -3,9 +3,19 @@ QUICK START FOR STEPHEN
 
 **Aurora 0.15.2 · schema 22** fixes a reproducible scheduled-processing failure and moves offline tests, release candidates and isolated restore clusters out of the default system temporary directory. No goal, activity or idea needs recreating. No new database migration, external service, credential, provider permission or AI cost is required.
 
-**Executable pin** `e7d06fdc6991a210067085c04f9f24d8db08e0af` on [feature/aurora-day-fifteen](https://github.com/leasks/daily-habits/tree/feature/aurora-day-fifteen), [draft PR #36](https://github.com/leasks/daily-habits/pull/36) targeting main. The 177 managed files have digest `2a5a3d992bf201b4faacf8b6ac589ec2dd9ac0c82abb0c6be2cbafeb4dc51095` and [individual hashes](docs/0.15.2-managed.sha256). The later handover commit is documentation only.
+**Executable pin** `126f977d26e7702f7ac565765fa325b63ee3c434` on [feature/aurora-day-fifteen](https://github.com/leasks/daily-habits/tree/feature/aurora-day-fifteen), [draft PR #36](https://github.com/leasks/daily-habits/pull/36) targeting main. The 177 managed files have digest `20e8fe2f84a50665bbab6f3c511f13c0bfaaaa6c2333dd62e15082ab2561ee1c` and [individual hashes](docs/0.15.2-managed.sha256). The later handover commit is documentation only.
 
 PR #36 was open and unmerged when work began. Its head `3fb5a6571e8970514b66e3d6c9949b0b60db57f0` included the reviewed 0.15.1 executable `0cd18efddbc4db4f00881532bb6c12d62b5de60d`. The scheduler changes are in `e976a92`, storage and release tooling in `f0ffa5a`, and the final recovery and rehearsal changes in `e7d06fd`. This work did not merge, deploy or access production.
+
+## Ubuntu cleanup fix and quicker installation
+
+Use the updated source checkout even if an earlier 0.15.2 rehearsal failed. Ubuntu can deny access to another process's /proc/PID/cwd under the same account. That optional check used to abort cleanup. A retained pg-restore directory could then block the next restore. This is a plausible explanation for the truncated legacy transfer error. The other reported failures showed the permission issue directly or during cleanup.
+
+The fix tolerates denied access and disappearing processes only in the supplementary working-directory scan. It passes a shared workspace lock to the disposable server. Owner, marker, active-run, process, PID file, socket and tree safety checks remain in place. Use the new checkout's cleanup preview for old marked runs. Do not change /proc permissions or run tests under sudo.
+
+**Run the full suite once during installation.** Follow the commands below. The quick upgrade-preview checks the fetched candidate, managed manifest and dependencies. It cannot install. After backup and restore verification, upgrade runs the mandatory full suite and checks the manifest again before asking for deployment approval. Use upgrade-plan only for a separate full rehearsal. Running upgrade-plan before upgrade deliberately runs the suite twice.
+
+The updated pin passed the quick preview and the separate remote upgrade-plan. All 1,799 tests passed in 545.20 seconds with no skips and one existing Starlette deprecation warning. The sampled peak was 143,392 KiB and cleanup left zero run bytes. Two additional regressions cover successive real restores under simulated procfs denial and blocking removal when a visible process still uses the run. These timings are from development. The saving on Ubuntu comes from avoiding the second run.
 
 ## Why scheduled work could stop
 
@@ -23,7 +33,7 @@ The former default mktemp and release extraction paths could place the entire ru
 
 The new supervisor sets a private run root before candidate extraction, redirects child temporary paths, uses short sockets and waits for the exact PostgreSQL process to stop. It checks blocks and inodes before admission and during supervised work. Synthetic tests keep native commits, rollback, concurrency, owner isolation and identity resets. Smaller WAL segments and limits apply only to synthetic clusters. A checkpoint every 32 resets releases deferred files. Migration databases and successful pytest paths are reclaimed as the suite runs. Isolated restore uses standard PostgreSQL durability settings. The full suite runs independently in both upgrade-plan and upgrade.
 
-### Measurements on the development machine
+### Original e7d06fd measurements on the development machine
 
 The development filesystem was an overlay shared with /tmp and root. Initial available capacity was about 7,120 MiB and 484,559 free inodes in the baseline. No production filesystem figures were assumed. Values are sampled allocated KiB, except where labelled.
 
@@ -48,7 +58,7 @@ The baseline extracted the reviewed executable into a private test directory and
 
 The baseline sample used du and filesystem statistics. Host free inodes dipped to 300,813, with some concurrent development activity. A direct count during the run found over 52,000 entries in the cluster before checkpoint. The largest byte consumers were PostgreSQL and retained pytest release fixtures. WAL is part of PostgreSQL. Categories overlap and maxima can occur at different times. The new profile samples run entries and allocated blocks roughly once per second. Short-lived files and memory buffers can escape observation. The pinned plan peak was 149.6 MiB, about 81% below the sampled old archive run. Differences in workload timing and sampling conditions do not support a production speed guarantee.
 
-The two final runs were consecutive on the same executable. They began and ended with 7,126 MiB free on the development filesystem. Checks found no leftover disposable workspace. Both included the optional mock handshake and one existing Starlette TestClient deprecation warning. The remote planner fetched the exact pin, checked dependencies, ran the complete suite, confirmed the manifest again and stopped before privileged execution. No test results were reused.
+The two runs in this table were consecutive on the original e7d06fd executable, before the Ubuntu cleanup patch. They began and ended with 7,126 MiB free on the development filesystem. Checks found no leftover disposable workspace. Both included the optional mock handshake and one existing Starlette TestClient deprecation warning. The remote planner fetched the exact pin, checked dependencies, ran the complete suite, confirmed the manifest again and stopped before privileged execution. No test results were reused.
 
 Additional disposable rehearsals used the actual Day 14, Day 15 and Day 15.1 source pins on populated schemas 20, 21 and 22. Each older application recorded an activity, the current migration ran twice, a captured idea reached attention, and the earlier application recorded another activity on schema 22. A custom backup, isolated restore and data-only transfer check preserved both activities and the idea in all three cases. The release tests also exercised synthetic rotation and rollback, owner isolation and real concurrent database connections.
 
@@ -65,7 +75,7 @@ Use the ordinary deployment account, a private source venv, Python 3.11 or newer
 ~~~bash
 cd "$HOME/aurora-source"
 umask 077
-pin=e7d06fdc6991a210067085c04f9f24d8db08e0af
+pin=126f977d26e7702f7ac565765fa325b63ee3c434
 prior_pin=0cd18efddbc4db4f00881532bb6c12d62b5de60d
 git status --short --branch
 git remote get-url origin
@@ -133,12 +143,12 @@ This runbook targets the managed 0.15.1 installation on schema 22 with the expec
 test "$(sudo awk 'NR==1 {print $1}' /opt/aurora/DEPLOYED)" = "$prior_pin" &&
 .venv/bin/python -m pip check && make lint &&
 scripts/verify_units.sh &&
-AURORA_TEST_PROFILE=1 make upgrade-plan TARGET="$pin" &&
+make upgrade-preview TARGET="$pin" &&
 make test-storage
 sudo systemd-analyze --man=no verify systemd/aurora.service systemd/aurora-jobs.service systemd/aurora-jobs.timer
 ~~~
 
-Require the reviewed manifest, the entire passing suite with no skips, dry-run completion and clean storage. The shorter make test-fast is useful only in development. The service must have no active assignment or diagnostic capture. Finish or cancel pending approvals. Preserve optional unit state.
+Require the reviewed manifest, the preview-only message and clean storage. The shorter make test-fast is useful only in development. The service must have no active assignment or diagnostic capture. Finish or cancel pending approvals. Preserve optional unit state.
 
 ## Backup and isolated restore
 
@@ -169,7 +179,7 @@ Check the counts and require isolated restore PASS. Protect the operator-held co
 
 ## Supervised installation
 
-After approval, review the TEST prompt and then the exact prefix `e7d06fdc6991`. The driver independently tests, backs up and rotates managed files. Keep Builder sockets paused. Do not start commissions or enable additional timers.
+After approval, review the TEST prompt and then the exact prefix `126f977d26e7`. At the second prompt, confirm the full suite passed with no skips and the pin matches before continuing. The driver then backs up and rotates managed files. Keep Builder sockets paused. Do not start commissions or enable additional timers.
 
 ~~~bash
 test "$(git rev-parse HEAD)" = "$pin" &&

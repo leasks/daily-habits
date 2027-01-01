@@ -1,5 +1,7 @@
 # Offline verification storage
 
+For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the Day 15.2 handover before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
+
 Use an ordinary Linux deployment account and the reviewed source checkout, including its virtual environment. Existing release drivers allocate their own temporary candidate before the new test runner can take control. **Check out the new driver before running upgrade-plan.** See the [Day 15.2 handover](../DAY_FIFTEEN_TWO_HANDOVER.md) for exact pins and results.
 
 | Command | Purpose |
