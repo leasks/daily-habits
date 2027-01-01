@@ -270,3 +270,69 @@ async def test_idea(conn, provider):
         assert c.execute("SELECT original,project_id FROM ideas").fetchall() == [
             {"original": idea, "project_id": 1}
         ]
+
+
+@pytest.mark.parametrize(
+    "decision",
+    [
+        "SILENT",
+        "ASK_QUESTION",
+        "NEXT_BRIEFING",
+        "timeout",
+        "invalid",
+        "budget",
+        "quiet",
+    ],
+)
+async def test_checkin(conn, provider, decision):
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from test_patch151 import insert
+    from test_semantic import mock
+
+    from app import activities, checkin, proactive
+
+    now = datetime(2026, 12, 31, 11, 30, tzinfo=UTC)
+    cfg = CFG.model_copy(
+        update={
+            "proactive_mode": "proactive",
+            "cos_proactive_ai_enabled": True,
+            "proactive_daily_cap": Decimal(
+                "0.00001" if decision == "budget" else "0.10"
+            ),
+            "daily_notification_limit": 6,
+        }
+    )
+    with db.transaction(conn, cfg) as c:
+        for n in (1, 2):
+            insert(c, n, day=now.date(), title="Synthetic private title")
+            activities.remember(c, f":friction.{n}", "leave interrupted")
+        if decision == "quiet":
+            activities.remember(c, ":quiet_date", str(now.date()))
+    if decision == "timeout":
+        provider.side_effect = TimeoutError
+    else:
+        provider.return_value = mock({"decision": decision, "subject": "interruptions"})
+    for _ in range(2):
+        await checkin.assess(conn, cfg, now)
+    assert provider.await_count == int(decision not in ("budget", "quiet"))
+    assert "Synthetic private" not in str(provider.await_args_list)
+    with db.transaction(conn, cfg) as c:
+        rows = c.execute("SELECT * FROM proactive_runs").fetchall()
+        assert len(rows) == 1
+        assert rows[0]["result"] == {
+            "SILENT": "silent",
+            "ASK_QUESTION": "queued",
+            "NEXT_BRIEFING": "deferred",
+            "budget": "budget",
+            "quiet": "suppressed",
+        }.get(decision, "unavailable")
+        out = c.execute("SELECT * FROM outbox").fetchall()
+        assert len(out) == int(decision == "ASK_QUESTION")
+        if out:
+            assert proactive.valid(c, cfg, out[0], now)
+            activities.remember(c, ":quiet_date", str(now.date()))
+            assert not proactive.valid(c, cfg, out[0], now)
+        if decision == "NEXT_BRIEFING":
+            assert "interruptions" in checkin.deferred(c, cfg, now.date())

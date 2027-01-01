@@ -215,6 +215,10 @@ def valid(c, cfg, row, now, *, rebuild=False):
     if not turn or turn["occurred"].astimezone(cfg.zone).date() != day:
         return False
     state = turn["subject"]
+    if state.get("checkin"):
+        from . import checkin
+
+        return checkin.valid(c, cfg, now, state)
     if name == "mail":
         from . import email_alerts
 

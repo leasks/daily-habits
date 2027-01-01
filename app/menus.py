@@ -242,6 +242,11 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "checkin":
+        if value == "dismiss":
+            activities.remember(c, ":dismiss." + old["checkin"], str(day))
+        state.update(checkin_feedback=value)
+        return "Thanks. I’ve recorded that feedback."
     if key == "profilechange":
         from . import profile
 

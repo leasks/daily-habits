@@ -74,7 +74,9 @@ def render(c, cfg, now, name, state, save=False):
             and not holidays.active(c, day)["away"]
             and name == "evening"
         ):
-            from . import followthrough
+            from . import checkin, followthrough
+
+            body += checkin.deferred(c, cfg, day)
 
             associations = list(followthrough.pairs(c, cfg, day))
             confirmed = {

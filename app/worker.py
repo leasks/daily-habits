@@ -391,6 +391,8 @@ async def process(conn, bot):
 async def synthesise(conn, cfg, row):
     ref = row["turn_ref"]
     name = ref.split(":")[1]
+    if ref.startswith("job:attention:checkin:"):
+        return
     if name == "board":
         with db.transaction(conn, cfg) as c:
             turn = c.execute(
