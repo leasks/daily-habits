@@ -105,7 +105,7 @@ def listing(c, day):
 
 def ideas(c, incubator=False):
     return c.execute(
-        """SELECT i.id,i.original,i.stage,i.assessment,i.notes,p.name FROM ideas i LEFT JOIN projects p ON p.id=i.project_id
+        """SELECT i.id,i.revision,i.original,i.stage,i.assessment,i.notes,p.name FROM ideas i LEFT JOIN projects p ON p.id=i.project_id
     WHERE (NOT %s OR i.project_id IS NULL) AND i.stage!='archived'
     ORDER BY (i.stage='parked'),i.updated_at DESC,i.id DESC LIMIT 25""",
         (incubator,),

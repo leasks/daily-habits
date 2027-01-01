@@ -16,6 +16,7 @@ from . import (
     diagnostic_capture,
     engineering,
     intelligence,
+    job_health,
     jobs,
     memory,
     menus,
@@ -381,7 +382,7 @@ async def synthesise(conn, cfg, row):
             )
             c.execute("UPDATE outbox SET body=%s WHERE id=%s", (body, row["id"]))
         row["body"] = body
-        return
+        return True
     role = "proactive" if name == "attention" else "review"
     if role == "proactive" and not cfg.proactive_daily_cap:
         return
@@ -396,6 +397,11 @@ async def synthesise(conn, cfg, row):
     with db.transaction(conn, cfg) as c:
         from . import holidays
 
+        if c.execute(
+            "SELECT 1 FROM conversation_turns WHERE ref=%s AND subject ? 'reduced'",
+            (ref,),
+        ).fetchone():
+            return
         if (
             role == "proactive"
             and c.execute(
@@ -454,13 +460,31 @@ async def synthesise(conn, cfg, row):
         )
         c.execute("UPDATE outbox SET body=%s WHERE id=%s", (body, row["id"]))
     row["body"] = body
+    return True
 
 
 def current_job(conn, cfg, row):
     with db.transaction(conn, cfg) as c:
         c.execute("SELECT pg_advisory_xact_lock(817361)")
-        if proactive.valid(c, cfg, row, datetime.now(UTC), rebuild=True):
+        now = datetime.now(UTC)
+        name = row["turn_ref"].split(":")[1]
+        if name not in (
+            *job_health.BRIEFS,
+            "review",
+            "remind",
+            "mail",
+            "health",
+            "attention",
+        ):
+            name = "unknown"
+        if job_health.attempt(
+            c,
+            now,
+            "validate." + name,
+            lambda: proactive.valid(c, cfg, row, now, rebuild=True),
+        ):
             return True
+        job_health.receipt(c, row["turn_ref"], "rejected at validation", now)
         if row["turn_ref"].startswith("job:board:") and not row["attempts"]:
             # First validation failed before any Telegram send. Keep the meeting
             # for manual review, but give back its daily allowance.
@@ -559,7 +583,23 @@ async def deliver(conn, bot, stats=None):
         if not current_job(conn, bot.cfg, row):
             return True
         if not row["attempts"]:
-            await synthesise(conn, bot.cfg, row)
+            try:
+                enriched = await synthesise(conn, bot.cfg, row)
+            except Exception as exc:
+                with db.transaction(conn, bot.cfg) as c:
+                    job_health.failure(c, datetime.now(UTC), "enrich-ai", exc)
+                    # Re-read committed content. Never send partial model output.
+                    stored = c.execute(
+                        "SELECT body FROM outbox WHERE id=%s AND sent_at IS NULL",
+                        (row["id"],),
+                    ).fetchone()
+                    if not stored:
+                        return True
+                    row["body"] = stored["body"]
+            else:
+                if enriched:
+                    with db.transaction(conn, bot.cfg) as c:
+                        job_health.recovered(c, "enrich-ai")
             if not current_job(conn, bot.cfg, row):
                 return True
     part, remaining = telegram.next_message(row["body"])
@@ -590,6 +630,11 @@ async def deliver(conn, bot, stats=None):
         else:
             sent = await bot.call("sendMessage", **kwargs)
     except Exception as exc:
+        if row["attempts"] >= 4 and (row["turn_ref"] or "").startswith("job:"):
+            with db.transaction(conn, bot.cfg) as c:
+                job_health.receipt(
+                    c, row["turn_ref"], "failed delivery", datetime.now(UTC)
+                )
         log.warning(
             "Reply deferred (%s) delivery_seconds=%.3f",
             type(exc).__name__,
@@ -627,6 +672,9 @@ async def deliver(conn, bot, stats=None):
             else:
                 if (row["turn_ref"] or "").startswith("job:"):
                     proactive.delivered(c, row["turn_ref"], datetime.now(UTC))
+                    job_health.receipt(
+                        c, row["turn_ref"], "delivered", datetime.now(UTC)
+                    )
                     turn = c.execute(
                         "SELECT subject FROM conversation_turns WHERE ref=%s",
                         (row["turn_ref"],),
@@ -669,6 +717,11 @@ async def session(conn, bot, stop):
         while True:
             if monotonic() >= next_cleanup:
                 diagnostic_capture.cleanup()
+                try:
+                    with db.transaction(conn, bot.cfg) as c:
+                        job_health.watchdog(c, bot.cfg, datetime.now(UTC))
+                except Exception:
+                    log.warning("Scheduler heartbeat check unavailable")
                 next_cleanup = monotonic() + 60
             busy = await process(conn, bot)
             await deliver(conn, bot, stats)
