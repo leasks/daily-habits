@@ -151,8 +151,8 @@ def pin(target):
     sha = output("git", "rev-parse", "FETCH_HEAD^{commit}")
     metadata = output("git", "show", sha + ":app/version.py").splitlines()
     require(
-        'VERSION = "0.15.1"' in metadata and "SCHEMA = 22" in metadata,
-        "Expected an Aurora 0.15.1 release",
+        'VERSION = "0.15.2"' in metadata and "SCHEMA = 22" in metadata,
+        "Expected an Aurora 0.15.2 release",
     )
     return sha
 
@@ -165,7 +165,7 @@ def plan(command, target):
     )
     sha = pin(target)
     installed = version()
-    print("Installed", installed, "\nProposed", sha, "0.15.1 · schema 22")
+    print("Installed", installed, "\nProposed", sha, "0.15.2 · schema 22")
     previous = installed.split()[0]
     if re.fullmatch("[a-f0-9]{40}", previous):
         run("git", "diff", "--stat", previous, sha)
@@ -173,8 +173,13 @@ def plan(command, target):
         run("git", "show", "--stat", "--oneline", sha)
     if command == "check-update":
         return
-    with tempfile.TemporaryDirectory(prefix="aurora-") as tmp:
-        root = Path(tmp)
+    # Imported only in the unprivileged planner, including under python -I.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_workspace import full_gate, workspace
+
+    with workspace() as area:
+        root = Path(tempfile.mkdtemp(dir=area, prefix="extract-")) / "candidate"
+        root.mkdir()
         archive = subprocess.check_output(["git", "archive", "--format=tar", sha])
         import io
         import tarfile
@@ -236,6 +241,8 @@ def plan(command, target):
                 "app/dispatch_eval.py",
                 "app/friction.py",
                 "app/portfolio.py",
+                "app/job_health.py",
+                "scripts/test_workspace.py",
                 "app/idea_review.py",
                 "app/incidents.py",
                 "sql/migrations/018_reviews.sql",
@@ -285,7 +292,7 @@ def plan(command, target):
             )
         (root / ".venv").symlink_to(Path.cwd() / ".venv", target_is_directory=True)
         run(".venv/bin/python", "-m", "pip", "check", cwd=root)
-        run("make", "test", cwd=root)
+        full_gate(area, root)
         require(fingerprint == digest(files(root)), "Candidate changed in tests")
         if command == "upgrade-plan":
             print(
@@ -633,7 +640,7 @@ def apply(args):
             files(candidate)["requirements.txt"] == before["requirements.txt"],
             "Dependencies changed",
         )
-        label = sha + " 0.15.1"
+        label = sha + " 0.15.2"
     else:
         candidate = STORE / (STORE / "previous").read_text().strip()
         require(
@@ -677,7 +684,7 @@ if __name__ == "__main__":
         action = sys.argv[1]
         if action == "version":
             print(
-                "Aurora 0.15.1 · source",
+                "Aurora 0.15.2 · source",
                 output("git", "rev-parse", "--short", "HEAD")
                 if Path(".git").exists()
                 else "installed files",

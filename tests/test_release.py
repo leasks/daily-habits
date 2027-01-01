@@ -80,7 +80,9 @@ def test_real_git_dry_run(tmp_path, monkeypatch, capsys):
     # Exercise fetch and archive using only a local fixture origin.
     repo = tmp_path / "repository"
     release.copy_release(Path.cwd(), repo)
-    (repo / "Makefile").write_text("test:\n\ttest ! -e secret.env\n")
+    (repo / "Makefile").write_text(
+        'test:\n\ttest ! -e secret.env\n\ttest "$$PWD" = "$$AURORA_TEST_RUN"/extract-*/candidate\n'
+    )
     (repo / ".gitignore").write_text(".venv\n*.env\n")
     (repo / ".venv").symlink_to(Path.cwd() / ".venv")
     (repo / "secret.env").write_text("ignored")
@@ -185,6 +187,7 @@ def test_release_health_for_compatible_snapshot(
         "0.13.3",
         "0.14.0",
         "0.15.0",
+        "0.15.1",
     ],
 )
 def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
@@ -193,7 +196,9 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
     live = tmp_path / "live"
     release.copy_release(root, live)
     schema = (
-        21
+        22
+        if base == "0.15.1"
+        else 21
         if base == "0.15.0"
         else 20
         if base in ("0.13.0", "0.13.1", "0.13.2", "0.13.3", "0.14.0")
@@ -256,7 +261,7 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
                 assert release.files(live) == prior
         release.apply(args)
         assert release.files(live) == release.files(root)
-        assert release.version().split()[1] == "0.15.1"
+        assert release.version().split()[1] == "0.15.2"
         monkeypatch.setattr(release, "checks", lambda _: 22)
         release.apply([])
         assert prior == release.files(live)

@@ -7,8 +7,8 @@ umask 077
 dir=/var/backups/aurora
 db=aurora
 if [[ ${1:-} == --fixture ]]; then
- [[ -n ${AURORA_FIXTURE:-} && $PGHOST == "$AURORA_FIXTURE" && $PGDATABASE == aurora_test ]] || fail 'No fixture'
- dir="$PGHOST"
+ [[ -n ${AURORA_FIXTURE:-} && $PGHOST == /tmp/aurora-s-* && $PGDATABASE == aurora_test && $PGPORT == 55741 && $(psql -XAt -c "SHOW data_directory") == "$AURORA_FIXTURE/cluster" ]] || fail 'No fixture'
+ dir="$AURORA_FIXTURE"
  db=aurora_test
 else
  export PGHOST=/var/run/postgresql PGPORT=5432 PGUSER=postgres

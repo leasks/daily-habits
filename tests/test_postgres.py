@@ -243,7 +243,7 @@ def test_backup_restore(conn, tmp_path):
         )
         jobs.tick(c, settings(), now)
     subprocess.run(["scripts/backup.sh", "--fixture"], check=True)
-    backup = next(Path(os.environ["PGHOST"]).glob("aurora-*.dump"))
+    backup = next(Path(os.environ["AURORA_FIXTURE"]).glob("aurora-*.dump"))
     assert backup.stat().st_mode & 0o077 == 0
     assert subprocess.run(["scripts/restore.sh", backup], check=False).returncode != 0
     output = subprocess.check_output(
@@ -367,7 +367,7 @@ def test_raw_retention(conn):
 
 def test_backup_failure_keeps_previous(conn, tmp_path):
     subprocess.run(["scripts/backup.sh", "--fixture"], check=True)
-    files = list(Path(os.environ["PGHOST"]).glob("aurora-*.dump"))
+    files = list(Path(os.environ["AURORA_FIXTURE"]).glob("aurora-*.dump"))
     fake = tmp_path / "pg_dump"
     fake.write_text("#!/bin/sh\nexit 1\n")
     fake.chmod(0o700)
@@ -408,9 +408,23 @@ async def test_estimated_cost_and_cap(conn, monkeypatch):
         await ai.request(conn, settings, "note:11", text="Second idea")
 
 
-def test_legacy_transfer(conn, tmp_path):
+def includes(sql):
+    # A candidate workspace can contain spaces. Quote each psql filename.
+    prefix = str(Path("sql").resolve()).replace("'", "''")
+    return "\n".join(
+        f"\\ir '{prefix}/{line[4:]}'" if line.startswith("\\ir ") else line
+        for line in sql.split("\n")
+    )
+
+
+def create_database(request, name):
+    subprocess.run(["createdb", name], check=True)
+    request.addfinalizer(lambda: subprocess.run(["dropdb", name], check=True))
+
+
+def test_legacy_transfer(conn, tmp_path, request):
     archive = tmp_path / "legacy.dump"
-    subprocess.run(["createdb", "daily_habits_legacy"], check=True)
+    create_database(request, "daily_habits_legacy")
     psql(
         "-d",
         "daily_habits_legacy",
@@ -528,7 +542,7 @@ async def test_long_coaching_delivery_resumes_after_failure(conn, monkeypatch):
         ("The second one.", "which"),
         ("Actually yesterday.", "which"),
         ("Can you expand on that?", "which"),
-        ("/version", "0.15.1"),
+        ("/version", "0.15.2"),
         ("/mode", "balanced"),
         ("/status", "configured" if cfg.daily_budget else "disabled"),
     ],
@@ -676,18 +690,15 @@ async def test_advice_contract(conn, monkeypatch):
         assert not activities.history(c, day, cfg)
 
 
-def test_week_one_upgrade(conn, tmp_path):
-    subprocess.run(["createdb", "week_one"], check=True)
+def test_week_one_upgrade(conn, tmp_path, request):
+    create_database(request, "week_one")
     script = Path("sql/migrate.sql").read_text()
     previous = script.split(
         "SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=8)"
     )[0]
     # Resolve the unchanged Week 1 includes relative to the fixture migration.
     file = tmp_path / "previous.sql"
-    file.write_text(
-        previous.replace("\\ir ", "\\ir " + str(Path("sql").resolve()) + "/")
-        + "COMMIT;"
-    )
+    file.write_text(includes(previous) + "COMMIT;")
     psql(
         "-d",
         "week_one",
@@ -806,17 +817,15 @@ def test_concurrent_calendar_import_allocates_once(conn):
         )
 
 
-def test_day_two_upgrade(conn, tmp_path):
-    subprocess.run(["createdb", "day_two"], check=True)
+def test_day_two_upgrade(conn, tmp_path, request):
+    create_database(request, "day_two")
     script = (
         Path("sql/migrate.sql")
         .read_text()
         .split("SELECT NOT EXISTS (SELECT FROM aurora_versions WHERE version=9)")[0]
     )
     previous = tmp_path / "daytwo.sql"
-    previous.write_text(
-        script.replace("\\ir ", "\\ir " + str(Path("sql").resolve()) + "/") + "COMMIT;"
-    )
+    previous.write_text(includes(script) + "COMMIT;")
     psql(
         "-d",
         "day_two",
@@ -915,8 +924,8 @@ def test_passive_rls(conn, table):
         ("day_fifteen", 22),
     ],
 )
-def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
-    subprocess.run(["createdb", db_name], check=True)
+def test_upgrade_to_day_five(conn, tmp_path, db_name, version, request):
+    create_database(request, db_name)
     base = (
         Path("sql/migrate.sql")
         .read_text()
@@ -925,9 +934,7 @@ def test_upgrade_to_day_five(conn, tmp_path, db_name, version):
         )[0]
     )
     old = tmp_path / f"{db_name}.sql"
-    old.write_text(
-        base.replace("\\ir ", "\\ir " + str(Path("sql").resolve()) + "/") + "COMMIT;"
-    )
+    old.write_text(includes(base) + "COMMIT;")
     psql(
         "-d",
         db_name,
