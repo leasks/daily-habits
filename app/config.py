@@ -22,6 +22,9 @@ class Settings(BaseModel):
     builder_max_runtime_minutes: int = Field(default=30, ge=1, le=60)
     preferred_name: str = Field(default="Stephen", max_length=50)
     cos_dispatch_mode: Literal["legacy", "tools"] = "legacy"
+    privacy_mode: Literal["strict", "balanced", "trusted"] = "strict"
+    privacy_allow_one_time_override: bool = True
+    privacy_override_timeout_minutes: int = Field(default=10, ge=1, le=120)
     cos_project_labels: str = ""
     engineering_profile_enabled: bool = False
     cos_objective_context: bool = False

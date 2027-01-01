@@ -242,6 +242,10 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "privacy":
+        from . import privacy
+
+        return privacy.callback(c, cfg, old, state, value)
     if key == "objective":
         from . import objectives
 

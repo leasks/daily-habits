@@ -944,6 +944,7 @@ class Outcome:
     check_ref: str = ""
     check_failure: str = ""
     plan: object | None = None
+    once: bool = False
     budget_limit: str = ""
 
     def verdict(self, op):
@@ -1005,8 +1006,10 @@ def pending(c, ref, cfg=None):
     return row
 
 
-async def interpret(conn, cfg, text, stamp, ref, source, reply):
-    from . import dispatch, specialists
+async def interpret(
+    conn, cfg, text, stamp, ref, source, reply, *, once=None, imported=False
+):
+    from . import dispatch, privacy, specialists
 
     text = text.strip()
     with db.transaction(conn, cfg) as c:
@@ -1014,7 +1017,26 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             "SELECT 1 FROM conversation_turns WHERE ref=%s", (str(ref),)
         ).fetchone():
             return None
+        if privacy.command(text) or memory.pref(c, "privacy_hold"):
+            return None
         old, subject_hash = previous(c, cfg, stamp, reply)
+        level = privacy.mode(c, cfg)
+        relaxed = (
+            cfg.cos_dispatch_mode == "tools"
+            and not imported
+            and restricted(text)
+            and privacy.eligible(text, level)
+        )
+        if once or (
+            level != "strict"
+            and dispatch.protected(old)
+            and not reply
+            and cfg.cos_dispatch_mode == "tools"
+        ):
+            old = {}
+            isolate_input = True
+        else:
+            isolate_input = False
         retry = re.fullmatch(r"/interpret (\d{1,18}) retry", text)
         if retry:
             turn = pending(c, retry[1], cfg)
@@ -1046,7 +1068,8 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             subject_hash=subject_hash,
             scope=reasoning.shared_scope(c, cfg, authorisation.today(cfg)),
         )
-        text = minimise(text)
+        if not (relaxed or once):
+            text = minimise(text)
         result.minimised = text != result.message
         result.message = text
         labels, projects = options(cfg)
@@ -1059,6 +1082,7 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             and not reply
             and dispatch.standalone(text)
         )
+        isolated = isolated or isolate_input
         if isolated:
             old = {}
         if use_tools:
@@ -1068,7 +1092,10 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             or old.get("work_day")
             or old.get("work_prompt")
             or old.get("mail_ids")
+            or imported
+            or privacy.HARD.search(text)
             or restricted(text)
+            and not (relaxed or once)
             or any(restricted(label) for label in labels)
         ):
             result.reason = "private"
@@ -1127,12 +1154,19 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
                     k for k in specialists.REGISTRY if specialists.enabled(cfg, k)
                 ],
             )
+            if once:
+                packet = {k: packet[k] for k in ("input", "local_time", "timezone")}
+                packet["previous"] = {"advisers": []}
+                result.once = True
         else:
             schema = contract(labels, projects)
 
     def current(c):
         return (
             intelligence.mode(c, cfg) == "ai_first"
+            and privacy.mode(c, cfg) == level
+            and not memory.pref(c, "privacy_hold")
+            and (not once or privacy.original(c, cfg, once) == text)
             and options(cfg) == (labels, projects)
             and previous(c, cfg, stamp, reply)[1] == result.subject_hash
             and (not old.get("versions") or buttons.current(c, old))

@@ -1116,10 +1116,14 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         if out.reason == "private":
             state["restricted"] = True
             state["execution"] = "privacy block"
+            from . import privacy
+
             if s.restricted(out.message):
                 local = objectives.private_activity(c, cfg, out, ref, state)
                 if local:
                     return local
+                if not out.once and (prompt := privacy.offer(c, cfg, out, ref, state)):
+                    return prompt
                 return "This message contains protected material. Use /log for private activity or check /inbox or /followups locally."
             buttons.add(state, ("New topic", "fresh topic"))
             return "I’ve kept this private. Use /new to start a fresh topic."
@@ -1157,6 +1161,15 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         and not buttons.current(c, old)
     ):
         return "The selection has changed. Please choose it again."
+    if out.once:
+        state.update(_reason="private", restricted=True)
+        if len(plan.calls) != 1 or plan.calls[0][0] not in (
+            "commitment",
+            "log_activity",
+        ):
+            return (
+                "That action needs a separate instruction. I only checked this message."
+            )
     lines = []
     if plan.calls and plan.calls[-1][0] == "capture_idea" and len(plan.calls) > 1:
         op = plan.calls[-1][1].operations[0]
@@ -1419,6 +1432,11 @@ def apply(c, cfg, out, ref, now, reply, state, old):
 
 
 def fresh(c, state):
+    from . import privacy
+    from .activities import remember
+
+    remember(c, ":privacy_hold", "")
+    privacy.clear(c)
     c.execute(
         "UPDATE conversation_turns SET subject=subject-'idea_offer'-'ui' WHERE subject ? 'idea_offer'"
     )

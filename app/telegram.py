@@ -122,9 +122,23 @@ def ingest(c, updates, cfg, poll=True):
         if not isinstance(u, dict) or type(u.get("update_id")) is not int:
             continue
         uid = u["update_id"]
-        payload = allowed(u, cfg)
+        if "edited_message" in u and allowed({"message": u["edited_message"]}, cfg):
+            mid = u["edited_message"].get("message_id")
+            if type(mid) is int:
+                c.execute(
+                    """UPDATE personal_logs SET payload=payload || '{"edited":true}' WHERE payload->>'incoming'=%s""",
+                    (str(mid),),
+                )
+            payload = None
+        else:
+            payload = allowed(u, cfg)
         if payload:
             msg = u.get("message", {}) if "callback" not in payload else {}
+            if any(
+                k in msg
+                for k in ("forward_origin", "forward_date", "via_bot", "external_reply")
+            ):
+                payload["imported"] = True
             for key, value in [
                 ("incoming", msg.get("message_id")),
                 (
