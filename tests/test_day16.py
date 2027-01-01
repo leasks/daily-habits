@@ -545,3 +545,249 @@ def test_settings(monkeypatch):
     monkeypatch.setenv("COS_PROACTIVE_AI_TIMES", "09:00,12:00,16:00")
     with pytest.raises(ValueError):
         Settings.load()
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["strength", "ideas", "work leave", "full leave", "protected", "limit", "dismiss"],
+)
+async def test_assessment_matrix(conn, provider, case):
+    from datetime import UTC, datetime, timedelta
+    from decimal import Decimal
+
+    from test_objectives import create, proposal
+    from test_patch151 import insert
+    from test_semantic import mock
+
+    from app import activities, checkin, memory, portfolio
+    from app.demo import fixture
+
+    cfg = CFG.model_copy(
+        update={
+            "cos_proactive_ai_enabled": True,
+            "proactive_daily_cap": Decimal("0.10"),
+            "daily_notification_limit": 8,
+            "proactive_mode": "proactive",
+            "cos_objective_context": True,
+            "portfolio_attention": True,
+            "project_interruptions": True,
+        }
+    )
+    now = datetime(2026, 12, 31, 11, 30, tzinfo=UTC)
+    day = now.date()
+    with db.transaction(conn, cfg) as c:
+        if case == "ideas":
+            portfolio.register(c, "Orchid", day, {})
+            for n in (1, 2):
+                portfolio.capture(c, n, "text", f"Hidden idea {n}", {}, 1)
+        else:
+            create(
+                c,
+                proposal(
+                    "Private routine",
+                    "goal",
+                    measure="frequency",
+                    threshold=2,
+                    evidence="strength",
+                    adviser="fitness",
+                ),
+                day,
+            )
+            c.execute("UPDATE knowledge SET shareable=true WHERE kind='goal'")
+            insert(c, 1, day=day)
+        if case.endswith("leave"):
+            c.execute(
+                "INSERT INTO holidays(user_id,first_day,return_day,full_mode,release_hours,late,pause_builder) VALUES(aurora_uid(),%s,%s,%s,true,false,true)",
+                (day, day + timedelta(days=1), case == "full leave"),
+            )
+        if case == "protected":
+            memory.store(c, "boundary", "Every day morning with family", day)
+        if case == "limit":
+            c.execute(
+                "INSERT INTO scheduled_job_runs(user_id,job,day) VALUES(aurora_uid(),'job:attention:1',%s),(aurora_uid(),'job:attention:2',%s)",
+                (day, day),
+            )
+        if case == "dismiss":
+            activities.remember(c, ":dismiss.strength", str(day))
+    provider.return_value = mock(
+        {
+            "decision": "PROPOSE_ADVISER_REVIEW"
+            if case == "ideas"
+            else "SUGGEST_ACTION",
+            "subject": "ideas" if case == "ideas" else "strength",
+        }
+    )
+    await checkin.assess(conn, cfg, now)
+    with fixture() as restarted:
+        await checkin.assess(restarted, cfg, now)
+    with db.transaction(conn, cfg) as c:
+        rows = c.execute("SELECT body FROM outbox").fetchall()
+        if case not in ("strength", "ideas"):
+            assert not rows
+            provider.assert_not_awaited()
+        else:
+            assert len(rows) == 1 and provider.await_count == 1
+            assert ("Engineering" if case == "ideas" else "1 of 2") in rows[0]["body"]
+            assert not c.execute("SELECT 1 FROM engineering_jobs").fetchall()
+            packet = provider.await_args.kwargs["json"]["input"]
+            assert (
+                "Orchid" not in packet
+                and "Private routine" not in packet
+                and "Hidden" not in packet
+            )
+
+
+async def test_fresh_process_profile(conn, provider):
+    import asyncio
+    import subprocess
+    import sys
+
+    provider.return_value = choose(
+        {
+            "command": "adviser_memory",
+            "adviser": "fitness",
+            "field": "equipment",
+            "choice": "replace",
+            "quote": EQUIPMENT,
+        }
+    )
+    await turn(conn, CFG, 1, "Remember " + EQUIPMENT)
+    await press(conn, 1)
+    result = await asyncio.to_thread(
+        subprocess.run,
+        [
+            sys.executable,
+            "-c",
+            """from app import db,profile
+from app.demo import fixture
+from app.config import Settings
+from datetime import date
+with fixture() as conn,db.transaction(conn,Settings(telegram_user_id=1001)) as c:
+    print(profile.approved(c,date.today(),['fitness']))
+""",
+        ],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    assert EQUIPMENT in result.stdout
+    await turn(conn, CFG, 5, "Stop sharing my fitness information with AI.")
+    from test_intelligence import DAY
+
+    from app import profile
+
+    with db.transaction(conn, CFG) as c:
+        assert not profile.approved(c, DAY, ["fitness"])
+
+
+async def test_revoked_proposal(conn, provider):
+    from test_intelligence import DAY
+
+    from app import memory, profile
+
+    provider.return_value = choose(
+        {
+            "command": "adviser_memory",
+            "adviser": "fitness",
+            "field": "equipment",
+            "choice": "replace",
+            "quote": EQUIPMENT,
+        }
+    )
+    await turn(conn, CFG, 1, "Remember " + EQUIPMENT)
+    with db.transaction(conn, CFG) as c:
+        memory.store(c, "profile.fitness.equipment", "Changed list", DAY)
+    assert "changed" in await press(conn, 1)
+    with db.transaction(conn, CFG) as c:
+        assert not profile.approved(c, DAY, ["fitness"])
+
+
+async def test_cancel_override(conn, provider):
+    await turn(conn, CFG, 1, LEAVE)
+    with db.transaction(conn, CFG) as c:
+        nonce = c.execute(
+            "SELECT subject->'ui'->>'nonce' n FROM conversation_turns WHERE ref='1'"
+        ).fetchone()["n"]
+    await turn(conn, CFG, 2, "/new")
+    with db.transaction(conn, CFG) as c:
+        from app import authorisation, menus
+
+        assert not menus.callback(
+            c,
+            {"callback": f"au:{nonce}:0", "message_id": 101},
+            authorisation.now(),
+            CFG,
+            3,
+            {},
+        )
+    provider.assert_not_awaited()
+
+
+async def test_feedback_recurrence(conn, provider):
+    from test_intelligence import DAY
+
+    from app import portfolio
+
+    with db.transaction(conn, CFG) as c:
+        portfolio.register(c, "Aurora", DAY, {})
+    for n in (1, 5):
+        await turn(conn, CFG, n, "/log Spent 30 minutes gardening")
+        provider.return_value = choose(
+            {"command": "response_feedback", "choice": "category"}
+        )
+        response = await turn(conn, CFG, n + 1, "You selected the wrong category")
+        if n == 1:
+            assert "Captured" in await press(conn, 2)
+        else:
+            assert "2 recent" in response and "Already on" in response
+    with db.transaction(conn, CFG) as c:
+        assert len(c.execute("SELECT id FROM ideas").fetchall()) == 1
+
+
+async def test_approval_cannot_execute_idea(conn, provider):
+    from test_dispatch import capture
+    from test_intelligence import DAY
+
+    from app import portfolio
+
+    with db.transaction(conn, CFG) as c:
+        portfolio.register(c, "Aurora", DAY, {})
+    msg = await turn(conn, CFG, 1, "Save an Aurora idea about leave at work")
+    assert "Kept local" in msg
+    provider.side_effect = [choose(capture("leave at work", "Aurora")), verified()]
+    assert "separate instruction" in await press(conn, 1)
+    assert provider.await_count == 1
+    with db.transaction(conn, CFG) as c:
+        assert not c.execute("SELECT 1 FROM ideas").fetchall()
+        assert not c.execute("SELECT 1 FROM engineering_jobs").fetchall()
+
+
+async def test_edit_during_selection(conn, provider):
+    from test_dispatch import activity, log
+
+    text = "Spent 20 minutes planning leave at work"
+
+    async def edit(*args, **kwargs):
+        with db.transaction(conn, CFG) as c:
+            telegram.ingest(
+                c,
+                [
+                    {
+                        "update_id": 6,
+                        "edited_message": {
+                            "message_id": 1,
+                            "chat": {"type": "private", "id": 1001},
+                            "from": {"id": 1001},
+                            "text": "Edited",
+                        },
+                    }
+                ],
+                CFG,
+            )
+        return choose(log(activity(text)))
+
+    provider.side_effect = edit
+    assert "Kept local" in await turn(conn, CFG, 1, text)
+    assert "No action" in await press(conn, 1)
+    with db.transaction(conn, CFG) as c:
+        assert not c.execute("SELECT 1 FROM activities").fetchall()

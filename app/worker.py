@@ -251,6 +251,24 @@ async def process(conn, bot):
             else None
         )
         with db.transaction(conn, cfg) as c:
+            if "once" in payload:
+                c.execute("SELECT pg_advisory_xact_lock(817361)")
+                active = c.execute(
+                    "SELECT payload FROM personal_logs WHERE update_id=%s AND NOT processed FOR UPDATE",
+                    (ref,),
+                ).fetchone()
+                if not active:
+                    return True
+                if (
+                    active["payload"] != payload
+                    or not interpretation
+                    or not interpretation.once
+                    or privacy.original(c, cfg, payload["once"]) != text
+                ):
+                    finish_message(
+                        c, ref, "Approval expired or changed. No action taken.", cfg
+                    )
+                    return True
             reply = (
                 handle(
                     c,

@@ -1178,7 +1178,10 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
         plan.missing = raw["operations"][0].get("missing", "")
         for _, pick, rows in plan.calls:
             out.decision, out.rows = pick, rows
-            if pick.operations:
+            if pick.operations and (
+                not out.once
+                or (len(plan.calls) == 1 and plan.calls[0][0] == "commitment")
+            ):
                 await s.check_effects(conn, cfg, ref, out, packet, current)
         out.reason = "generated"
     except ai.Deferred as exc:
