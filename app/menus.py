@@ -242,6 +242,24 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key == "profilechange":
+        from . import profile
+
+        return profile.confirm(c, day, old, state, value)
+    if key == "ideadraft":
+        from . import portfolio
+
+        project, revision, quote, source, adviser = old["idea_draft"]
+        if value == "cancel":
+            return "Discarded the draft."
+        if value == "edit":
+            return "Send the revised idea with the project name."
+        if not c.execute(
+            "SELECT 1 FROM projects WHERE id=%s AND revision=%s AND state='active' FOR UPDATE",
+            (project, revision),
+        ).fetchone():
+            return "That project changed. Check /projects before saving."
+        return portfolio.capture(c, ref, source, quote, state, project, adviser)
     if key == "privacy":
         from . import privacy
 

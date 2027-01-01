@@ -225,6 +225,25 @@ def registry():
         )
 
     add(
+        "show_adviser_profile",
+        "Inspect what a specialist remembers",
+        "read",
+        objective,
+        adviser=s.Domain,
+    )
+    add(
+        "adviser_memory",
+        "Propose saving, appending, removing a list item or forgetting one specialist fact. Use replace for an initial list. Quote the exact complete fact including home location and all units. Never infer equipment.",
+        "confirm",
+        objective,
+        adviser=s.Domain,
+        field=Literal[
+            "equipment", "preference", "schedule", "programme", "constraint", "priority"
+        ],
+        choice=Literal["replace", "append", "remove", "forget"],
+        quote=str,
+    )
+    add(
         "objective_review",
         "Assess progress towards goals, on track, neglected, achievements and outstanding outcomes. Never use activity timeline for these questions.",
         "read",
@@ -497,6 +516,7 @@ estimate_policy is null unless explicitly requested, include means count estimat
 When pending_objective action define is present and there is no draft, interpret measurement answers as define_objective scope existing. Use empty quote for an implied prior target. Use complete_objective to narrow a pending completion. An unrelated topic must be handled independently.
 Use exact contiguous input excerpts for quote (content or target, empty for a displayed target), idea and duration_quote including modifiers. Use empty period unless an exact period is stated. Subject previous means displayed, none means explicit.
 For an outstanding idea_offer being redirected, capture_idea with empty quote saves the original. Use project CURRENT for a displayed project referenced indirectly. Otherwise project is a P reference or exact name from input, excluding 'project'. For capture_idea null requires explicit Incubator/unassigned. Use originating_activity only to link a related simultaneous log. Ask if unclear.
+Capture frustration alongside the activity in the same item, including leave interrupted and other applicable signals. Never invent duration, root cause or savings.
 For each item classify effort in context independently of duration precision. Use strength + gym + fitness for personally performed resistance work (presses, bands, push-ups, bodyweight or upper body workouts, including with a coach), run + run + fitness for personal runs. Approximate effort still counts. Use ongoing for unfinished work. Separate discussion, study, coaching others and spectator from performing. Use other for unrelated completed effort including recreational family play. Never log a plan, hypothetical, suggestion or negated action as performed. For corrections classify the corrected event. Use uncertain when participation is unclear.
 For a single log return relationships to supplied objectives by R reference. Default [] even when dates, words or categories overlap. Require concrete evidence of the same action or purpose. Never count preparation as performance. Use possible_completion and confirm only if completion is plausible. Give a brief rationale.
 Use related_goal only for a single log directly relevant to one of approved_goals, returning its G reference, otherwise null. This is a candidate link only. Group logs into one items list. Copy a short activity phrase from quote into label (no duration or instruction), or null. Account for every quantity, context for non-effort only. Use unplaced unless timing evidenced, basis unknown without duration. Set flags only with evidence. Select one activity plus one capture or goal achievement, or log plus outstanding, otherwise one command. For a log choose receipt "I’ve logged" or "Recorded", otherwise null. Catalogue (policy and purpose):"""
@@ -1061,6 +1081,7 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
                     f"semantic:{ref}" + (":repair" if attempt else ""),
                     text=data,
                     coach=coach,
+                    screened_owner=out.screened_owner,
                     contract=schema,
                     validate=validate,
                     authorise=current,
@@ -1229,6 +1250,13 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 return "I couldn’t verify the linked project and idea. Nothing saved. Which project should I use?"
     for name, pick, rows in plan.calls:
         day = now.astimezone(cfg.zone).date()
+        if name in ("adviser_memory", "show_adviser_profile"):
+            from . import profile
+
+            state["execution"] = (
+                "owner confirmation" if name == "adviser_memory" else "local retrieval"
+            )
+            return profile.propose(c, day, state, plan.objective, out.message)
         if name in ("objective_review", "objective_view"):
             state.update(tool=name, execution="local retrieval")
             return objectives.review(
@@ -1320,6 +1348,36 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                     "I couldn’t verify the activity link. The idea hasn’t been saved."
                 )
                 continue
+            if (
+                name == "capture_idea"
+                and out.verdict(op) == "confirm"
+                and op.project
+                and op.quote
+                and not op.originating_activity
+                and len(plan.calls) == 1
+                and s.authorised_quote(op, out.message)
+            ):
+                from . import privacy
+
+                project = portfolio.registered(c, op.project)
+                privacy.clear(c)
+                state.update(
+                    idea_draft=[
+                        project["id"],
+                        project["revision"],
+                        op.quote,
+                        out.source,
+                        op.adviser,
+                    ],
+                    execution="owner confirmation",
+                )
+                buttons.add(
+                    state,
+                    ("Save idea", "ideadraft save"),
+                    ("Edit", "ideadraft edit"),
+                    ("Cancel", "ideadraft cancel"),
+                )
+                return f"Save this idea to {project['name']}’s backlog? {op.quote}"
             if out.verdict(op) != "allow" and name in portfolio.KINDS:
                 lines.append(
                     "I couldn’t verify permission for that change. Nothing else was saved."
@@ -1429,7 +1487,11 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 ]
             if len(rows) == 1 and plan.related_goal:
                 state["candidate_goal"] = plan.related_goal
-            if len(plan.calls) > 1 or cfg.cos_acknowledgement_mode == "local":
+            if (
+                out.once
+                or len(plan.calls) > 1
+                or cfg.cos_acknowledgement_mode == "local"
+            ):
                 state.pop("ack", None)
             elif len(rows) == 1 and (rows[0].frustration or rows[0].project):
                 state["ack"] = "eligible"

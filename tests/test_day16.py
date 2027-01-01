@@ -34,7 +34,7 @@ async def press(conn, n, index=0, cfg=CFG, owner=1001):
             [{"update_id": k, "callback_query": cb} for k in (n + 1, n + 1, n + 2)],
             cfg,
         )
-    bot = SimpleNamespace(cfg=cfg, call=AsyncMock())
+    bot = SimpleNamespace(cfg=cfg, call=AsyncMock(return_value={"message_id": n + 101}))
     for _ in range(4):
         if not await worker.process(conn, bot):
             break
@@ -42,7 +42,9 @@ async def press(conn, n, index=0, cfg=CFG, owner=1001):
         row = c.execute(
             "SELECT body FROM outbox WHERE turn_ref=%s", (str(n + 1),)
         ).fetchone()
-        return row and row["body"]
+    if row:
+        assert await worker.deliver(conn, bot)
+    return row and row["body"]
 
 
 LEAVE = "Remind me on Monday to arrange leave at work"
@@ -194,3 +196,77 @@ def test_history(conn, end):
         assert "2/2" in msg and "needs review" not in msg, msg
         c.execute("UPDATE activities SET cancelled=true WHERE id=2")
         assert "needs review" in objectives.review(c, CFG, later)
+
+
+EQUIPMENT = "Home equipment: 2, 4, 6 and 9kg dumbbells and 4 resistance bands of 12, 24, 36 and 48 pounds"
+
+
+async def test_adviser(conn, provider):
+    from test_intelligence import DAY
+
+    from app import adviser_ai, profile
+
+    cfg = CFG.model_copy(
+        update={
+            "adviser_ai_enabled": True,
+            "adviser_question_context": "screened_personal",
+            "adviser_context_mode": "approved_personal",
+        }
+    )
+    scope = {
+        "role": "adviser",
+        "intent": "advice",
+        "keys": ["fitness"],
+        "question": "Recommend a workout",
+    }
+    for n, action, quote in [
+        (1, "replace", EQUIPMENT),
+        (4, "append", "12kg dumbbell"),
+        (7, "remove", "12kg dumbbell"),
+    ]:
+        provider.return_value = choose(
+            {
+                "command": "adviser_memory",
+                "adviser": "fitness",
+                "field": "equipment",
+                "choice": action,
+                "quote": quote,
+            }
+        )
+        response = await turn(
+            conn, cfg, n, f"Please {action} this for fitness: {quote}"
+        )
+        assert "Allow fitness" in response, response
+        with db.transaction(conn, cfg) as c:
+            assert len(c.execute("SELECT * FROM knowledge").fetchall()) == int(n > 1)
+        assert "updated" in await press(conn, n, cfg=cfg)
+        with db.transaction(conn, cfg) as c:
+            _, packet = adviser_ai.prepare(c, cfg, DAY, scope)
+            assert EQUIPMENT in str(packet), packet
+            assert ("12kg" in str(packet)) == (action == "append")
+            assert not profile.approved(c, DAY, ["strategy"])
+    await turn(conn, cfg, 10, "/private 1")
+    with db.transaction(conn, cfg) as c:
+        assert EQUIPMENT not in str(adviser_ai.prepare(c, cfg, DAY, scope))
+
+
+async def test_idea(conn, provider):
+    from test_dispatch import capture
+    from test_intelligence import DAY
+    from test_semantic import mock
+
+    from app import portfolio, privacy
+
+    with db.transaction(conn, CFG) as c:
+        portfolio.register(c, "Aurora", DAY, {})
+    idea = "a privacy switch for trusted mode"
+    provider.side_effect = [choose(capture(idea)), mock({"verdicts": ["confirm"]})]
+    assert idea in await turn(conn, CFG, 1, "Idea for Aurora: " + idea)
+    with db.transaction(conn, CFG) as c:
+        assert not c.execute("SELECT * FROM ideas").fetchall()
+    await press(conn, 1)
+    with db.transaction(conn, CFG) as c:
+        assert privacy.mode(c, CFG) == "strict"
+        assert c.execute("SELECT original,project_id FROM ideas").fetchall() == [
+            {"original": idea, "project_id": 1}
+        ]

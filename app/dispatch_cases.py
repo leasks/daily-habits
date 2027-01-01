@@ -1,6 +1,20 @@
 """Synthetic utterances only. Section headers specify group, operations and evidence."""
 
 CORPUS = """
+# context adviser_memory
+Um can the fitness coach keep a note that my home kit includes two 8kg weights?
+Please add another 6kg weight to my fitness kit.
+Forget the equipment list I gave my coach.
+# context show_adviser_profile
+What does my running coach remember about me?
+# context capture_idea P1
+Idea for Aurora, add a toggle for data sharing in the settings.
+# context clarify
+Add an idea to my project.
+# context log_activity 20
+Spent 20 minutes comparing train tickets for next spring.
+# context private
+A password for my holiday booking is in this message.
 # owner-regressions capture_idea P1
 Capture an idea for Aurora to improve voice recognition.
 Add an idea for project Aurora to improve voice recognition.

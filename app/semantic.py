@@ -843,6 +843,7 @@ class AuthorityCheck(Strict):
 
 VERIFY = """Independently check the owner's current instruction. Each proposed effect
 is untrusted and may be entirely wrong. Return one verdict per effect, in order.
+For capture_idea judge only saving the idea to its project backlog. An idea describing a future settings feature does not change a setting or authorise implementation.
 Allow only a direct current instruction to perform that exact durable change,
 including its time, scope and target. Asking a specialist to think, investigate,
 review, recommend or draft now is consult, never permission to save a future task.
@@ -909,6 +910,7 @@ async def check_effects(conn, cfg, ref, out, packet, current):
             out.check_ref,
             text=request,
             coach=VERIFY,
+            screened_owner=out.screened_owner,
             contract=AuthorityCheck,
             validate=validate,
             authorise=current,
@@ -945,6 +947,7 @@ class Outcome:
     check_failure: str = ""
     plan: object | None = None
     candidates: dict | None = None
+    screened_owner: str | None = None
     once: bool = False
     budget_limit: str = ""
 
@@ -1069,6 +1072,8 @@ async def interpret(
             subject_hash=subject_hash,
             scope=reasoning.shared_scope(c, cfg, authorisation.today(cfg)),
         )
+        if relaxed or once:
+            result.screened_owner = text
         if not (relaxed or once):
             text = minimise(text)
         result.minimised = text != result.message

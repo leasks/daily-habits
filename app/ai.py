@@ -200,6 +200,7 @@ async def request(
     validate=None,
     authorise=None,
     diagnostic_parent=None,
+    screened_owner=None,
 ):
     from time import monotonic
 
@@ -207,7 +208,31 @@ async def request(
 
     # Final text boundary, including queued calls and legacy cached context.
     if text and KIN.search(text):
-        raise Deferred("private")
+        from .privacy import eligible
+
+        if not (
+            ref.startswith("semantic:")
+            and authorise
+            and screened_owner
+            and eligible(screened_owner)
+            and json.loads(text).get("input") == screened_owner
+        ):
+            raise Deferred("private")
+
+        # The authority verifier may repeat exact current-message excerpts.
+        def check(value):
+            if isinstance(value, dict):
+                return all(check(v) for v in value.values())
+            if isinstance(value, list):
+                return all(check(v) for v in value)
+            return (
+                not isinstance(value, str)
+                or not KIN.search(value)
+                or value in screened_owner
+            )
+
+        if not check(json.loads(text)):
+            raise Deferred("private")
     if not cfg.openai_api_key or (audio and not cfg.voice_enabled):
         raise Deferred("disabled")
     role = "voice" if audio else ref.partition(":")[0]
