@@ -1,5 +1,7 @@
 # Backup and recovery
 
+In 0.15.2 run `make test-storage` before an isolated restore. Allow for the expanded archive, indexes and WAL. A data export rehearsal creates a second database and an operator-selected transfer file. The [workspace supervisor](TEST_WORKSPACE.md) covers the temporary cluster. Keep input archives and durable exports outside the workspace.
+
 The postgres account runs a nightly custom-format pg_dump at 03:10 Europe/London. Only this service has direct access to /var/backups/aurora. A lock prevents concurrent backups. Full archive decoding precedes atomic rename. Matching timestamped files older than the retention interval are pruned only after success, keeping at least the new and previous archive. The default is 14 days. Adjust RETENTION_DAYS in a systemd service override if needed. Check failures via journald. Archive readability alone cannot prove a successful restore.
 
 ## Exercise a backup
@@ -10,7 +12,7 @@ From the reviewed checkout, create a private copy under an ordinary trusted acco
 sudo -u postgres /opt/aurora/scripts/backup.sh
 sudo ls -lt /var/backups/aurora
 umask 077
-rehearsal=$(mktemp -d)
+rehearsal=$(mktemp -d "$HOME/aurora-recovery.XXXXXXXX")
 latest=$(sudo find /var/backups/aurora -maxdepth 1 -type f -name 'aurora-*.dump' | sort | tail -1)
 sudo cat "$latest" > "$rehearsal/backup.dump"
 scripts/restore.sh --trust-dump "$rehearsal/backup.dump"

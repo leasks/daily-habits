@@ -1,5 +1,11 @@
 # Aurora engineering memory
 
+## Day 15.2 engineering conventions
+
+Read [the 0.15.2 handover](DAY_FIFTEEN_TWO_HANDOVER.md), [workspace safeguards](docs/TEST_WORKSPACE.md) and [scheduler health](docs/SCHEDULER_HEALTH.md). Schema remains 22. Preserve the outer scheduling lock and owner transaction. Put optional writes in savepoints. Fault-test both Python and SQL errors, redaction, owner decisions, final validation and same-slot retries. Supply real revisions in projections.
+
+Run `make test-storage` first. Use `scripts/disposable.sh`, pytest tmp_path and the inherited private run for every database fixture, demo, dump and archive. Use short socket fixtures for AF_UNIX. Keep release planning under the same lock and storage guard before extraction. Never broaden stale cleanup to arbitrary temporary files or tune a live database. Preserve real concurrent, migration, backup and RLS tests. Use `make test-fast` only for iteration. Run `make test-profile`, record consumption, verify cleanup, and run the remote pinned upgrade-plan with its independent full suite. Keep the gate mandatory and run the ordinary-user source driver from the reviewed pin.
+
 Aurora is Stephen’s single-owner personal Chief of Staff. Return time, respect protected activities and minimise daily administration. The production machine is an Ubuntu Server Mac mini. This checkout is a development environment. Leave Aurora Ledger, live mailboxes, employer systems and production resources alone unless explicitly tasked.
 
 ## Map

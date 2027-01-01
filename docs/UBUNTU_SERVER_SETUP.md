@@ -1,5 +1,7 @@
 > Week 1 reference and fresh installation only. For an existing server start with [Day 2](../DAY_TWO_HANDOVER.md).
 
+For an existing installation use [0.15.2 upgrade and recovery](../DAY_FIFTEEN_TWO_HANDOVER.md). Run `make test-storage` from the new source checkout as the ordinary deployment user. Put large tests on a [private filesystem path](TEST_WORKSPACE.md) with adequate free space and inodes. Leave the operating system temporary directory and service environments unchanged.
+
 # Native Ubuntu Server
 
 Use an ordinary SSH administrator account and a reviewed local checkout. Target Ubuntu 24.04 LTS or newer with Python 3.11+, native systemd and a PostgreSQL 14+ cluster on port 5432. Check the actual release and architecture before proceeding. Unsupported Python or wheel availability on old hardware may require a newer supported Ubuntu release. Never install Python dependencies globally.

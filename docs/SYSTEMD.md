@@ -1,5 +1,7 @@
 # Services
 
+For 0.15.2 compare `systemctl is-active aurora-jobs.timer` with `sudo -u aurora make -s -C /opt/aurora jobs-report`. A running timer alone cannot establish that a tick committed. See [failure isolation and diagnosis](SCHEDULER_HEALTH.md). Existing installations retain their enabled units.
+
 Run from a reviewed checkout after deploy and bind. Stop the foreground worker first.
 
 ```bash
