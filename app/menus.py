@@ -254,8 +254,9 @@ def callback(c, payload, stamp, cfg, ref, state):
 
             return checkin.review(c, cfg, stamp, old, state)
         if value == "dismiss":
-            activities.remember(c, ":dismiss." + old["checkin"], str(day))
-        state.update(checkin_feedback=value)
+            for key in old.get("support") or [old["checkin"]]:
+                activities.remember(c, ":dismiss." + key, str(day))
+        state.update(checkin_feedback=value, feedback_refs=list(old.get("support", {})))
         return "Thanks. I’ve recorded that feedback."
     if key == "profilechange":
         from . import profile

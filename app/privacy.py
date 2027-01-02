@@ -53,8 +53,8 @@ def command(text):
 
 
 def clear(c):
-    c.execute("""UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'privacy_offer'-'privacy_mode'-'profile_draft'-'idea_draft'-'draft_info'
-    WHERE subject ?| array['privacy_offer','privacy_mode','profile_draft','idea_draft','link_choices','improvement','rating_target']""")
+    c.execute("""UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'privacy_offer'-'privacy_mode'-'profile_draft'-'idea_draft'-'draft_info'-'assessment_grants'
+    WHERE subject ?| array['assessment_grants','privacy_offer','privacy_mode','profile_draft','idea_draft','link_choices','improvement','rating_target']""")
     c.execute(
         """UPDATE personal_logs SET payload=payload-'once' || '{"cancelled_once":true}' WHERE NOT processed AND payload ? 'once'"""
     )
@@ -64,6 +64,10 @@ def invalidate_matching(c):
     from .activities import remember
 
     remember(c, ":matching_epoch", secrets.token_hex(12))
+    c.execute("DELETE FROM user_preferences WHERE key=':checkin.brief'")
+    c.execute(
+        "UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'assessment_grants' WHERE subject ? 'assessment_grants'"
+    )
     c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
     c.execute("""UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'link_choices'-'objective_pending'
       WHERE subject ? 'link_choices' OR (subject ? 'relationships' AND subject ? 'objective_pending')""")
@@ -73,6 +77,15 @@ def panel(c, cfg, state, arg):
     from .activities import remember
 
     state.update(_reason="private")
+    if arg == "assessment" or arg.startswith("assessment "):
+        from . import checkin_context
+
+        return checkin_context.panel(c, cfg, state, arg.partition(" ")[2])
+    if arg == "unassess":
+        from . import checkin_context
+
+        checkin_context.reset(c)
+        return "Revoked all scheduled wording. Aggregate settings remain unchanged. /proactive briefings_only stops discretionary check-ins."
     if arg == "audit":
         rows = c.execute("""SELECT day,activity_id FROM objective_links
           WHERE classification='friction' AND decision='progress' AND decided_at IS NULL
@@ -96,6 +109,9 @@ def panel(c, cfg, state, arg):
         )
         return "Resume provider calls under your existing voice, conversation and scheduled AI settings? Conversation holds stay in place."
     if arg == "fitness-off":
+        from . import checkin_context
+
+        checkin_context.reset(c)
         invalidate_matching(c)
         clear(c)
         remember(c, ":fitness_block", "yes")
@@ -110,7 +126,7 @@ def panel(c, cfg, state, arg):
             "UPDATE knowledge SET shareable=false WHERE adviser='fitness' OR kind LIKE 'profile.fitness.%%'"
         )
         c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
-        return "Stopped fitness adviser AI and strength check-ins. Cleared fitness grants and all matching titles. New messages and general summaries still use your AI settings. Use /ai local to stop general AI processing."
+        return "Stopped fitness adviser AI and strength check-ins. Cleared fitness grants, scheduled wording and all matching titles. New messages and general summaries still use your AI settings. Use /ai local to stop general AI processing."
     if arg == "fitness-on":
         clear(c)
         state["privacy_mode"] = ["fitness-on", "fitness"]
@@ -135,7 +151,7 @@ def panel(c, cfg, state, arg):
         c.execute(
             "UPDATE conversation_turns SET subject=subject-'ui'-'keyboard' WHERE subject ? 'link_choices'"
         )
-        return "Revoked all title grants for activity matching."
+        return "Revoked all title grants for activity matching. Scheduled objective wording requires fresh approval."
     if arg == "once":
         return "Use Allow once on the original message so I can verify exactly what you approved."
     if arg in ("next", "local"):
@@ -168,6 +184,9 @@ def panel(c, cfg, state, arg):
     grants = c.execute(
         "SELECT count(*) n FROM user_preferences WHERE key LIKE ':context.%%'"
     ).fetchone()["n"]
+    scheduled = c.execute(
+        "SELECT count(*) n FROM user_preferences WHERE key LIKE ':assessment.%%'"
+    ).fetchone()["n"]
     return (
         f"Privacy · {current} · {MODES[current]}\n"
         f"AI processing · {intelligence.mode(c, cfg)} · one-time overrides {'available' if not paused and cfg.privacy_allow_one_time_override and cfg.cos_dispatch_mode == 'tools' and intelligence.mode(c, cfg) == 'ai_first' and not memory.pref(c, 'privacy_hold') else 'off'} · hold {memory.pref(c, 'privacy_hold') or 'none'}\n"
@@ -176,7 +195,8 @@ def panel(c, cfg, state, arg):
         f"Fitness block · {memory.pref(c, 'fitness_block') or 'off'} · /privacy fitness-off or /privacy fitness-on.\n"
         f"Provider calls · {'paused' if paused else 'subject to /ai settings'} · /privacy pause or resume. Holds affect conversation only.\n"
         f"Adviser & planning grants {specialist} (AI {cfg.adviser_ai_enabled}, planning {cfg.planning_ai_enabled}) · Board grants {board} (AI {cfg.board_ai_enabled}). /profile revoke ID scope.\n"
-        f"Voice {cfg.voice_enabled} · scheduled assessments {cfg.cos_proactive_ai_enabled} · extended counts {cfg.cos_proactive_aggregates}. /privacy audit checks old friction links.\n"
+        f"Voice {cfg.voice_enabled} · scheduled assessments {cfg.cos_proactive_ai_enabled} · extended context {cfg.cos_proactive_aggregates}. /privacy audit checks old friction links.\n"
+        f"Scheduled wording · {scheduled} saved approvals, rechecked each call. /privacy assessment or /privacy unassess.\n"
         f"Activity matching · {matching} approved · legacy titles off (COS_OBJECTIVE_CONTEXT={cfg.cos_objective_context}, aggregate strength only). /privacy objectives or /privacy unlink.\n/privacy strict, balanced, trusted or default · /privacy next or local · /new clears holds and pending approvals."
     )
 
@@ -250,6 +270,10 @@ def original(c, cfg, permit):
 def callback(c, cfg, old, state, value):
     from .activities import remember
 
+    if value.startswith("assessment "):
+        from . import checkin_context
+
+        return checkin_context.confirm(c, cfg, old, value.split()[1])
     if value.startswith(("Allow ", "Revoke ")):
         action, n = value.split()
         token = old["link_choices"][int(n) - 1]
@@ -260,7 +284,7 @@ def callback(c, cfg, old, state, value):
         )
         invalidate_matching(c)
         remember(c, ":link." + token, "yes" if action == "Allow" else "")
-        return "Activity matching permission updated."
+        return "Activity matching permission updated. Reapprove scheduled objective wording separately."
     if value == "confirm" and old.get("privacy_mode"):
         arg, target = old["privacy_mode"]
         clear(c)

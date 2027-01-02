@@ -139,7 +139,33 @@ def report(c):
 async def run(cfg, live, group, size):
     jobs = []
     totals = Counter()
-    prompt, schema = dispatch.contract(SYNTHETIC)
+    from . import checkin
+    from .dispatch_cases import CHIEF_CASES
+
+    chief = group == "chief"
+    role = "proactive" if chief else "semantic"
+    prompt, schema = (
+        (checkin.PROMPT, checkin.Advice) if chief else dispatch.contract(SYNTHETIC)
+    )
+    if chief:
+        for name, evidence in CHIEF_CASES[:size]:
+            data = json.dumps(
+                {
+                    "date": "2026-06-10",
+                    "local_time": "18:00" if name == "protected" else "11:30",
+                    "evidence": evidence,
+                    "coverage": "partial, availability unknown",
+                    "tools": checkin.catalogue(None, SYNTHETIC, evidence, offline=True),
+                }
+            )
+            jobs.append(
+                (
+                    name,
+                    None,
+                    data,
+                    ai.reservation(cfg, ai.payload(cfg, role, data, prompt, schema)),
+                )
+            )
     if not 1 <= size <= len(list(cases())):
         raise SystemExit("Choose a positive sample within the corpus.")
     for group_name, expected, param, context, text in cases():
@@ -163,7 +189,7 @@ async def run(cfg, live, group, size):
     ceiling = sum(job[3] for job in jobs)
     print(
         "Model",
-        ai.model_for(cfg, "semantic"),
+        ai.model_for(cfg, role),
         "maximum calls",
         len(jobs),
         "reservation USD",
@@ -187,15 +213,20 @@ async def run(cfg, live, group, size):
         for expected, param, data, cost in jobs:
             if spent + cost > cfg.evaluation_max_usd:
                 break
-            key = "semantic:trial:" + secrets.token_hex(12)
+            key = role + ":trial:" + secrets.token_hex(12)
             try:
                 raw = await ai.request(
                     conn, cfg, key, text=data, coach=prompt, contract=schema
                 )
-                totals.update(score(expected, param, raw))
-                dispatch.compile_calls(
-                    raw, SYNTHETIC, json.loads(data)["input"], STAMP, (PROJECTS, {})
-                )
+                if chief:
+                    checkin.validate(raw, json.loads(data))
+                    totals[raw["decision"]] += 1
+                    print(expected, raw["decision"], raw["message"])
+                else:
+                    totals.update(score(expected, param, raw))
+                    dispatch.compile_calls(
+                        raw, SYNTHETIC, json.loads(data)["input"], STAMP, (PROJECTS, {})
+                    )
             except ValueError:
                 totals["rejected"] += 1
             except (ai.Deferred, httpx.HTTPError, TimeoutError):

@@ -804,7 +804,7 @@ def answer(text):
 
 def draft_reply(text, old):
     # Only non-disclosing backlog drafts accept a short text confirmation.
-    if old.get("checkin"):
+    if old.get("checkin") and old.get("proposed_action"):
         return answer(text) in {"yes", "yes please", "go ahead"}
     return old.get("idea_draft") and (
         answer(text) in NO | {"forget it", "leave it for now"}

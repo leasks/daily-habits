@@ -307,22 +307,30 @@ async def test_assessment_packet(conn, provider):
         c.execute("UPDATE knowledge SET shareable=true")
         insert(c, 1, day=day, project="Aurora", minutes=140, effort_kind="other")
         insert(c, 2, day=day)
-        options = checkin.options(c, cfg, day)
+        options = checkin.observations(c, cfg, day)
         subject = next(
             k for k, v in options.items() if v[0].get("evidence") == "project"
         )
     provider.return_value = mock(
-        {"subject": subject, "decision": "SUGGEST_ACTION", "proposed_minutes": 25}
+        {
+            "decision": "SUGGEST_ACTION",
+            "message": "{{"
+            + subject
+            + ".remaining}} minutes remaining. Could a 25-minute session work tomorrow?",
+            "references": [subject],
+            "justification": "Progress towards project time.",
+            "action": {"tool": "plan", "argument": "tomorrow"},
+        }
     )
     await checkin.assess(conn, cfg, now)
     packet = json.loads(provider.await_args.kwargs["json"]["input"])
     assert "Private" not in str(packet) and "Aurora" not in str(packet)
-    assert packet["options"][subject]["remaining"] == 40
+    assert packet["evidence"][subject]["remaining"] == 40
     assert "unknown" in packet["coverage"]
-    items = packet["options"].values()
+    items = packet["evidence"].values()
     assert any(f.get("periods") == 4 and f["total"] == 1 for f in items)
     assert any(f.get("evidence") == "run" and f["remaining"] == 3 for f in items)
-    assert any(f["kind"] == "weekly" and f["family"] for f in items)
+    assert any(f.get("kind") == "weekly" and f["family"] for f in items)
     with db.transaction(conn, cfg) as c:
         body = c.execute("SELECT body FROM outbox").fetchone()["body"]
         assert "40 minutes" in body and "25-minute" in body

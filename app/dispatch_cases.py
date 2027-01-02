@@ -548,3 +548,57 @@ def cases():
             group, expected, param, context = (line.split()[1:] + ["-", "-"])[:4]
         elif line:
             yield group, expected, param, context, line
+
+
+# The optional Chief of Staff group exercises the assessment contract separately
+# from tool selection. These are evidence fixtures, never application routing.
+CHIEF_CASES = (
+    (
+        "walking",
+        {
+            "M1": {"kind": "ambition", "description": "Walking holiday in the hills"},
+            "A1": {
+                "kind": "activity",
+                "domains": ["fitness"],
+                "minutes": 25,
+                "description": "Level walk",
+            },
+            "P1": {"kind": "daily", "description": "Prepare a travel itinerary"},
+        },
+    ),
+    (
+        "investment",
+        {
+            "M1": {
+                "kind": "ambition",
+                "description": "Develop a wildlife photography project",
+            },
+            "P1": {"kind": "project", "description": "Aurora"},
+            "A1": {"kind": "activity", "minutes": 210, "project": "P1"},
+            "A2": {"kind": "activity", "minutes": 180, "project": "P1"},
+        },
+    ),
+    (
+        "automation",
+        {
+            "I1": {"kind": "idea", "description": "Automate weekly label printing"},
+            "A1": {
+                "kind": "activity",
+                "description": "Print labels",
+                "minutes": 3,
+                "opportunity": "AUTOMATE",
+            },
+            "M1": {
+                "kind": "priority",
+                "description": "Limit new maintenance obligations",
+            },
+        },
+    ),
+    (
+        "protected",
+        {
+            "M1": {"kind": "boundary", "description": "Keep evenings for family"},
+            "today": {"protected_today": [[17, 21]], "activities": 2, "due": 0},
+        },
+    ),
+)

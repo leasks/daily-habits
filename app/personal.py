@@ -189,6 +189,9 @@ def respond(c, cfg, day, text, old, state):
             from . import profile
 
             profile.invalidate(c, row["id"])
+            from . import checkin_context
+
+            checkin_context.reset(c, checkin_context.reference("memory", row["id"]))
             c.execute(
                 "DELETE FROM user_preferences WHERE key=%s", (f":context.{int(arg)}",)
             )

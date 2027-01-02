@@ -50,7 +50,15 @@ async def test_delivery_and_followup(conn, provider, key, reply):
                 insert(c, i, title=f"Redacted topic {i}")
                 activities.remember(c, f":friction.{i}", "leave interrupted")
     provider.return_value = mock(
-        {"subject": key, "decision": "ASK_QUESTION", "proposed_minutes": None}
+        {
+            "references": [key],
+            "decision": "ASK_QUESTION",
+            "message": "Would you like to take a closer look?",
+            "justification": "A review could connect related evidence.",
+            "action": {"tool": "idea_permissions", "argument": "ideas"}
+            if key == "ideas"
+            else {"tool": "friction", "argument": "7"},
+        }
     )
     await checkin.assess(conn, cfg, NOW)
     bot = SimpleNamespace(cfg=cfg, call=AsyncMock(return_value={"message_id": 99}))
@@ -145,14 +153,14 @@ def test_no_duplicate_after_reminder(conn):
             cfg,
         )
         c.execute("UPDATE commitments SET due=%s", (DAY,))
-        assert len(checkin.options(c, cfg, DAY)) == 1
+        assert len(checkin.observations(c, cfg, DAY)) == 1
         c.execute("UPDATE activities SET reminder_at=%s", (NOW,))
-        assert not checkin.options(c, cfg, DAY)
+        assert not checkin.observations(c, cfg, DAY)
         jobs.reminders(c, cfg, NOW, DAY)
         assert c.execute(
             "SELECT 1 FROM scheduled_job_runs WHERE job LIKE 'remind-%'"
         ).fetchone()
-        assert not checkin.options(c, cfg, DAY)
+        assert not checkin.observations(c, cfg, DAY)
 
 
 async def test_private_cancels_pending_widening(conn, provider):

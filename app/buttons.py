@@ -77,7 +77,7 @@ def consume(c, payload, now):
     if int(index) >= len(actions):
         return None
     c.execute(
-        """UPDATE conversation_turns SET subject=subject-'profile_draft'-'idea_draft'-'draft_info'-'privacy_offer'-'duration_for'-'ui'-'keyboard'-'proposal'-'placing'-'batch'-'decision_draft'-'leave'-'return_question' WHERE ref=%s""",
+        """UPDATE conversation_turns SET subject=subject-'profile_draft'-'idea_draft'-'draft_info'-'assessment_grants'-'privacy_offer'-'duration_for'-'ui'-'keyboard'-'proposal'-'placing'-'batch'-'decision_draft'-'leave'-'return_question' WHERE ref=%s""",
         (row["ref"],),
     )
     state.pop("keyboard", None)

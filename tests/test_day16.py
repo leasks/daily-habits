@@ -320,7 +320,17 @@ async def test_checkin(conn, provider, decision):
     if decision == "timeout":
         provider.side_effect = TimeoutError
     else:
-        provider.return_value = mock({"decision": decision, "subject": "interruptions"})
+        provider.return_value = mock(
+            {
+                "decision": decision,
+                "message": ""
+                if decision == "SILENT"
+                else "Could we review the interruptions together?",
+                "references": ["interruptions"],
+                "justification": "Interruptions within seven days.",
+                "action": None,
+            }
+        )
     for _ in range(2):
         await checkin.assess(conn, cfg, now)
     assert provider.await_count == int(decision not in ("budget", "quiet"))
@@ -614,7 +624,12 @@ async def test_assessment_matrix(conn, provider, case):
             "decision": "PROPOSE_ADVISER_REVIEW"
             if case == "ideas"
             else "SUGGEST_ACTION",
-            "subject": "ideas" if case == "ideas" else "strength",
+            "message": "Would an Engineering review help?"
+            if case == "ideas"
+            else "{{strength.total}} of {{strength.target}} strength sessions. Could a short session fit tomorrow?",
+            "references": ["ideas" if case == "ideas" else "strength"],
+            "justification": "Open review opportunity.",
+            "action": None,
         }
     )
     await checkin.assess(conn, cfg, now)
