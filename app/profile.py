@@ -189,7 +189,9 @@ def access(c, day, state, call):
         state,
         rows[0],
         call["choice"],
-        "board-" + role if scope == "board" else scope,
+        ("board-all" if call["choice"] == "revoke" else "board-" + role)
+        if scope == "board"
+        else scope,
     )
 
 
@@ -201,7 +203,7 @@ def preview_access(c, state, row, action, scope):
         return "This item is restricted. Review /profile or use /private ID."
     scopes = set(current.split(",")) - {""}
     if action == "revoke":
-        if scope.startswith("board-"):
+        if scope == "board-all":
             scopes = {s for s in scopes if not s.startswith("board-")}
         else:
             scopes.discard(scope)

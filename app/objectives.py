@@ -354,7 +354,7 @@ def calculate(c, cfg, t, day):
         for v in c.execute(
             """SELECT l.activity_id FROM objective_links l JOIN activities a ON a.id=l.activity_id
             WHERE l.target=%s AND l.rule_version=%s AND (l.decision IN ('reject','undo')
-            OR (l.classification='friction' AND a.xmin::text=l.source_revision))""",
+            OR ((l.classification='friction' OR l.contribution=0) AND a.xmin::text=l.source_revision))""",
             (t.key, t.version),
         ).fetchall()
     }
@@ -506,7 +506,7 @@ def review(c, cfg, day, allowed=None, limit=10, *, page=1, state=None, view="all
         ):
             continue
         links = c.execute(
-            """SELECT l.decision,l.activity_id,l.source_revision,l.target_revision,l.classification,l.source_revision=a.xmin::text AND NOT a.cancelled AS valid
+            """SELECT l.decision,l.contribution,l.activity_id,l.source_revision,l.target_revision,l.classification,l.source_revision=a.xmin::text AND NOT a.cancelled AS valid
             FROM objective_links l JOIN activities a ON a.id=l.activity_id
             WHERE l.target=%s AND l.rule_version=%s ORDER BY l.day DESC,l.activity_id DESC""",
             (t.key, t.version),
@@ -519,6 +519,7 @@ def review(c, cfg, day, allowed=None, limit=10, *, page=1, state=None, view="all
                 and v["decision"] in (None, "later")
                 and v["target_revision"] == t.rev
                 and v["classification"] != "friction"
+                and v["contribution"] != 0
                 and (
                     not t.rule
                     or not t.rule["threshold"]
@@ -774,15 +775,17 @@ def analyse(c, cfg, day, state):
                 )
             ):
                 continue
+            # A zero contribution marks preparation for this target and source
+            # revision. NULL is reserved for unmeasured links, including blockers.
             if relation and relation[1] == "obstacle":
                 n = None
-            if (
+            elif relation and relation[1] == "support":
+                n = 0
+            elif (
                 not n
                 and relation
-                and (
-                    relation[1] == "support"
-                    or (relation[1] == "possible_completion" and not relation[2])
-                )
+                and relation[1] == "possible_completion"
+                and not relation[2]
             ):
                 continue
             kind = (
@@ -805,6 +808,8 @@ def analyse(c, cfg, day, state):
                 (*t.stamp, a["id"], a["rev"], a["day"], n, kind),
             )
             state["matches"] = state.get("matches", 0) + 1
+            if n == 0:
+                continue
             if n:
                 state["measured"] = state.get("measured", 0) + 1
                 if (
@@ -1616,7 +1621,7 @@ def decide(c, cfg, day, old, state, action, *, patch=None):
         if not c.execute(
             """UPDATE objective_links l SET decision=%s,decided_at=now() FROM activities a
             WHERE target=%s AND target_revision=%s AND rule_version=%s AND activity_id=%s AND source_revision=%s
-            AND l.classification<>'friction' AND a.id=l.activity_id AND a.xmin::text=l.source_revision AND NOT a.cancelled AND (decision IS NULL OR decision='later') RETURNING l.target""",
+            AND l.classification<>'friction' AND l.contribution IS DISTINCT FROM 0 AND a.id=l.activity_id AND a.xmin::text=l.source_revision AND NOT a.cancelled AND (decision IS NULL OR decision='later') RETURNING l.target""",
             (action, *items[0].stamp, *q["source"]),
         ).fetchone():
             return STALE

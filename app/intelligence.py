@@ -68,6 +68,8 @@ def explain(c):
         "timeout": "The model timed out.",
         "invalid_output": "The answer failed validation.",
         "provider_error": "The model was unavailable.",
+        "database_error": "A database operation failed. Check recent records before retrying.",
+        "execution_error": "Processing failed after retries. Check the recent record or use /feedback.",
         "duplicate": "A previous attempt was already reserved.",
         "deterministic": "A local calculation, correction or confirmation was needed.",
         "generated": "The model supplied a validated reply.",

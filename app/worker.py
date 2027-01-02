@@ -205,6 +205,14 @@ async def process(conn, bot):
                     c, ref, "Approval expired or changed. Kept private.", cfg
                 )
                 return True
+            if "voice" in payload and preferences.pref(c, "ai_pause"):
+                finish_message(
+                    c,
+                    ref,
+                    "AI is paused. Voice kept local. Use /privacy resume to review.",
+                    cfg,
+                )
+                return True
             if hold and "voice" in payload:
                 if hold == "next":
                     c.execute("DELETE FROM user_preferences WHERE key=':privacy_hold'")
@@ -392,9 +400,21 @@ async def process(conn, bot):
                 (final, 10 ** (1 + row["attempts"]), ref),
             )
             if final or not row["attempts"]:
+                if final:
+                    import psycopg
+
+                    intelligence.mark(
+                        c,
+                        ref,
+                        row["received"],
+                        "local",
+                        "database_error"
+                        if isinstance(exc, psycopg.Error)
+                        else "execution_error",
+                    )
                 db.queue(
                     c,
-                    "Could not process this. Please resend as text."
+                    "Processing failed. Check /why and recent records before trying again."
                     if final
                     else "Saved for retry. You can continue logging.",
                 )

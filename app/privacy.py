@@ -73,6 +73,17 @@ def panel(c, cfg, state, arg):
     from .activities import remember
 
     state.update(_reason="private")
+    if arg == "audit":
+        rows = c.execute("""SELECT day,activity_id FROM objective_links
+          WHERE classification='friction' AND decision='progress' AND decided_at IS NULL
+          ORDER BY day DESC,activity_id DESC LIMIT 20""").fetchall()
+        return (
+            "Historical automatic friction links ignored for progress (latest 20). No edits.\n"
+            + (
+                "\n".join(f"{r['day']} · activity #{r['activity_id']}" for r in rows)
+                or "None found."
+            )
+        )
     if arg == "pause":
         clear(c)
         remember(c, ":ai_pause", "yes")
@@ -165,6 +176,7 @@ def panel(c, cfg, state, arg):
         f"Fitness block · {memory.pref(c, 'fitness_block') or 'off'} · /privacy fitness-off or /privacy fitness-on.\n"
         f"Provider calls · {'paused' if paused else 'subject to /ai settings'} · /privacy pause or resume. Holds affect conversation only.\n"
         f"Adviser & planning grants {specialist} (AI {cfg.adviser_ai_enabled}, planning {cfg.planning_ai_enabled}) · Board grants {board} (AI {cfg.board_ai_enabled}). /profile revoke ID scope.\n"
+        f"Voice {cfg.voice_enabled} · scheduled assessments {cfg.cos_proactive_ai_enabled} · extended counts {cfg.cos_proactive_aggregates}. /privacy audit checks old friction links.\n"
         f"Activity matching · {matching} approved · legacy titles off (COS_OBJECTIVE_CONTEXT={cfg.cos_objective_context}, aggregate strength only). /privacy objectives or /privacy unlink.\n/privacy strict, balanced, trusted or default · /privacy next or local · /new clears holds and pending approvals."
     )
 

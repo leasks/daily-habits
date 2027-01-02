@@ -467,3 +467,105 @@ async def test_one_use_isolated(conn, provider, case):
         assert len(c.execute("SELECT 1 FROM commitments").fetchall()) == int(
             case == "approved"
         )
+
+
+@pytest.mark.parametrize("relation", ["obstacle", "support", "progress"])
+async def test_performance(conn, provider, relation):
+    from test_patch151 import train
+
+    from app import objectives, privacy
+
+    with db.transaction(conn, CFG) as c:
+        train(c)
+        c.execute("UPDATE knowledge SET shareable=true")
+    await turn(conn, CFG, 1, "/privacy objectives")
+    await press(conn, 1)
+    text = {
+        "support": "Spent 20 minutes researching training",
+        "obstacle": "Spent 20 minutes waiting for equipment and missed the workout",
+        "progress": "Finished 20 minutes of strength training despite frustrating equipment",
+    }[relation]
+    # Deliberately conflict with a performance label to exercise the exclusion at read time.
+    provider.return_value = choose(
+        log(
+            activity(
+                text,
+                sport="gym",
+                domains=["fitness"],
+                category="Health and energy",
+                effort="strength",
+                frustration=True,
+            )
+        ),
+        relationships=[
+            {
+                "reference": "R1",
+                "relationship": relation,
+                "confidence": "high",
+                "rationale": "same routine",
+                "confirm": False,
+            }
+        ],
+    )
+    msg = await turn(conn, CFG, 4, text)
+    assert "Logged" in msg and ("1/2" in msg) == (relation == "progress"), msg
+    with db.transaction(conn, CFG) as c:
+        t = objectives.targets(c, CFG, DAY)[0]
+        assert objectives.calculate(c, CFG, t, DAY).total == int(relation == "progress")
+        assert c.execute("SELECT frustration FROM activities").fetchone()["frustration"]
+        if relation == "obstacle":
+            c.execute("UPDATE objective_links SET decision='progress'")
+            assert "activity #1" in privacy.panel(c, CFG, {}, "audit")
+            assert (
+                c.execute("SELECT decision FROM objective_links").fetchone()["decision"]
+                == "progress"
+            )
+        if relation != "progress":
+            msg = objectives.review(c, CFG, DAY)
+            assert "Progress recorded" not in msg and "Needs confirmation" not in msg
+
+
+def test_release_configuration(monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config, "load_dotenv", lambda *a, **k: None)
+    monkeypatch.setenv("TELEGRAM_USER_ID", "1001")
+    for mode in ["local", "ai_first"]:
+        for k, v in {
+            "AI_PROCESSING_MODE": mode,
+            "COS_DISPATCH_MODE": "tools",
+            "PRIVACY_MODE": "strict" if mode == "local" else "trusted",
+            "PRIVACY_ALLOW_ONE_TIME_OVERRIDE": "true",
+            "PRIVACY_OVERRIDE_TIMEOUT_MINUTES": "10",
+            "ADVISER_AI_ENABLED": str(mode != "local"),
+            "ADVISER_CONTEXT_MODE": "approved_personal",
+            "ADVISER_QUESTION_CONTEXT": "screened_personal",
+            "BOARD_AI_ENABLED": "false",
+            "COS_OBJECTIVE_CONTEXT": "false",
+            "COS_PROACTIVE_AI_ENABLED": "false",
+            "COS_PROACTIVE_AGGREGATES": "false",
+        }.items():
+            monkeypatch.setenv(k, v)
+        cfg = config.Settings.load()
+        assert (
+            cfg.ai_processing_mode == mode
+            and cfg.cos_dispatch_mode == "tools"
+            and cfg.adviser_ai_enabled == (mode != "local")
+            and not cfg.board_ai_enabled
+            and not cfg.cos_proactive_ai_enabled
+        )
+    for k, v in {
+        "COS_PROACTIVE_AI_ENABLED": "true",
+        "COS_PROACTIVE_AGGREGATES": "true",
+        "COS_PROACTIVE_AI_TIMES": "11:30,16:30",
+        "PROACTIVE_MODE": "proactive",
+        "DISCRETIONARY_LIMIT": "2",
+    }.items():
+        monkeypatch.setenv(k, v)
+    cfg = config.Settings.load()
+    assert (
+        cfg.cos_proactive_aggregates
+        and cfg.cos_proactive_ai_enabled
+        and cfg.discretionary_limit == 2
+        and cfg.proactive_mode == "proactive"
+    )
