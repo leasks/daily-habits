@@ -186,6 +186,9 @@ def respond(c, cfg, day, text, old, state):
             "UPDATE knowledge SET shareable=%s WHERE id=%s", (cmd == "/share", int(arg))
         )
         if cmd == "/private":
+            from . import profile
+
+            profile.invalidate(c, row["id"])
             c.execute(
                 "DELETE FROM user_preferences WHERE key=%s", (f":context.{int(arg)}",)
             )

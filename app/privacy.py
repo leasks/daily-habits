@@ -184,6 +184,7 @@ def panel(c, cfg, state, arg):
 def offer(c, cfg, out, ref, state):
     if not (
         cfg.privacy_allow_one_time_override
+        and not memory.pref(c, "ai_pause")
         and out.source == "text"
         and eligible(out.message)
     ):

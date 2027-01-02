@@ -41,10 +41,11 @@ def active(c, cfg, meta):
         or privacy.mode(c, cfg) != meta["mode"]
     ):
         return False
-    return not c.execute(
-        "SELECT 1 FROM personal_logs WHERE update_id=%s AND payload ? 'edited' FOR UPDATE",
+    row = c.execute(
+        "SELECT payload FROM personal_logs WHERE update_id=%s FOR UPDATE",
         (int(meta["origin"]),),
     ).fetchone()
+    return bool(row and row["payload"] and "edited" not in row["payload"])
 
 
 def display(c, cfg, state, draft, meta):

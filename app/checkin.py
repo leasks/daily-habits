@@ -1,4 +1,4 @@
-"""Optional jobs-timer assessment. Only anonymous counts leave the local process."""
+"""Optional jobs-timer assessment. Uses bounded counts and pseudonymous references."""
 
 import json
 from datetime import timedelta
@@ -89,8 +89,9 @@ def extended(c, cfg, day):
                 or not c.execute(
                     """SELECT 1 FROM activities a JOIN commitments k ON k.activity_id=a.id
                 WHERE a.id=%s AND NOT a.ai_excluded AND a.reminder_at IS NULL AND k.due_at IS NULL AND NOT k.waiting
-                AND NOT EXISTS(SELECT FROM attention WHERE source=%s AND last_sent IS NOT NULL)""",
-                    (aid, f"promise:{aid}"),
+                AND NOT EXISTS(SELECT FROM attention WHERE source=%s AND last_sent IS NOT NULL)
+                AND NOT EXISTS(SELECT FROM scheduled_job_runs WHERE day=%s AND job LIKE %s)""",
+                    (aid, f"promise:{aid}", day, f"remind-{aid}-%"),
                 ).fetchone()
             ):
                 continue
@@ -269,6 +270,14 @@ def snapshot(c, cfg, day):
 
 
 def valid(c, cfg, now, state):
+    day = now.astimezone(cfg.zone).date()
+    if state.get("window") and (
+        holidays.active(c, day + objectives.DAY)["away"]
+        or not capacity.suggestion(c, cfg, day + objectives.DAY).startswith(
+            "Possible window"
+        )
+    ):
+        return False
     return bool(
         allowed(c, cfg, now, True)
         and options(c, cfg, now.astimezone(cfg.zone).date()).get(
@@ -375,6 +384,11 @@ async def assess(conn, cfg, now):
                     state = {
                         "checkin": key,
                         "identity": identity,
+                        "window": bool(
+                            isinstance(facts, dict)
+                            and facts.get("measure")
+                            and counts.get("possible_hour_tomorrow")
+                        ),
                         "discretionary": True,
                         "surface": [],
                     }

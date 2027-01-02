@@ -76,6 +76,18 @@ def approved(c, day, keys, *, revisions=None, board=False):
     return result
 
 
+def invalidate(c, ident):
+    # A restriction cancels even a preview opened while the grant was empty.
+    c.execute(
+        """UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'profile_draft'
+       WHERE subject ? 'profile_draft' AND (
+         (subject#>>'{profile_draft,0}'='access' AND subject#>>'{profile_draft,1}'=%s)
+         OR subject#>>'{profile_draft,4,0}'=%s)""",
+        (str(ident), str(ident)),
+    )
+    c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
+
+
 def respond(c, cfg, day, arg, state):
     from .activities import remember
     from .specialists import REGISTRY
@@ -88,6 +100,7 @@ def respond(c, cfg, day, arg, state):
         ).fetchone()
         if not row:
             return "Choose a current fact from /profile."
+        invalidate(c, row["id"])
         if m[1] == "until":
             try:
                 end = date.fromisoformat(m[3])
@@ -388,7 +401,16 @@ def confirm(c, day, old, state, answer):
             "SELECT * FROM knowledge WHERE active AND id=%s AND revision=%s AND (expires IS NULL OR expires>=%s) FOR UPDATE",
             (role, action, day),
         ).fetchone()
-        if not row or not eligible(row) or grant(c, row) != value:
+        if (
+            not row
+            or not eligible(row)
+            or grant(c, row) != value
+            or (
+                memory.pref(c, "fitness_block")
+                and stamp
+                and (row["adviser"] == "fitness" or "fitness" in stamp)
+            )
+        ):
             return "Access changed or expired. Review /profile."
         remember(c, f":context.{role}", f"{action}:{stamp}")
         c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
@@ -421,7 +443,6 @@ def confirm(c, day, old, state, answer):
     if answer == "local" or local_only(kind):
         c.execute("DELETE FROM user_preferences WHERE key=%s", (f":context.{ident}",))
         return f"I’ve updated your local {role} profile. {value}"
-    if not local_only(kind):
-        remember(c, f":context.{ident}", f"{revision}:{role}")
+    remember(c, f":context.{ident}", f"{revision}:{role}")
     state["fact"] = ident
     return f"I’ve updated your {role} profile. {value}"
