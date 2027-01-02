@@ -1,6 +1,23 @@
 """Synthetic utterances only. Section headers specify group, operations and evidence."""
 
 CORPUS = """
+# context response_feedback
+That last suggestion had nothing to do with what I asked.
+You picked the wrong action that time.
+# context adviser_memory
+Um can the fitness coach keep a note that my home kit includes two 8kg weights?
+Please add another 6kg weight to my fitness kit.
+Forget the equipment list I gave my coach.
+# context show_adviser_profile
+What does my running coach remember about me?
+# context capture_idea P1
+Idea for Aurora, add a toggle for data sharing in the settings.
+# context clarify
+Add an idea to my project.
+# context log_activity 20
+Spent 20 minutes comparing train tickets for next spring.
+# context private
+A password for my holiday booking is in this message.
 # owner-regressions capture_idea P1
 Capture an idea for Aurora to improve voice recognition.
 Add an idea for project Aurora to improve voice recognition.
@@ -508,6 +525,20 @@ Include estimated minutes in my Aurora target.
 Stop including estimated effort on my personal project goal.
 # stabilisation private
 Spent an hour playing football outside with the kids.
+# refinement revise_idea - incomplete
+Er, put it with the second project please.
+Change the title to simpler controls.
+Actually leave it for now.
+# refinement profile_access
+Keep that equipment only with my Fitness Coach.
+Let planning use my training preference too.
+# refinement engineering_feedback
+What have I flagged as a problem this week?
+# refinement diagnose_feedback
+You counted preparation as a completed session.
+Those two tasks only shared a date.
+# refinement private
+Forwarded confidential employer document.
 """
 
 
@@ -517,3 +548,57 @@ def cases():
             group, expected, param, context = (line.split()[1:] + ["-", "-"])[:4]
         elif line:
             yield group, expected, param, context, line
+
+
+# The optional Chief of Staff group exercises the assessment contract separately
+# from tool selection. These are evidence fixtures, never application routing.
+CHIEF_CASES = (
+    (
+        "walking",
+        {
+            "M1": {"kind": "ambition", "description": "Walking holiday in the hills"},
+            "A1": {
+                "kind": "activity",
+                "domains": ["fitness"],
+                "minutes": 25,
+                "description": "Level walk",
+            },
+            "P1": {"kind": "daily", "description": "Prepare a travel itinerary"},
+        },
+    ),
+    (
+        "investment",
+        {
+            "M1": {
+                "kind": "ambition",
+                "description": "Develop a wildlife photography project",
+            },
+            "P1": {"kind": "project", "description": "Aurora"},
+            "A1": {"kind": "activity", "minutes": 210, "project": "P1"},
+            "A2": {"kind": "activity", "minutes": 180, "project": "P1"},
+        },
+    ),
+    (
+        "automation",
+        {
+            "I1": {"kind": "idea", "description": "Automate weekly label printing"},
+            "A1": {
+                "kind": "activity",
+                "description": "Print labels",
+                "minutes": 3,
+                "opportunity": "AUTOMATE",
+            },
+            "M1": {
+                "kind": "priority",
+                "description": "Limit new maintenance obligations",
+            },
+        },
+    ),
+    (
+        "protected",
+        {
+            "M1": {"kind": "boundary", "description": "Keep evenings for family"},
+            "today": {"protected_today": [[17, 21]], "activities": 2, "due": 0},
+        },
+    ),
+)

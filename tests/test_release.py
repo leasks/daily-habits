@@ -270,7 +270,7 @@ def test_day_seven_rotation(tmp_path, monkeypatch, installed, base):
                 assert release.files(live) == prior
         release.apply(args)
         assert release.files(live) == release.files(root)
-        assert release.version().split()[1] == "0.15.2"
+        assert release.version().split()[1] == "0.16.1"
         monkeypatch.setattr(release, "checks", lambda _: 22)
         release.apply([])
         assert prior == release.files(live)

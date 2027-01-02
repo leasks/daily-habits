@@ -68,6 +68,8 @@ def explain(c):
         "timeout": "The model timed out.",
         "invalid_output": "The answer failed validation.",
         "provider_error": "The model was unavailable.",
+        "database_error": "A database operation failed. Check recent records before retrying.",
+        "execution_error": "Processing failed after retries. Check the recent record or use /feedback.",
         "duplicate": "A previous attempt was already reserved.",
         "deterministic": "A local calculation, correction or confirmation was needed.",
         "generated": "The model supplied a validated reply.",
@@ -80,6 +82,28 @@ def explain(c):
     ).fetchone()
     subject = turn["subject"] if turn else {}
     detail = ""
+    failure = subject.get("execution")
+    recovery = {
+        "authorisation required": "Permission was not verified. Confirm the intended action separately.",
+        "missing capability": "Check enabled advisers in /ai or flag this with /feedback.",
+        "validation failed": "The proposed operation failed verification. Choose a current item or use /log.",
+        "privacy block": "Review sharing in /privacy or use local capture.",
+    }.get(failure)
+    if subject.get("idea_draft"):
+        recovery = "Choose the missing project from the draft or confirm its destination. The idea is pending."
+    if recovery:
+        detail += "\n" + recovery
+    if r["reason"] == "permission":
+        detail += " Review /privacy and /profile."
+    if r["reason"] == "invalid_output":
+        detail += " Try one action at a time or use /feedback."
+    recent = c.execute(
+        "SELECT result FROM proactive_runs WHERE slot<0 ORDER BY stamp DESC LIMIT 1"
+    ).fetchone()
+    if recent and recent["result"] in ("unavailable", "budget", "withheld"):
+        detail += (
+            "\nLast optional check-in skipped · " + recent["result"] + ". Review /ai."
+        )
     if subject.get("dispatcher"):
         detail += f"\nDispatcher · tools\nSelected · {', '.join(subject['selected_tools']) or 'none'}\nExecution · {subject['execution']}\nAuthority · {subject.get('authority', 'owner policy')}\nRepair · {subject['repair']}"
         detail += f"\nReference · {subject.get('resolution', 'local')} · receipt {subject.get('receipt', 'local')} · delivery {'sent' if r['delivered'] else 'pending'}"

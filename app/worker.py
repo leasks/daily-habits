@@ -44,7 +44,7 @@ async def receive(conn, bot, timeout=None, *, attempt=None, stats=None):
             "getUpdates",
             offset=start,
             timeout=cfg.telegram_poll_timeout if timeout is None else timeout,
-            allowed_updates=["message", "callback_query"],
+            allowed_updates=["message", "callback_query", "edited_message"],
         )
     finally:
         received = monotonic()
@@ -139,7 +139,14 @@ async def process(conn, bot):
                     )
                 else:
                     result = menus.callback(c, payload, stamp, cfg, ref, state)
-                if permit := state.pop("_permit", None):
+                if once := state.pop("_once", None):
+                    from psycopg.types.json import Jsonb as OncePayload
+
+                    c.execute(
+                        "UPDATE personal_logs SET payload=%s, received=(SELECT received FROM personal_logs WHERE update_id=%s) WHERE update_id=%s",
+                        (OncePayload({"once": once}), once[0], ref),
+                    )
+                elif permit := state.pop("_permit", None):
                     c.execute(
                         """UPDATE personal_logs SET payload=jsonb_build_object('text',%s::text,'reply',%s::bigint),received=%s WHERE update_id=%s""",
                         (permit, payload["message_id"], stamp, ref),
@@ -174,6 +181,45 @@ async def process(conn, bot):
                 log.warning("Button acknowledgement expired")
             return True
         text = payload.get("text")
+        from . import memory as preferences
+        from . import privacy
+
+        with db.transaction(conn, cfg) as c:
+            hold = preferences.pref(c, "privacy_hold")
+            if payload.get("imported"):
+                finish_message(
+                    c,
+                    ref,
+                    "Forwarded content kept local. Send your own instruction separately.",
+                    cfg,
+                )
+                return True
+            if "once" in payload:
+                text = privacy.original(c, cfg, payload["once"])
+            if (
+                payload.get("cancelled_once")
+                or "once" in payload
+                and (not text or hold or row["attempts"])
+            ):
+                finish_message(
+                    c, ref, "Approval expired or changed. Kept private.", cfg
+                )
+                return True
+            if "voice" in payload and preferences.pref(c, "ai_pause"):
+                finish_message(
+                    c,
+                    ref,
+                    "AI is paused. Voice kept local. Use /privacy resume to review.",
+                    cfg,
+                )
+                return True
+            if hold and "voice" in payload:
+                if hold == "next":
+                    c.execute("DELETE FROM user_preferences WHERE key=':privacy_hold'")
+                finish_message(
+                    c, ref, "Voice kept private. Send text or use /new.", cfg
+                )
+                return True
         if "voice" in payload:
             text = await bot.voice(conn, ref, payload["voice"])
         if (
@@ -206,11 +252,31 @@ async def process(conn, bot):
                 ref,
                 "voice" if "voice" in payload else "text",
                 payload.get("reply"),
+                once=payload.get("once"),
+                imported=bool(payload.get("imported")),
             )
             if text
             else None
         )
         with db.transaction(conn, cfg) as c:
+            if "once" in payload:
+                c.execute("SELECT pg_advisory_xact_lock(817361)")
+                active = c.execute(
+                    "SELECT payload FROM personal_logs WHERE update_id=%s AND NOT processed FOR UPDATE",
+                    (ref,),
+                ).fetchone()
+                if not active:
+                    return True
+                if (
+                    active["payload"] != payload
+                    or not interpretation
+                    or not interpretation.once
+                    or privacy.original(c, cfg, payload["once"]) != text
+                ):
+                    finish_message(
+                        c, ref, "Approval expired or changed. No action taken.", cfg
+                    )
+                    return True
             reply = (
                 handle(
                     c,
@@ -334,9 +400,21 @@ async def process(conn, bot):
                 (final, 10 ** (1 + row["attempts"]), ref),
             )
             if final or not row["attempts"]:
+                if final:
+                    import psycopg
+
+                    intelligence.mark(
+                        c,
+                        ref,
+                        row["received"],
+                        "local",
+                        "database_error"
+                        if isinstance(exc, psycopg.Error)
+                        else "execution_error",
+                    )
                 db.queue(
                     c,
-                    "Could not process this. Please resend as text."
+                    "Processing failed. Check /why and recent records before trying again."
                     if final
                     else "Saved for retry. You can continue logging.",
                 )
@@ -353,6 +431,8 @@ async def process(conn, bot):
 async def synthesise(conn, cfg, row):
     ref = row["turn_ref"]
     name = ref.split(":")[1]
+    if ref.startswith("job:attention:checkin:"):
+        return
     if name == "board":
         with db.transaction(conn, cfg) as c:
             turn = c.execute(

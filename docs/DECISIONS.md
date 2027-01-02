@@ -1,5 +1,17 @@
 # Decisions and rationale
 
+## Day 16.1
+
+### Model-led Chief of Staff assessments
+
+The previous assessment could only select from a handful of locally identified issues. This prevented a useful suggestion about, for example, two unrelated ambitions competing for the same evening. Apply the Day 14 principle to assessment. A scheduled opportunity is eligible on policy and capacity. A bounded evidence packet may include healthy, uncertain or neutral records. The Chief of Staff decides what matters, whether to remain silent and how to phrase advice. A tool catalogue constrains the actions Aurora can offer. A recommendation can stand alone. The [role prompt and contract](../DAY_SIXTEEN_ONE_HANDOVER.md#chief-of-staff-role-prompt) belong with the code and must be reviewed together.
+
+Keep objective calculations, consent checks, reference resolution, delivery limits and execution local. Use fixed arithmetic for measured values and allow ordinary proposed values. Reject unsupported claims, stale inputs and unavailable actions. Do not replace valid prose with stock wording. This trades extra input tokens and a need for supervised quality review for the ability to suggest previously unforeseen connections. Maintain synthetic examples that cross domains without new production branches. Use the existing timer and reservation ledger with a hard call bound. No agent loop, automatic plan edit or external write.
+
+### Matching and measurement
+
+Retire the second goal-selection contract. Keep one revision-bound matching projection and check both grant generation and candidate identity. Default old specialist grants to individual access. Treat preparation as zero and friction as a separate dimension. Reuse conversation subjects, callback consumption and the existing job and spending ledgers. Keep expanded assessment metadata separately opt-in. No schema change. See [the handover](../DAY_SIXTEEN_ONE_HANDOVER.md).
+
 1. Use a single-owner modular monolith. PostgreSQL transactions and RLS provide durable state without another queue or vector service. Private polling suits a home network.
 2. Week 1 acknowledged insert IDs before background labelling. Day 2 renders useful replies from persisted evidence inside the activity transaction. Delayed classification stays silent. Explicit advice uses bounded, optional provider work outside transactions.
 3. Keep conversation subjects separate from durable facts. An expired subject cannot silently fall back to the newest activity. Approval changes local records only. Explicit modes override defaults. Unknown time stays unknown.
@@ -113,3 +125,7 @@ Keep Responses strict JSON behind ai.request. A discriminated operation union gr
 Use the existing typed activity selection to supply bounded effort evidence. The application checks its consistency with sport and domain, persists provenance and reads current sources for calculation. A separate model call per goal would duplicate cost and exposure. Uncertain records can be reviewed individually. A precise duration can have approximate placement. New measures include estimated durations while an existing policy stays explicit. Automatic closure with material estimated time requires specific approval.
 
 Keep native commitments and their undo audit. A local typed projection joins promise, activity and revisions to the other objective choices without conversion or cascading closure. Preserve ordered review identities on delivered turns. A continuation can refine a single draft field. Only the owner approves the replacement. Record suppression independently of eligibility and recheck the supporting threshold at decision time.
+
+## Day 16
+
+The strict default protects upgrades. Approval uses delivered, owner-scoped Telegram keyboards. A model can propose a profile or idea change but cannot grant itself access. Reuse the existing knowledge revision, adviser scope, inbox identity, feedback turn and proactive run table. This keeps the previous executable compatible with schema 22. Negative proactive slots distinguish local-date assessment minutes from ordinary positive Unix time intervals. Exclude negative watchdog entries by reference when reporting.

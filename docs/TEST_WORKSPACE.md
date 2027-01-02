@@ -1,5 +1,7 @@
 # Offline verification storage
 
+For 0.16.1 use [the patch pin and runbook](../DAY_SIXTEEN_ONE_HANDOVER.md#supervised-ubuntu-procedure-after-approval). Retain the supervised root and run the two full gates sequentially if rehearsing the remote archive. The optional `chief` evaluation plan uses no provider. Use managed PostgreSQL for `tests/test_chief161.py`.
+
 For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the Day 15.2 handover before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
 
 Use an ordinary Linux deployment account and the reviewed source checkout, including its virtual environment. Existing release drivers allocate their own temporary candidate before the new test runner can take control. **Check out the new driver before running upgrade-plan.** See the [Day 15.2 handover](../DAY_FIFTEEN_TWO_HANDOVER.md) for exact pins and results.
@@ -80,3 +82,7 @@ done
 Use the matching PostgreSQL binary directory if pg_ctl is outside PATH. Compare the PID owner, process start time, command and /proc/PID/cwd with the exact disposable cluster. Only a positively identified orphaned disposable server may be stopped by its owner with `pg_ctl -D "$dir" -m fast -w stop` using that verified directory. Re-run preview afterwards. Leave any ambiguity, unexpected socket entries or stale PID files for administrator review. Unmarked historical temporary folders are outside this cleaner's scope.
 
 Both upgrade-plan and upgrade run the full suite against the exact fetched archive and verify the managed manifest after testing. A prior success cannot prove unchanged tools, dependencies, environment or checkout. No result cache or skip switch is used.
+
+## Day 16 verification
+
+Install requirements-dev.txt and requirements-mailopoly.txt in the ordinary user's source virtual environment before offline verification. A missing MCP package can skip the correspondence fixtures. Check for zero skips. Keep the previous release probe, full profile and pinned upgrade-plan sequential. The latter extracts its own candidate and runs the gate again.

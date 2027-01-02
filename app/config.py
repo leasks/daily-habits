@@ -22,6 +22,9 @@ class Settings(BaseModel):
     builder_max_runtime_minutes: int = Field(default=30, ge=1, le=60)
     preferred_name: str = Field(default="Stephen", max_length=50)
     cos_dispatch_mode: Literal["legacy", "tools"] = "legacy"
+    privacy_mode: Literal["strict", "balanced", "trusted"] = "strict"
+    privacy_allow_one_time_override: bool = True
+    privacy_override_timeout_minutes: int = Field(default=10, ge=1, le=120)
     cos_project_labels: str = ""
     engineering_profile_enabled: bool = False
     cos_objective_context: bool = False
@@ -139,6 +142,22 @@ class Settings(BaseModel):
     proactive_cooldown_minutes: int = Field(default=180, ge=60, le=1440)
     preparation_minutes: int = Field(default=15, ge=0, le=180)
     transition_minutes: int = Field(default=10, ge=0, le=120)
+    cos_proactive_aggregates: bool = False
+    cos_proactive_ai_enabled: bool = False
+    cos_proactive_ai_times: str = "11:30,16:30"
+
+    @field_validator("cos_proactive_ai_times")
+    @classmethod
+    def assessment_times(cls, v):
+        slots = v.split(",")
+        if (
+            len(slots) > 2
+            or len(set(slots)) != len(slots)
+            or any(time.fromisoformat(t).strftime("%H:%M") != t for t in slots)
+        ):
+            raise ValueError("Choose one or two distinct local HH:MM times")
+        return v
+
     proactive_daily_cap: Decimal = Field(default=Decimal(0), ge=0)
 
     @field_validator("proactive_mode", mode="before")

@@ -52,6 +52,15 @@ def scheduled(conn, cfg, now):
         else:
             if result and result != "Already syncing":
                 print(result)
+    if ok and cfg.cos_proactive_ai_enabled:
+        from . import checkin
+
+        try:
+            asyncio.run(checkin.assess(conn, cfg, now))
+        except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "Assessment unavailable (%s)", type(exc).__name__
+            )
     return ok
 
 

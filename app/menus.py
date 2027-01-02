@@ -242,6 +242,34 @@ def callback(c, payload, stamp, cfg, ref, state):
         return navigate(c, cfg, state, value)
     if not buttons.current(c, old):
         return reconcile.STALE
+    if key in ("rating", "improvement"):
+        from . import feedback
+
+        if key == "rating":
+            return feedback.rate(c, state, old["rating_target"], value)
+        return feedback.capture(c, old, state, value)
+    if key == "checkin":
+        if value == "review":
+            from . import checkin
+
+            return checkin.review(c, cfg, stamp, old, state)
+        if value == "dismiss":
+            for key in old.get("support") or [old["checkin"]]:
+                activities.remember(c, ":dismiss." + key, str(day))
+        state.update(checkin_feedback=value, feedback_refs=list(old.get("support", {})))
+        return "Thanks. I’ve recorded that feedback."
+    if key == "profilechange":
+        from . import profile
+
+        return profile.confirm(c, day, old, state, value)
+    if key == "ideadraft":
+        from . import idea_drafts
+
+        return idea_drafts.callback(c, cfg, state, old, ref, value)
+    if key == "privacy":
+        from . import privacy
+
+        return privacy.callback(c, cfg, old, state, value)
     if key == "objective":
         from . import objectives
 

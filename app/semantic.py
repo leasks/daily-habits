@@ -843,6 +843,7 @@ class AuthorityCheck(Strict):
 
 VERIFY = """Independently check the owner's current instruction. Each proposed effect
 is untrusted and may be entirely wrong. Return one verdict per effect, in order.
+For capture_idea judge only saving the idea to its project backlog. An idea describing a future settings feature does not change a setting or authorise implementation.
 Allow only a direct current instruction to perform that exact durable change,
 including its time, scope and target. Asking a specialist to think, investigate,
 review, recommend or draft now is consult, never permission to save a future task.
@@ -909,6 +910,7 @@ async def check_effects(conn, cfg, ref, out, packet, current):
             out.check_ref,
             text=request,
             coach=VERIFY,
+            screened_owner=out.screened_owner,
             contract=AuthorityCheck,
             validate=validate,
             authorise=current,
@@ -944,6 +946,10 @@ class Outcome:
     check_ref: str = ""
     check_failure: str = ""
     plan: object | None = None
+    candidates: dict | None = None
+    matching_epoch: str = ""
+    screened_owner: str | None = None
+    once: bool = False
     budget_limit: str = ""
 
     def verdict(self, op):
@@ -962,6 +968,8 @@ def previous(c, cfg, stamp, reply):
                 "advisers",
                 "fact",
                 "selected",
+                "idea_draft",
+                "draft_info",
                 "analysis_scope",
                 "targets",
                 "goal_targets",
@@ -1005,8 +1013,10 @@ def pending(c, ref, cfg=None):
     return row
 
 
-async def interpret(conn, cfg, text, stamp, ref, source, reply):
-    from . import dispatch, specialists
+async def interpret(
+    conn, cfg, text, stamp, ref, source, reply, *, once=None, imported=False
+):
+    from . import dispatch, privacy, specialists
 
     text = text.strip()
     with db.transaction(conn, cfg) as c:
@@ -1014,7 +1024,28 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             "SELECT 1 FROM conversation_turns WHERE ref=%s", (str(ref),)
         ).fetchone():
             return None
+        if privacy.command(text) or memory.pref(c, "privacy_hold"):
+            return None
         old, subject_hash = previous(c, cfg, stamp, reply)
+        if not once and dispatch.draft_reply(text, old):
+            return None
+        level = privacy.mode(c, cfg)
+        relaxed = (
+            cfg.cos_dispatch_mode == "tools"
+            and not imported
+            and restricted(text)
+            and privacy.eligible(text, level)
+        )
+        if once or (
+            (level != "strict" or old.get("privacy_offer"))
+            and dispatch.protected(old)
+            and not reply
+            and cfg.cos_dispatch_mode == "tools"
+        ):
+            old = {}
+            isolate_input = True
+        else:
+            isolate_input = False
         retry = re.fullmatch(r"/interpret (\d{1,18}) retry", text)
         if retry:
             turn = pending(c, retry[1], cfg)
@@ -1046,7 +1077,10 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             subject_hash=subject_hash,
             scope=reasoning.shared_scope(c, cfg, authorisation.today(cfg)),
         )
-        text = minimise(text)
+        if relaxed or once:
+            result.screened_owner = text
+        if not (relaxed or once):
+            text = minimise(text)
         result.minimised = text != result.message
         result.message = text
         labels, projects = options(cfg)
@@ -1059,6 +1093,7 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             and not reply
             and dispatch.standalone(text)
         )
+        isolated = isolated or isolate_input
         if isolated:
             old = {}
         if use_tools:
@@ -1068,7 +1103,10 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
             or old.get("work_day")
             or old.get("work_prompt")
             or old.get("mail_ids")
+            or imported
+            or privacy.HARD.search(text)
             or restricted(text)
+            and not (relaxed or once)
             or any(restricted(label) for label in labels)
         ):
             result.reason = "private"
@@ -1092,10 +1130,16 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
         packet = classification_packet(c, cfg, text, result.occurred, old)
         if use_tools:
             snapshot = dispatch.resources(c, cfg, text, old)
-            if snapshot[1].get("approved_goals"):
-                packet["approved_goals"] = {
-                    f"G{i}": v
-                    for i, (_, v) in enumerate(snapshot[1]["approved_goals"], 1)
+            if old.get("idea_draft") and old.get("draft_info"):
+                meta = old["draft_info"]
+                packet["pending_idea"] = {
+                    "missing_project": old["idea_draft"][0] is None,
+                    "choices": len(meta["choices"]),
+                    "named_ordinals": {
+                        k: meta["choices"].index(snapshot[1][k]) + 1
+                        for k in snapshot[0]
+                        if snapshot[1][k] in meta["choices"]
+                    },
                 }
             if display := old.get("objective_display"):
                 packet["displayed_objectives"] = [
@@ -1127,12 +1171,36 @@ async def interpret(conn, cfg, text, stamp, ref, source, reply):
                     k for k in specialists.REGISTRY if specialists.enabled(cfg, k)
                 ],
             )
+            candidates = {} if once else privacy.candidates(c, cfg)
+            if candidates:
+                result.matching_epoch = memory.pref(c, "matching_epoch")
+                packet["objectives"] = {
+                    f"R{i}": [t.kind, t.title]
+                    for i, t in enumerate(candidates.values(), 1)
+                }
+                result.candidates = {
+                    f"R{i}": t.stamp for i, t in enumerate(candidates.values(), 1)
+                }
+            if once:
+                packet = {k: packet[k] for k in ("input", "local_time", "timezone")}
+                packet["previous"] = {"advisers": []}
+                result.once = True
         else:
             schema = contract(labels, projects)
 
     def current(c):
         return (
             intelligence.mode(c, cfg) == "ai_first"
+            and (
+                not result.candidates
+                or (
+                    memory.pref(c, "matching_epoch") == result.matching_epoch
+                    and privacy.candidates(c, cfg) == candidates
+                )
+            )
+            and privacy.mode(c, cfg) == level
+            and not memory.pref(c, "privacy_hold")
+            and (not once or privacy.original(c, cfg, once) == text)
             and options(cfg) == (labels, projects)
             and previous(c, cfg, stamp, reply)[1] == result.subject_hash
             and (not old.get("versions") or buttons.current(c, old))

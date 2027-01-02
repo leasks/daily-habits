@@ -1,5 +1,9 @@
 # Agreeing a measure
 
+## Day 16.1 evidence handling
+
+A confirmed observation and its objective-specific interpretation are separate. An obstacle receives friction classification, with no automatic progress decision. Preparation carries a zero contribution. Both veto credit for that source revision in the calculator and cannot prompt for completion. A completed measured session with an independent frustration flag remains eligible. Direct progress on an unmeasured target never closes it. A possible completion needs confirmation. Owner rejection and undo remain suppressive. /privacy audit reads up to twenty old automatic friction/progress combinations. It changes no historical record.
+
 Try “Track two strength sessions a week for eight consecutive weeks.” Check whether the preview says consecutive or qualifying. A qualifying series permits gaps. Supply an end date if the total must be reached within a wider window. If the distinction is unclear, answer the follow-up before approving.
 
 Use `/measures` to revisit confirmed goals without useful definitions. One question can offer a specialist's options. The buttons let you decide achievement yourself, review later or stop definition questions. A later question becomes eligible after seven days. The Board can raise it at a subsequent review. To revise a specific goal, name it in the new request, for example “Change the running goal to three sessions a week starting next Monday.” Review the exact proposal before agreeing. A preview is free of durable goal changes.
@@ -42,3 +46,7 @@ Ask “How am I doing against my Aurora time goal?” to inspect the measure. Sa
 A baseline comparison reuses /experiments. Verify comparability and actual net effort there. Aurora rechecks source dates, topic and amounts. It does not extrapolate savings to a week, infer fewer interruptions from silence or award a development milestone from recorded minutes. Use owner judgement for unsupported quantities such as lifted weight or a subjective improvement.
 
 Confirming completion is the default. A preview explicitly marked automatic can authorise a newly defined goal or standalone weekly target for count, cumulative minutes or a series of weeks. Single repeating weekly measures, existing-rule edits and owner assessments require confirmation. The activity path is the only automatic trigger. Review after corrections or classification changes.
+
+## Day 16
+
+Completed measured goals use the recorded achievement day to establish the final local period. Calculations reread source evidence to catch cancellation and correction. For an undated legacy achievement, show the unknown date and avoid assigning a new measurement period. Active maintenance targets still roll over. A semantic link alone cannot contribute a session.

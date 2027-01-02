@@ -133,6 +133,15 @@ async def test_strength(conn, model):
                 adviser="fitness",
             ),
         )
+        # Daily owner judgements now require a scoped semantic link, independent of both measured rules.
+        from app import privacy
+
+        token = next(
+            key
+            for key, t in privacy.candidates(c, CFG, all_items=True).items()
+            if t.kind == "daily"
+        )
+        activities.remember(c, ":link." + token, "yes")
     for i in range(1, 3):
         title = "I completed 25 minutes of dumbbell exercises"
         model.return_value = choose(
@@ -146,7 +155,18 @@ async def test_strength(conn, model):
                     domains=["fitness"],
                     category="Health and energy",
                 )
-            )
+            ),
+            relationships=[
+                {
+                    "reference": "R1",
+                    "relationship": "possible_completion",
+                    "confidence": "high",
+                    "rationale": "Performed the planned workout",
+                    "confirm": True,
+                }
+            ]
+            if i == 1
+            else [],
         )
         result = await turn(conn, CFG, i * 2 + 1, title)
         print(result)

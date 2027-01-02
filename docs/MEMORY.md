@@ -52,3 +52,11 @@ The original written number grammar matched the suffix of twenty-five. Decimal a
 The owner timer boundary is source_type text or voice. Exclude imports consistently from interpretation counts, session matching and recovery, including discard. Keep friction attached to its original activity. Do not count an included child again. Similarity uses structured evidence and cannot establish cause.
 
 The optional ack role receives four booleans only. It is post-commit, separately capped and uses the same UTC accounting lock as other conversational roles. Verify an HTTP failure cannot erase a log or duplicate a reply. Do not use the eligible marker to initiate background work.
+
+## Day 16
+
+Use app/privacy.py for local disclosure policy, app/profile.py for specialist facts, app/feedback.py for response ratings and app/checkin.py for optional assessments. Preserve the owner lock and the two-stage AI reservation check. Keep model-selected links separate from measured contributions. Review approved title scope, forgotten facts, stale drafts and silent outcomes on every release.
+
+## Day 16.1
+
+Keep one matching projection through privacy.candidates. A general goal share is insufficient. Never give the Board all specialist grants by default. Preserve preparation and friction independently of performance. Draft edits retain original content and revalidate the destination. Keep future assessments model-led under the [standing engineering decision](DECISIONS.md#model-led-chief-of-staff-assessments). The application supplies evidence, capabilities and safeguards. New opportunities must be expressible without adding a Python scenario. Retest the consent boundary and real message delivery with synthetic inputs.

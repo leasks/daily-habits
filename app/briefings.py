@@ -74,7 +74,16 @@ def render(c, cfg, now, name, state, save=False):
             and not holidays.active(c, day)["away"]
             and name == "evening"
         ):
-            from . import followthrough
+            # Optional prose must never prevent delivery of the underlying briefing.
+            from . import checkin, followthrough, job_health
+
+            body += job_health.attempt(
+                c,
+                now,
+                "deferred-advice",
+                lambda: checkin.deferred(c, cfg, day),
+                default="",
+            )
 
             associations = list(followthrough.pairs(c, cfg, day))
             confirmed = {

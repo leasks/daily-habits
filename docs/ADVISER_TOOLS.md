@@ -1,5 +1,11 @@
 # Adviser evidence and direct answers
 
+## 0.16.1 scopes
+
+Chief of Staff planning and scheduled assessment are separate purposes. To allow a screened profile item in scheduled cross-domain reasoning, use `/privacy assessment memory` and approve that revision. To allow a screened local adviser observation, inspect `/privacy assessment advisers`. Use `/privacy unassess` before withdrawing all scheduled wording. These operations leave specialist permissions unchanged.
+
+Inspect a proposed edit and select Save locally, Save and allow, or Cancel. Saving a new revision resets previous access. A shared unit can be retained when a single unambiguous weight changes. Review the complete list when quantities or units conflict. Ask “Who can see my fitness equipment?” or inspect /profile. Specialist permission excludes meetings. To widen to a meeting, use /profile also ID board-fitness and approve the displayed scope. Use /profile revoke ID board-fitness to remove it. Each enabled meeting may see all approved material for its participants. The planning recipient covers Chief of Staff planning separately. [Commands and examples](../DAY_SIXTEEN_ONE_HANDOVER.md#adviser-memory-and-the-board).
+
 The classifier selects bounded reads before generation. A specialist does not initiate another model round to fetch additional tools. The owner transaction rebuilds the permitted packet before submission, after generation and before delivery. Sample sizes may be zero. Questions are current statements. Approved profile entries have separate purpose and revision checks. An earlier suggestion is never a verified fact.
 
 | Role | Externally available when authorised | Limits |
@@ -43,3 +49,7 @@ The normal adviser role uses the configured model, budget lock, response validat
 ### 0.13.2 permission replies
 
 A delivered specialist offer accepts Allow once, Allow for this revision, Keep local or Cancel by button or exact reply. Review the selected record before deciding. The offer expires within two hours or at a local day change. Revocation removes both grant types and outstanding offers for the idea. A single-request grant is checked against the resumed request through inference and delivery. The revision option replaces the per-idea role grant. Paid calls may fail or require a bounded repair. No provider receives the new local friction list.
+
+## Day 16
+
+In tools mode ask to remember an equipment list, preference, programme, schedule, constraint or priority. Inspect the exact proposal before saving. Work, engineering and constraint entries are local only. Other roles use existing approved_personal retrieval, with up to six specialist items in addition to two ordinary facts. Use /profile also ID strategy to add a recipient, /profile revoke ID strategy to remove one and /private ID to revoke the entire grant. /profile allow ID fitness replaces recipients. Existing role, Board and question gates still apply. See [knowledge controls](PERSONAL_KNOWLEDGE.md).

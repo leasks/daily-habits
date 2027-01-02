@@ -166,12 +166,32 @@ def respond(c, cfg, day, text, old, state):
         if not re.fullmatch(r"\d{1,12}", arg):
             return "Choose a memory number from /profile."
         row = c.execute("SELECT * FROM knowledge WHERE id=%s", (int(arg),)).fetchone()
-        if not row or (cmd == "/share" and row["kind"] in PRIVATE):
+        from .profile import local_only
+
+        if not row or (
+            cmd == "/share" and (row["kind"] in PRIVATE or local_only(row["kind"]))
+        ):
             return "Unknown or protected memory. Relationships and sensitive topics stay local."
+        if cmd == "/private" and row["kind"] == "goal":
+            from . import objectives, privacy, reasoning
+
+            for t in objectives.targets(c, cfg, day):
+                if t.key == f"goal:{row['id']}":
+                    c.execute(
+                        "DELETE FROM user_preferences WHERE key=%s",
+                        (":link." + reasoning.digest([t.stamp, t.title]),),
+                    )
+            privacy.invalidate_matching(c)
         c.execute(
             "UPDATE knowledge SET shareable=%s WHERE id=%s", (cmd == "/share", int(arg))
         )
         if cmd == "/private":
+            from . import profile
+
+            profile.invalidate(c, row["id"])
+            from . import checkin_context
+
+            checkin_context.reset(c, checkin_context.reference("memory", row["id"]))
             c.execute(
                 "DELETE FROM user_preferences WHERE key=%s", (f":context.{int(arg)}",)
             )

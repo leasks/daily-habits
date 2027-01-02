@@ -312,10 +312,15 @@ class Reading:
     unplaced: int = 0
     overlap: int = 0
     automatic_safe: bool = True
+    completed_periods: int = 0
 
 
 def calculate(c, cfg, t, day):
     r = t.rule
+    if t.done and r and r["threshold"]:
+        if not t.achieved:
+            return Reading({}, False, "Achievement date unknown")
+        day = t.achieved
     if r and r["measure"] == "baseline":
         from . import measurement
 
@@ -347,7 +352,9 @@ def calculate(c, cfg, t, day):
     excluded = {
         v["activity_id"]
         for v in c.execute(
-            "SELECT activity_id FROM objective_links WHERE target=%s AND rule_version=%s AND decision IN ('reject','undo')",
+            """SELECT l.activity_id FROM objective_links l JOIN activities a ON a.id=l.activity_id
+            WHERE l.target=%s AND l.rule_version=%s AND (l.decision IN ('reject','undo')
+            OR ((l.classification='friction' OR l.contribution=0) AND a.xmin::text=l.source_revision))""",
             (t.key, t.version),
         ).fetchall()
     }
@@ -460,6 +467,7 @@ def calculate(c, cfg, t, day):
         label,
         week_met=grouped and total >= goal,
         total=total,
+        completed_periods=n if r["periods"] else 0,
         automatic_safe=not timed
         or breakdown["reported"] >= goal
         or policy == "automatic",
@@ -498,7 +506,7 @@ def review(c, cfg, day, allowed=None, limit=10, *, page=1, state=None, view="all
         ):
             continue
         links = c.execute(
-            """SELECT l.decision,l.activity_id,l.source_revision,l.target_revision,l.classification,l.source_revision=a.xmin::text AND NOT a.cancelled AS valid
+            """SELECT l.decision,l.contribution,l.activity_id,l.source_revision,l.target_revision,l.classification,l.source_revision=a.xmin::text AND NOT a.cancelled AS valid
             FROM objective_links l JOIN activities a ON a.id=l.activity_id
             WHERE l.target=%s AND l.rule_version=%s ORDER BY l.day DESC,l.activity_id DESC""",
             (t.key, t.version),
@@ -511,6 +519,7 @@ def review(c, cfg, day, allowed=None, limit=10, *, page=1, state=None, view="all
                 and v["decision"] in (None, "later")
                 and v["target_revision"] == t.rev
                 and v["classification"] != "friction"
+                and v["contribution"] != 0
                 and (
                     not t.rule
                     or not t.rule["threshold"]
@@ -534,6 +543,7 @@ def review(c, cfg, day, allowed=None, limit=10, *, page=1, state=None, view="all
                 or any(not v["valid"] and v["decision"] == "done" for v in links)
                 or t.rule
                 and t.rule["threshold"]
+                and t.achieved
                 and not reading.reached
             ):
                 status += " · evidence needs review"
@@ -546,7 +556,10 @@ def review(c, cfg, day, allowed=None, limit=10, *, page=1, state=None, view="all
         elif reading.week_met:
             status = "On track this week"
         elif reading.contributions or any(
-            v["valid"] and v["decision"] == "progress" for v in links
+            v["valid"]
+            and v["classification"] != "friction"
+            and v["decision"] == "progress"
+            for v in links
         ):
             status = "Progress recorded"
         else:
@@ -678,7 +691,7 @@ def relevant(a, t):
         "running",
     }:
         return qualifies(a, {"evidence": "run" if "running" in words else "strength"})
-    if words.intersection(text.split()):
+    if len(words.intersection(text.split())) >= 2:
         return True
     if words & {"family", "children", "kids"}:
         return bool(
@@ -747,17 +760,39 @@ def analyse(c, cfg, day, state):
                 and holidays.active(c, a["day"])["away"]
             ):
                 continue
+            relation = next(
+                (v for v in state.get("relationships", []) if v[0] == t.stamp), None
+            )
             if (
                 not n
-                and not relevant(a, t)
-                and t.key != f"goal:{state.get('candidate_goal')}"
+                and not relation
+                and not (
+                    (
+                        state.get("dispatcher") != "tools"
+                        or state.get("execution") == "recorded locally"
+                    )
+                    and relevant(a, t)
+                )
+            ):
+                continue
+            # A zero contribution marks preparation for this target and source
+            # revision. NULL is reserved for unmeasured links, including blockers.
+            if relation and relation[1] == "obstacle":
+                n = None
+            elif relation and relation[1] == "support":
+                n = 0
+            elif (
+                not n
+                and relation
+                and relation[1] == "possible_completion"
+                and not relation[2]
             ):
                 continue
             kind = (
                 "measured"
                 if n
                 else "friction"
-                if a["kind"] == "friction"
+                if a["kind"] == "friction" or relation and relation[1] == "obstacle"
                 else "possible"
             )
             if c.execute(
@@ -773,6 +808,8 @@ def analyse(c, cfg, day, state):
                 (*t.stamp, a["id"], a["rev"], a["day"], n, kind),
             )
             state["matches"] = state.get("matches", 0) + 1
+            if n == 0:
+                continue
             if n:
                 state["measured"] = state.get("measured", 0) + 1
                 if (
@@ -797,6 +834,12 @@ def analyse(c, cfg, day, state):
                         else f". {t.rule['threshold'] - reading.total} minutes to go."
                     )
                 lines.append(t.title[:50] + " · " + label)
+            if not n and relation and kind == "possible" and relation[1] == "progress":
+                c.execute(
+                    "UPDATE objective_links SET decision='progress' WHERE target=%s AND activity_id=%s AND rule_version=%s AND source_revision=%s AND target_revision=%s AND classification='possible' AND decision IS NULL",
+                    (t.key, a["id"], t.version, a["rev"], t.rev),
+                )
+                continue
             if (
                 kind == "friction"
                 or (t.rule and t.rule["measure"] == "baseline")
@@ -1578,7 +1621,7 @@ def decide(c, cfg, day, old, state, action, *, patch=None):
         if not c.execute(
             """UPDATE objective_links l SET decision=%s,decided_at=now() FROM activities a
             WHERE target=%s AND target_revision=%s AND rule_version=%s AND activity_id=%s AND source_revision=%s
-            AND a.id=l.activity_id AND a.xmin::text=l.source_revision AND NOT a.cancelled AND (decision IS NULL OR decision='later') RETURNING l.target""",
+            AND l.classification<>'friction' AND l.contribution IS DISTINCT FROM 0 AND a.id=l.activity_id AND a.xmin::text=l.source_revision AND NOT a.cancelled AND (decision IS NULL OR decision='later') RETURNING l.target""",
             (action, *items[0].stamp, *q["source"]),
         ).fetchone():
             return STALE
@@ -1598,7 +1641,7 @@ def decide(c, cfg, day, old, state, action, *, patch=None):
 
 def unlink(c, day, state):
     row = c.execute("""SELECT target,activity_id,source_revision,rule_version FROM objective_links
-      WHERE decision IN ('done','progress','later') ORDER BY decided_at DESC LIMIT 1""").fetchone()
+      WHERE classification<>'friction' AND decision IN ('done','progress','later') ORDER BY decided_at DESC NULLS LAST LIMIT 1""").fetchone()
     if not row:
         return "No confirmed association to remove."
     pending(state, day, "unlink", [], link=list(row.values()))

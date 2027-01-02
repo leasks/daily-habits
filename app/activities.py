@@ -474,7 +474,29 @@ def handle(
         from . import dispatch, objectives
 
         day = now.astimezone(cfg.zone).date()
-        if cmd := correspondence.local_read(text):
+        from . import privacy
+
+        if text.strip() == "/feedback":
+            from . import feedback
+
+            response = (
+                feedback.prompt(c, now, reply, state) if reply else feedback.report(c)
+            )
+        elif control := privacy.command(text):
+            response = privacy.panel(c, cfg, state, control)
+        elif (hold := memory.pref(c, "privacy_hold")) and text.strip() != "/new":
+            if hold == "next":
+                remember(c, ":privacy_hold", "")
+            state.update(_reason="private", restricted=True)
+            response = (
+                objectives.private_activity(
+                    c, cfg, semantic.Outcome(text, now, source), ref, state
+                )
+                or "Kept local. Use /new to end local conversation or /log for local capture."
+            )
+        elif dispatch.draft_reply(text, old):
+            response = dispatch.resume_draft(c, cfg, now, ref, state, reply, text, old)
+        elif cmd := correspondence.local_read(text):
             state.update(
                 restricted=True,
                 objective_event="local protected retrieval",

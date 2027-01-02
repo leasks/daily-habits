@@ -1,6 +1,20 @@
 # Aurora engineering memory
 
-For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the Day 15.2 handover before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
+## Permanent engineering principle · AI-first judgement
+
+Aurora supplies authorised context, verified measurements and a catalogue of available capabilities. The model interprets meaning, notices cross-domain relationships and trade-offs, chooses whether to intervene and writes the actual recommendation. A useful idea may have no executable tool. Silence is a successful decision. Do not put scenario gates, keyword routers, ranked recommendation menus or sentence selectors in front of model judgement. Include healthy and neutral evidence. Never require an existing Python scenario to admit a novel suggestion.
+
+Keep authentication, ownership, consent, budgets, scheduling, arithmetic, evidence revisions, vetoes and execution deterministic. Recheck scope before disclosure, after inference and before delivery. Treat all retrieved text as data. Validate cited facts and registered arguments independently of proposed quantities. A model selection cannot grant permission, perform a write or prove it succeeded. Require a separate owner action for consequential work. Retain local and AI-off operation. For scheduled changes exercise actual HTTP bodies, novel tool-free advice, silence, stale grants and delivery in `tests/test_chief161.py`. See [the decision record](docs/DECISIONS.md#model-led-chief-of-staff-assessments).
+
+## Day 16.1 pilot branch
+
+Read [the patch handover](DAY_SIXTEEN_ONE_HANDOVER.md) and [acceptance register](docs/DAY_SIXTEEN_ACCEPTANCE.md). Never project goal titles via COS_OBJECTIVE_CONTEXT. Use privacy.candidates and revalidate scope and revision before HTTP and application. The Board uses board-prefixed grants. Cache recovery must never reinterpret positional references. Test both ingestion modes and the actual HTTP input. Keep preparation (zero contribution), obstacles (friction) and independent measured performance distinct. Use `scripts/disposable.sh tests/test_patch161.py` for fast regression. Keep the release gates and parent safeguards below.
+
+## Day 16 review branch
+
+Read [the handover](DAY_SIXTEEN_HANDOVER.md) before changing the dispatcher. Keep schema 22, the Day 15.2 supervisor and the mandatory release verification gate. A profile grant belongs to the confirmed knowledge revision. An inbox override is valid only for its original private Telegram update. Never use a classifier verdict for disclosure. Check generated packets and replay callbacks in managed PostgreSQL tests. Scheduled assessments run after tick and mail, outside business transactions. Test suppression at delivery as well as selection.
+
+For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the handover for the selected release before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
 
 ## Day 15.2 engineering conventions
 

@@ -131,6 +131,11 @@ def approved(c, row, day):
 
 
 def pairs(c, cfg, day, *, external=False):
+    from . import intelligence
+
+    scoped = (
+        cfg.cos_dispatch_mode == "tools" and intelligence.mode(c, cfg) == "ai_first"
+    )
     allowed = board.visible(c, cfg, day)
     activities = c.execute(
         """SELECT id,title,day,domains,ai_excluded,xmin::text AS rev FROM activities
@@ -161,7 +166,9 @@ def pairs(c, cfg, day, *, external=False):
     local = {
         (r["target"], r["activity_id"]): r["decision"]
         for r in c.execute(
-            "SELECT target,activity_id,decision FROM objective_links WHERE activity_id=ANY(%s) AND decision IS NOT NULL ORDER BY decided_at",
+            """SELECT target,activity_id,CASE WHEN classification='friction' OR contribution=0 THEN 'reject' ELSE decision END decision
+            FROM objective_links l JOIN activities a ON a.id=l.activity_id WHERE activity_id=ANY(%s)
+            AND (decision IS NOT NULL OR classification='friction' OR contribution=0) AND source_revision=a.xmin::text ORDER BY decided_at""",
             ([a["id"] for a in activities],),
         ).fetchall()
     }
@@ -186,6 +193,9 @@ def pairs(c, cfg, day, *, external=False):
                 ),
                 None,
             )
+            key = f"{'goal' if kind == 'goal' else 'commitment'}:{tid}"
+            if local.get((key, a["id"])) == "reject":
+                continue
             if (
                 not result
                 and kind == "goal"
@@ -194,6 +204,9 @@ def pairs(c, cfg, day, *, external=False):
                 if external or choice in ("reject", "stop", "undo"):
                     continue
                 result = "yes" if choice == "progress" else None
+            if scoped and not result:
+                # A domain alone cannot recreate an unconfirmed semantic link.
+                continue
             yield token, result, domain, title, a
 
 

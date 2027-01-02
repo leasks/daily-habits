@@ -17,7 +17,10 @@ from . import (
     authorisation,
     buttons,
     capabilities,
+    feedback,
+    idea_drafts,
     intelligence,
+    memory,
     objectives,
     portfolio,
     semantic_dispatch,
@@ -224,6 +227,84 @@ def registry():
             Capability(name, purpose, tuple(fields.items()), policy, handler, alias)
         )
 
+    add(
+        "revise_idea",
+        "For pending_idea only. Choose project by displayed ordinal (1-based), title with verbatim replacement quote, incubator for unassigned, or cancel. Unused ordinal 0 and quote empty. Never for unrelated requests.",
+        "confirm",
+        objective,
+        choice=Literal["project", "title", "incubator", "cancel"],
+        ordinal=int,
+        quote=str,
+    )
+    add(
+        "engineering_feedback",
+        "Local seven-day Engineering Manager review of recurring owner feedback. No external action.",
+        "read",
+        objective,
+    )
+    add(
+        "diagnose_feedback",
+        "For specific feedback, classify a reported cause, never infer private facts. Preview a synthetic backlog regression only.",
+        "dialogue",
+        objective,
+        choice=feedback.Label,
+        kind=feedback.Cause,
+    )
+    add(
+        "response_feedback",
+        "Rate a recent answer or flag an error. For explicit activity corrections prefer correct. Never treat feedback as implementation approval.",
+        "dialogue",
+        objective,
+        choice=feedback.Label,
+    )
+    add(
+        "profile_access",
+        "Preview specialist fact access. adviser owns field; value is recipient, planning for Chief, board for Board. Only replaces specialist scopes; local clears access. Never assume consent.",
+        "confirm",
+        objective,
+        adviser=s.Domain,
+        field=Literal[
+            "goal",
+            "equipment",
+            "preference",
+            "schedule",
+            "programme",
+            "priority",
+            "constraint",
+        ],
+        choice=Literal["also", "only", "revoke", "local"],
+        value=Literal["fitness", "family", "learning", "strategy", "planning", "board"],
+    )
+    add(
+        "correct_weight",
+        "Correct one explicit weight. quote old and value new, both verbatim with units.",
+        "confirm",
+        objective,
+        adviser=Literal["fitness"],
+        field=Literal["equipment"],
+        choice=Literal["correct"],
+        quote=str,
+        value=str,
+    )
+    add(
+        "show_adviser_profile",
+        "Inspect what a specialist remembers",
+        "read",
+        objective,
+        adviser=s.Domain,
+    )
+    add(
+        "adviser_memory",
+        "Propose saving, appending, removing a list item or forgetting one specialist fact. Use replace for an initial list. Quote the exact complete fact including home location and all units. Never infer equipment.",
+        "confirm",
+        objective,
+        adviser=s.Domain,
+        field=Literal[
+            "equipment", "preference", "schedule", "programme", "constraint", "priority"
+        ],
+        choice=Literal["replace", "append", "remove", "forget"],
+        quote=str,
+    )
     add(
         "objective_review",
         "Assess progress towards goals, on track, neglected, achievements and outstanding outcomes. Never use activity timeline for these questions.",
@@ -497,8 +578,10 @@ estimate_policy is null unless explicitly requested, include means count estimat
 When pending_objective action define is present and there is no draft, interpret measurement answers as define_objective scope existing. Use empty quote for an implied prior target. Use complete_objective to narrow a pending completion. An unrelated topic must be handled independently.
 Use exact contiguous input excerpts for quote (content or target, empty for a displayed target), idea and duration_quote including modifiers. Use empty period unless an exact period is stated. Subject previous means displayed, none means explicit.
 For an outstanding idea_offer being redirected, capture_idea with empty quote saves the original. Use project CURRENT for a displayed project referenced indirectly. Otherwise project is a P reference or exact name from input, excluding 'project'. For capture_idea null requires explicit Incubator/unassigned. Use originating_activity only to link a related simultaneous log. Ask if unclear.
+Capture frustration alongside the activity in the same item, including leave interrupted and other applicable signals. Never invent duration, root cause or savings.
 For each item classify effort in context independently of duration precision. Use strength + gym + fitness for personally performed resistance work (presses, bands, push-ups, bodyweight or upper body workouts, including with a coach), run + run + fitness for personal runs. Approximate effort still counts. Use ongoing for unfinished work. Separate discussion, study, coaching others and spectator from performing. Use other for unrelated completed effort including recreational family play. Never log a plan, hypothetical, suggestion or negated action as performed. For corrections classify the corrected event. Use uncertain when participation is unclear.
-Use related_goal only for a single log directly relevant to one of approved_goals, returning its G reference, otherwise null. This is a candidate link only. Group logs into one items list. Copy a short activity phrase from quote into label (no duration or instruction), or null. Account for every quantity, context for non-effort only. Use unplaced unless timing evidenced, basis unknown without duration. Set flags only with evidence. Select one activity plus one capture or goal achievement, or log plus outstanding, otherwise one command. For a log choose receipt "I’ve logged" or "Recorded", otherwise null. Catalogue (policy and purpose):"""
+For a single log return relationships to supplied objectives by R reference. Default [] even when dates, words or categories overlap. Require concrete evidence of the same action or purpose. Never count preparation as performance. Use possible_completion and confirm only if completion is plausible. Give a brief rationale.
+A blocked action is obstacle, preparation is support, never completed performance. A completed action with frustration is progress plus separate friction. Group logs into one items list. Copy a short activity phrase from quote into label (no duration or instruction), or null. Account for every quantity, context for non-effort only. Use unplaced unless timing evidenced, basis unknown without duration. Set flags only with evidence. Select one activity plus one capture or goal achievement, or log plus outstanding, otherwise one command. For a log choose receipt "I’ve logged" or "Recorded", otherwise null. Catalogue (policy and purpose):"""
 
 
 def contract(cfg):
@@ -506,12 +589,37 @@ def contract(cfg):
     return build_contract(enabled)
 
 
+class Relationship(s.Strict):
+    reference: str
+    relationship: Literal[
+        "progress", "possible_completion", "support", "obstacle", "context", "none"
+    ]
+    confidence: Literal["low", "medium", "high"]
+    rationale: str
+    confirm: bool
+
+
 class Envelope(s.Strict):
+    relationships: list[Relationship]
+
+    @model_validator(mode="before")
+    @classmethod
+    def optional_links(cls, value):
+        if isinstance(value, dict):
+            links = value.get("relationships")
+            try:
+                if isinstance(links, list) and len(links) <= 6:
+                    return value | {
+                        "relationships": [Relationship.model_validate(v) for v in links]
+                    }
+            except ValueError:
+                pass
+            return value | {"relationships": []}
+        return value
+
     @model_validator(mode="before")
     @classmethod
     def optional_wording(cls, value):
-        if isinstance(value, dict) and not isinstance(value.get("related_goal"), str):
-            value = value | {"related_goal": None}
         if isinstance(value, dict) and not isinstance(value.get("receipt"), str):
             return value | {"receipt": None}
         return value
@@ -540,7 +648,6 @@ def build_contract(enabled):
         __base__=Envelope,
         operations=(list[reduce(or_, choices)], ...),
         receipt=(str | None, ...),
-        related_goal=(str | None, ...),
     )
     return GUIDE + "\n" + "\n".join(descriptions), schema
 
@@ -695,6 +802,45 @@ def answer(text):
     return text.casefold().replace("’", "'").strip(" .!")
 
 
+def draft_reply(text, old):
+    # Only non-disclosing backlog drafts accept a short text confirmation.
+    if old.get("checkin") and old.get("proposed_action"):
+        return answer(text) in {"yes", "yes please", "go ahead"}
+    return old.get("idea_draft") and (
+        answer(text) in NO | {"forget it", "leave it for now"}
+        or old["idea_draft"][0] is not None
+        and answer(text) in YES - {"actually put it in the incubator"}
+    )
+
+
+def resume_draft(c, cfg, now, ref, state, reply, text, old):
+    from . import menus
+
+    if old.get("checkin"):
+        from . import checkin
+
+        return checkin.review(c, cfg, now, old, state)
+    row = c.execute(
+        """SELECT subject,sent_ids FROM conversation_turns
+      WHERE subject ? 'idea_draft' AND subject ? 'ui' AND cardinality(sent_ids)>0
+      AND occurred BETWEEN %s-interval '2 hours' AND %s AND (%s::bigint IS NULL OR %s=ANY(sent_ids))
+      ORDER BY serial DESC LIMIT 1 FOR UPDATE""",
+        (authorisation.now(), now, reply, reply),
+    ).fetchone()
+    if not row or row["subject"]["idea_draft"] != old["idea_draft"]:
+        return "That draft expired. Check /ideas."
+    ui = row["subject"]["ui"]
+    action = "ideadraft save" if answer(text) in YES else "ideadraft cancel"
+    payload = {
+        "message_id": row["sent_ids"][-1],
+        "callback": f"au:{ui['nonce']}:{ui['actions'].index(action)}",
+    }
+    return (
+        menus.callback(c, payload, authorisation.now(), cfg, ref, state)
+        or "That draft expired."
+    )
+
+
 def bound(text, old):
     return bool(old.get("idea_offer")) and answer(text) in YES | NO
 
@@ -824,16 +970,6 @@ def resources(c, cfg, text, old):
     versions["commitments"] = c.execute(
         "SELECT activity_id,xmin::text AS version FROM commitments WHERE NOT done ORDER BY activity_id LIMIT 32"
     ).fetchall()
-    if cfg.cos_objective_context:
-        from . import memory, profile
-
-        versions["approved_goals"] = [
-            (row["id"], row["content"])
-            for row in memory.facts(c, authorisation.today(cfg), ["goal"])
-            if row["shareable"]
-            and profile.eligible(row)
-            and not s.restricted(row["content"])
-        ][:8]
     return labels, versions
 
 
@@ -847,7 +983,8 @@ class Plan:
     missing: str = ""
     label: str | None = None
     objective: dict | None = None
-    related_goal: int | None = None
+    links: list | None = None
+    draft: dict | None = None
 
 
 def compile_calls(raw, cfg, text, stamp, snapshot):
@@ -1021,7 +1158,20 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
         if original_scope is not None and scope != original_scope:
             raise ValueError("conflicting_operations")
         original_scope = scope
-        plan.calls = compile_calls(raw, cfg, out.message, out.occurred, snapshot)
+        try:
+            plan.calls = compile_calls(raw, cfg, out.message, out.occurred, snapshot)
+        except ValueError as exc:
+            if (
+                str(exc) != "missing_project"
+                or len(scope) != 1
+                or scope[0]["command"] != "capture_idea"
+            ):
+                raise
+            plan.calls = [("clarify", decision("clarify"), [])]
+        if any(name == "clarify" for name, _, _ in plan.calls):
+            plan.draft = next(
+                (op for op in scope if op["command"] == "capture_idea"), None
+            )
 
     try:
         for attempt in range(2):
@@ -1032,6 +1182,7 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
                     f"semantic:{ref}" + (":repair" if attempt else ""),
                     text=data,
                     coach=coach,
+                    screened_owner=out.screened_owner,
                     contract=schema,
                     validate=validate,
                     authorise=current,
@@ -1057,9 +1208,18 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
                 )
                 plan.repair = True
         plan.objective = raw["operations"][0]
-        for i, (gid, _) in enumerate(snapshot[1].get("approved_goals", []), 1):
-            if raw.get("related_goal") == f"G{i}":
-                plan.related_goal = gid
+        plan.links = []
+        refs = [item["reference"] for item in raw.get("relationships", [])]
+        for item in raw.get("relationships", []):
+            stamp = (out.candidates or {}).get(item["reference"])
+            if (
+                stamp
+                and refs.count(item["reference"]) == 1
+                and item["confidence"] == "high"
+                and item["rationale"].strip()
+                and item["relationship"] not in ("none", "context")
+            ):
+                plan.links.append([stamp, item["relationship"], item["confirm"]])
         plan.wording = raw.get("receipt")
         for call in raw["operations"]:
             if call["command"] in ("log_activity", "start_timer"):
@@ -1076,7 +1236,10 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
         plan.missing = raw["operations"][0].get("missing", "")
         for _, pick, rows in plan.calls:
             out.decision, out.rows = pick, rows
-            if pick.operations:
+            if pick.operations and (
+                not out.once
+                or (len(plan.calls) == 1 and plan.calls[0][0] == "commitment")
+            ):
                 await s.check_effects(conn, cfg, ref, out, packet, current)
         out.reason = "generated"
     except ai.Deferred as exc:
@@ -1116,10 +1279,14 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         if out.reason == "private":
             state["restricted"] = True
             state["execution"] = "privacy block"
+            from . import privacy
+
             if s.restricted(out.message):
                 local = objectives.private_activity(c, cfg, out, ref, state)
                 if local:
                     return local
+                if not out.once and (prompt := privacy.offer(c, cfg, out, ref, state)):
+                    return prompt
                 return "This message contains protected material. Use /log for private activity or check /inbox or /followups locally."
             buttons.add(state, ("New topic", "fresh topic"))
             return "I’ve kept this private. Use /new to start a fresh topic."
@@ -1137,7 +1304,8 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         ):
             return "I couldn’t identify the change. Reply directly to the proposal with one target, date or measurement choice, or use its buttons."
         if plan.missing == "unavailable":
-            return "I can’t do that here."
+            state["execution"] = "missing capability"
+            return "That operation is unavailable. Use /help to see what’s enabled or reply /feedback to flag the gap."
         if plan.missing:
             return f"Which {plan.missing} did you mean?"
         if out.reason in ("budget", "disabled", "unpriced", "provider_error"):
@@ -1148,7 +1316,8 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 if local:
                     return local
             return "I couldn’t reach the model within the current settings and budget. Nothing changed. Use /log for local capture."
-        return "Could you clarify what you’d like me to do? Nothing changed."
+        state["execution"] = "validation failed"
+        return "I couldn’t verify the selected action. Try one action with its target, or use /log for local capture."
     if (
         intelligence.mode(c, cfg) != "ai_first"
         or cfg.cos_dispatch_mode != "tools"
@@ -1157,6 +1326,20 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         and not buttons.current(c, old)
     ):
         return "The selection has changed. Please choose it again."
+    if out.once:
+        state.update(_reason="private", restricted=True)
+        if (
+            len(plan.calls) != 1
+            or (plan.calls[0][0] == "log_activity" and len(plan.calls[0][2]) != 1)
+            or plan.calls[0][0]
+            not in (
+                "commitment",
+                "log_activity",
+            )
+        ):
+            return (
+                "That action needs a separate instruction. I only checked this message."
+            )
     lines = []
     if plan.calls and plan.calls[-1][0] == "capture_idea" and len(plan.calls) > 1:
         op = plan.calls[-1][1].operations[0]
@@ -1177,6 +1360,33 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 return "I couldn’t verify the linked project and idea. Nothing saved. Which project should I use?"
     for name, pick, rows in plan.calls:
         day = now.astimezone(cfg.zone).date()
+        if name == "revise_idea":
+            return idea_drafts.respond(c, cfg, old, state, plan.objective, out.message)
+        if name == "engineering_feedback":
+            state["execution"] = "local retrieval"
+            return feedback.report(c)
+        if name == "diagnose_feedback":
+            state["execution"] = "feedback"
+            return feedback.prompt(
+                c, now, reply, state, plan.objective["choice"], plan.objective["kind"]
+            )
+        if name == "response_feedback":
+            state["execution"] = "feedback"
+            return feedback.prompt(c, now, reply, state, plan.objective["choice"])
+        if name == "profile_access":
+            from . import profile
+
+            state["execution"] = "owner confirmation"
+            return profile.access(c, day, state, plan.objective)
+        if name in ("adviser_memory", "show_adviser_profile", "correct_weight"):
+            from . import profile
+
+            state["execution"] = (
+                "owner confirmation"
+                if name != "show_adviser_profile"
+                else "local retrieval"
+            )
+            return profile.propose(c, day, state, plan.objective, out.message)
         if name in ("objective_review", "objective_view"):
             state.update(tool=name, execution="local retrieval")
             return objectives.review(
@@ -1197,7 +1407,9 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         if name == "clarify":
             state["execution"] = "partial" if state.get("logged") else "clarification"
             lines.append(
-                "Which project is the idea for? Please include the idea when you reply."
+                idea_drafts.start(c, cfg, state, ref, out, plan.draft)
+                if plan.draft
+                else "Choose a project from /projects."
             )
             continue
         if name == "waiting_commitments":
@@ -1268,9 +1480,28 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                     "I couldn’t verify the activity link. The idea hasn’t been saved."
                 )
                 continue
+            if (
+                name == "capture_idea"
+                and out.verdict(op) == "confirm"
+                and op.project
+                and op.quote
+                and not op.originating_activity
+                and len(plan.calls) == 1
+                and s.authorised_quote(op, out.message)
+            ):
+                return idea_drafts.start(
+                    c,
+                    cfg,
+                    state,
+                    ref,
+                    out,
+                    plan.objective,
+                    portfolio.registered(c, op.project),
+                )
             if out.verdict(op) != "allow" and name in portfolio.KINDS:
+                state["execution"] = "authorisation required"
                 lines.append(
-                    "I couldn’t verify permission for that change. Nothing else was saved."
+                    "I couldn’t verify permission for that change. For a new idea, use /idea followed by the idea to save it in the Incubator."
                 )
                 continue
             if name == "capture_idea" and op.subject == "previous":
@@ -1368,9 +1599,22 @@ def apply(c, cfg, out, ref, now, reply, state, old):
             ):
                 line = line.replace(" on " + rows[0].category, " · " + plan.label, 1)
             state["receipt"] = "verified"
-            if len(rows) == 1 and plan.related_goal:
-                state["candidate_goal"] = plan.related_goal
-            if len(plan.calls) > 1 or cfg.cos_acknowledgement_mode == "local":
+            if (
+                len(rows) == 1
+                and plan.links
+                and out.matching_epoch == memory.pref(c, "matching_epoch")
+            ):
+                from . import privacy
+
+                active = [t.stamp for t in privacy.candidates(c, cfg).values()]
+                state["relationships"] = [
+                    item for item in plan.links if item[0] in active
+                ]
+            if (
+                out.once
+                or len(plan.calls) > 1
+                or cfg.cos_acknowledgement_mode == "local"
+            ):
                 state.pop("ack", None)
             elif len(rows) == 1 and (rows[0].frustration or rows[0].project):
                 state["ack"] = "eligible"
@@ -1419,6 +1663,11 @@ def apply(c, cfg, out, ref, now, reply, state, old):
 
 
 def fresh(c, state):
+    from . import privacy
+    from .activities import remember
+
+    remember(c, ":privacy_hold", "")
+    privacy.clear(c)
     c.execute(
         "UPDATE conversation_turns SET subject=subject-'idea_offer'-'ui' WHERE subject ? 'idea_offer'"
     )
