@@ -296,6 +296,7 @@ def prepare(c, cfg, day, scope):
             c,
             max(day, authorisation.today(cfg)),
             [key for key in scope["keys"] if specialists.enabled(cfg, key)],
+            board=role == "board",
             revisions=identity["grants"],
         )
         for key, items in prefs.items():

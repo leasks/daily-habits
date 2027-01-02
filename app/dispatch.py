@@ -19,6 +19,7 @@ from . import (
     capabilities,
     feedback,
     intelligence,
+    memory,
     objectives,
     portfolio,
     semantic_dispatch,
@@ -231,6 +232,35 @@ def registry():
         "dialogue",
         objective,
         choice=feedback.Label,
+    )
+    add(
+        "profile_access",
+        "Preview specialist fact access. adviser owns field; value is recipient, planning for Chief, board for Board. Only replaces specialist scopes; local clears access. Never assume consent.",
+        "confirm",
+        objective,
+        adviser=s.Domain,
+        field=Literal[
+            "goal",
+            "equipment",
+            "preference",
+            "schedule",
+            "programme",
+            "priority",
+            "constraint",
+        ],
+        choice=Literal["also", "only", "revoke", "local"],
+        value=Literal["fitness", "family", "learning", "strategy", "planning", "board"],
+    )
+    add(
+        "correct_weight",
+        "Correct one explicit weight. quote old and value new, both verbatim with units.",
+        "confirm",
+        objective,
+        adviser=Literal["fitness"],
+        field=Literal["equipment"],
+        choice=Literal["correct"],
+        quote=str,
+        value=str,
     )
     add(
         "show_adviser_profile",
@@ -527,7 +557,7 @@ For an outstanding idea_offer being redirected, capture_idea with empty quote sa
 Capture frustration alongside the activity in the same item, including leave interrupted and other applicable signals. Never invent duration, root cause or savings.
 For each item classify effort in context independently of duration precision. Use strength + gym + fitness for personally performed resistance work (presses, bands, push-ups, bodyweight or upper body workouts, including with a coach), run + run + fitness for personal runs. Approximate effort still counts. Use ongoing for unfinished work. Separate discussion, study, coaching others and spectator from performing. Use other for unrelated completed effort including recreational family play. Never log a plan, hypothetical, suggestion or negated action as performed. For corrections classify the corrected event. Use uncertain when participation is unclear.
 For a single log return relationships to supplied objectives by R reference. Default [] even when dates, words or categories overlap. Require concrete evidence of the same action or purpose. Never count preparation as performance. Use possible_completion and confirm only if completion is plausible. Give a brief rationale.
-Use related_goal only for a single log directly relevant to one of approved_goals, returning its G reference, otherwise null. This is a candidate link only. Group logs into one items list. Copy a short activity phrase from quote into label (no duration or instruction), or null. Account for every quantity, context for non-effort only. Use unplaced unless timing evidenced, basis unknown without duration. Set flags only with evidence. Select one activity plus one capture or goal achievement, or log plus outstanding, otherwise one command. For a log choose receipt "I’ve logged" or "Recorded", otherwise null. Catalogue (policy and purpose):"""
+A blocked action is obstacle, preparation is support, never completed performance. A completed action with frustration is progress plus separate friction. Group logs into one items list. Copy a short activity phrase from quote into label (no duration or instruction), or null. Account for every quantity, context for non-effort only. Use unplaced unless timing evidenced, basis unknown without duration. Set flags only with evidence. Select one activity plus one capture or goal achievement, or log plus outstanding, otherwise one command. For a log choose receipt "I’ve logged" or "Recorded", otherwise null. Catalogue (policy and purpose):"""
 
 
 def contract(cfg):
@@ -566,8 +596,6 @@ class Envelope(s.Strict):
     @model_validator(mode="before")
     @classmethod
     def optional_wording(cls, value):
-        if isinstance(value, dict) and not isinstance(value.get("related_goal"), str):
-            value = value | {"related_goal": None}
         if isinstance(value, dict) and not isinstance(value.get("receipt"), str):
             return value | {"receipt": None}
         return value
@@ -596,7 +624,6 @@ def build_contract(enabled):
         __base__=Envelope,
         operations=(list[reduce(or_, choices)], ...),
         receipt=(str | None, ...),
-        related_goal=(str | None, ...),
     )
     return GUIDE + "\n" + "\n".join(descriptions), schema
 
@@ -911,19 +938,6 @@ def resources(c, cfg, text, old):
     versions["commitments"] = c.execute(
         "SELECT activity_id,xmin::text AS version FROM commitments WHERE NOT done ORDER BY activity_id LIMIT 32"
     ).fetchall()
-    if cfg.cos_objective_context:
-        from . import memory, profile
-
-        versions["approved_goals"] = [
-            (row["id"], row["content"])
-            for row in memory.facts(c, authorisation.today(cfg), ["goal"])
-            if row["shareable"]
-            and profile.eligible(row)
-            and not (
-                row.get("adviser") == "fitness" and memory.pref(c, "fitness_block")
-            )
-            and not s.restricted(row["content"])
-        ][:8]
     return labels, versions
 
 
@@ -938,7 +952,6 @@ class Plan:
     label: str | None = None
     objective: dict | None = None
     links: list | None = None
-    related_goal: int | None = None
 
 
 def compile_calls(raw, cfg, text, stamp, snapshot):
@@ -1149,14 +1162,13 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
                 )
                 plan.repair = True
         plan.objective = raw["operations"][0]
-        for i, (gid, _) in enumerate(snapshot[1].get("approved_goals", []), 1):
-            if raw.get("related_goal") == f"G{i}":
-                plan.related_goal = gid
         plan.links = []
+        refs = [item["reference"] for item in raw.get("relationships", [])]
         for item in raw.get("relationships", []):
             stamp = (out.candidates or {}).get(item["reference"])
             if (
                 stamp
+                and refs.count(item["reference"]) == 1
                 and item["confidence"] == "high"
                 and item["rationale"].strip()
                 and item["relationship"] not in ("none", "context")
@@ -1305,11 +1317,18 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         if name == "response_feedback":
             state["execution"] = "feedback"
             return feedback.prompt(c, now, reply, state, plan.objective["choice"])
-        if name in ("adviser_memory", "show_adviser_profile"):
+        if name == "profile_access":
+            from . import profile
+
+            state["execution"] = "owner confirmation"
+            return profile.access(c, day, state, plan.objective)
+        if name in ("adviser_memory", "show_adviser_profile", "correct_weight"):
             from . import profile
 
             state["execution"] = (
-                "owner confirmation" if name == "adviser_memory" else "local retrieval"
+                "owner confirmation"
+                if name != "show_adviser_profile"
+                else "local retrieval"
             )
             return profile.propose(c, day, state, plan.objective, out.message)
         if name in ("objective_review", "objective_view"):
@@ -1534,15 +1553,17 @@ def apply(c, cfg, out, ref, now, reply, state, old):
             ):
                 line = line.replace(" on " + rows[0].category, " · " + plan.label, 1)
             state["receipt"] = "verified"
-            if len(rows) == 1 and plan.links:
+            if (
+                len(rows) == 1
+                and plan.links
+                and out.matching_epoch == memory.pref(c, "matching_epoch")
+            ):
                 from . import privacy
 
                 active = [t.stamp for t in privacy.candidates(c, cfg).values()]
                 state["relationships"] = [
                     item for item in plan.links if item[0] in active
                 ]
-            if len(rows) == 1 and plan.related_goal:
-                state["candidate_goal"] = plan.related_goal
             if (
                 out.once
                 or len(plan.calls) > 1

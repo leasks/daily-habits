@@ -46,17 +46,24 @@ def grant(c, row):
     return key if revision == str(row["revision"]) and eligible(row) else ""
 
 
-def approved(c, day, keys, *, revisions=None):
+def approved(c, day, keys, *, revisions=None, board=False):
+    prefix = "board-" if board else ""
+    scopes = {
+        prefix + key: key
+        for key in keys
+        if key != "fitness" or not memory.pref(c, "fitness_block")
+    }
     result = {}
     for row in c.execute(
         """SELECT k.* FROM knowledge k JOIN user_preferences p ON p.key=':context.'||k.id AND p.value=k.revision||':'||split_part(p.value,':',2)
       WHERE k.active AND k.confidence='confirmed' AND (k.expires IS NULL OR k.expires>=%s) AND string_to_array(split_part(p.value,':',2),',') && %s::text[]
       ORDER BY (k.kind IN ('goal','priority')) DESC,k.id DESC LIMIT 100""",
-        (day, list(keys)),
+        (day, list(scopes)),
     ):
         for key in grant(c, row).split(","):
-            if key not in keys:
+            if key not in scopes:
                 continue
+            key = scopes[key]
             items = result.get(key, [])
             specialist = row["kind"].startswith("profile.")
             if sum(k.startswith("profile.") == specialist for k, _ in items) >= (
@@ -93,6 +100,15 @@ def respond(c, cfg, day, arg, state):
                 (end, row["id"]),
             )
             return f"Local through {end}. Sharing cleared."
+        if m[3].startswith("board-") and m[3][6:] in (
+            "fitness",
+            "family",
+            "learning",
+            "strategy",
+        ):
+            return preview_access(
+                c, state, row, "only" if m[1] == "allow" else m[1], m[3]
+            )
         if (
             not eligible(row)
             or (
@@ -114,10 +130,11 @@ def respond(c, cfg, day, arg, state):
             remember(c, f":context.{row['id']}", f"{row['revision']}:{allowed}")
             c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
             return "Approved personal context · " + (allowed or "local only")
+        c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
         remember(c, ":context." + m[2].lstrip("0"), f"{row['revision']}:{m[3]}")
         if m[3] == "planning":
             return f"Approved for planning only in approved_personal mode. /private {row['id']} revokes sharing."
-        return f"Approved for {m[3]} in enabled approved_personal consultations and meetings. General chat unchanged. /private {row['id']} revokes both."
+        return f"Approved for {m[3]} in enabled approved_personal consultations only. Board access separate. General chat unchanged. /private {row['id']} revokes both."
     if arg.startswith("depth "):
         value = arg.split(" ", 1)[1]
         if value not in ("concise", "balanced", "detailed"):
@@ -156,6 +173,94 @@ def slot_row(c, kind):
     ).fetchone()
 
 
+def access(c, day, state, call):
+    role = call["adviser"]
+    field = call["field"]
+    rows = c.execute(
+        """SELECT * FROM knowledge WHERE active AND (expires IS NULL OR expires>=%s)
+      AND (kind=%s OR (kind=%s AND adviser=%s)) ORDER BY id DESC LIMIT 2 FOR UPDATE""",
+        (day, f"profile.{role}.{field}", field, role),
+    ).fetchall()
+    if len(rows) != 1:
+        return "Choose one current fact in /profile. Use /profile also ID strategy or /profile revoke ID strategy."
+    scope = call["value"]
+    return preview_access(
+        c,
+        state,
+        rows[0],
+        call["choice"],
+        "board-" + role if scope == "board" else scope,
+    )
+
+
+def preview_access(c, state, row, action, scope):
+    from . import privacy
+
+    current = grant(c, row)
+    if not eligible(row) or scope.removeprefix("board-") in ("work", "engineering"):
+        return "This item is restricted. Review /profile or use /private ID."
+    scopes = set(current.split(",")) - {""}
+    if action == "revoke":
+        if scope.startswith("board-"):
+            scopes = {s for s in scopes if not s.startswith("board-")}
+        else:
+            scopes.discard(scope)
+    elif action == "local":
+        scopes.clear()
+    elif action == "only":
+        scopes = {scope}
+    else:
+        scopes.add(scope)
+    if memory.pref(c, "fitness_block") and (
+        "fitness" in scopes
+        or "board-fitness" in scopes
+        or row["adviser"] == "fitness"
+        and scopes
+    ):
+        return "Fitness access is paused. Check /privacy."
+    allowed = ",".join(sorted(scopes))
+    privacy.clear(c)
+    state["profile_draft"] = ["access", row["id"], row["revision"], current, allowed]
+    buttons.add(
+        state, ("Confirm access", "profilechange yes"), ("Cancel", "profilechange no")
+    )
+    return f"Change access to {row['content']}? From {current or 'local'} to {allowed or 'local'}. Board means the whole meeting. Planning includes Chief of Staff planning. General chat and matching unchanged; /private {row['id']} clears all."
+
+
+def corrected(content, old, new):
+    # A shared unit applies to every member. Reject ambiguous matches and count edits.
+    unit = r"(?:kg|lb|lbs|pounds?|kilograms?)"
+    number = r"\d+(?:\.\d+)?"
+
+    def weight(s):
+        return re.fullmatch(rf"({number})\s*({unit})", s, re.IGNORECASE)
+
+    def family(s):
+        return "kg" if s.lower().startswith("k") else "lb"
+
+    a, b = weight(old), weight(new)
+    if not a or not b:
+        return None
+    matches = []
+    for group in re.finditer(
+        rf"(?<![\w.]){number}(?:(?:,\s*| and ){number})*\s*({unit})\b", content, re.IGNORECASE
+    ):
+        if family(group[1]) != family(a[2]):
+            continue
+        numbers = list(re.finditer(number, group[0]))
+        for item in numbers:
+            if item[0] == a[1]:
+                if len(numbers) > 1 and family(group[1]) != family(b[2]):
+                    return None
+                start, end = group.start() + item.start(), group.start() + item.end()
+                matches.append(
+                    content[:start] + b[1] + content[end:]
+                    if len(numbers) > 1
+                    else content[:start] + new + content[group.end() :]
+                )
+    return matches[0] if len(matches) == 1 else None
+
+
 def propose(c, day, state, call, text):
     from . import privacy
 
@@ -191,10 +296,17 @@ def propose(c, day, state, call, text):
     value = quote
     if action != "forget" and (not quote or quote not in text):
         return "Please give the exact fact to remember, including units."
-    if action in ("remove", "forget") and not row:
+    if action in ("remove", "forget", "correct", "append") and (
+        not row or not row["active"] or row["expires"] and row["expires"] < day
+    ):
         return "No matching profile item. Check /profile."
     if row:
-        if action == "append":
+        if action == "correct":
+            if call["value"] not in text or not (
+                value := corrected(row["content"], quote, call["value"])
+            ):
+                return "Give one unique old weight and replacement with both units, or replace the complete list."
+        elif action == "append":
             value = row["content"] + ", " + quote
         elif action == "remove":
             # Only an exact, unique, whole item can be removed.
@@ -237,11 +349,13 @@ def propose(c, day, state, call, text):
         ),
         ("Cancel", "profilechange no"),
     )
+    if share:
+        buttons.add(state, ("Save locally", "profilechange local"))
     if action == "forget":
         return f"Forget {role} · {row['content']}?"
     prior = f"Replace {row['content']}?\n" if row else ""
     scope = (
-        f"Allow {role} in enabled approved-personal consultations and Board reviews. Revoke via /private ID."
+        f"Allow {role} in enabled approved-personal consultations only. Board excluded. Saving resets previous grants. Revoke via /private ID."
         if share
         else "Local inspection only."
     )
@@ -262,10 +376,22 @@ def safe_value(value):
 def confirm(c, day, old, state, answer):
     from .activities import remember
 
-    if answer != "yes":
+    if answer not in ("yes", "local"):
         return "Kept your profile unchanged."
     kind, role, action, value, stamp = old["profile_draft"]
+    if kind == "access":
+        row = c.execute(
+            "SELECT * FROM knowledge WHERE active AND id=%s AND revision=%s AND (expires IS NULL OR expires>=%s) FOR UPDATE",
+            (role, action, day),
+        ).fetchone()
+        if not row or not eligible(row) or grant(c, row) != value:
+            return "Access changed or expired. Review /profile."
+        remember(c, f":context.{role}", f"{action}:{stamp}")
+        c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
+        return "Approved personal context · " + (stamp or "local only")
     row = slot_row(c, kind)
+    if row and row["expires"] and row["expires"] < day and action != "replace":
+        return "That memory expired. Check /profile."
     if stamp != ([row["id"], row["revision"], grant(c, row)] if row else None):
         return "That profile changed. Check /profile before editing."
     c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
@@ -288,6 +414,9 @@ def confirm(c, day, old, state, answer):
     revision = c.execute(
         "UPDATE knowledge SET adviser=%s WHERE id=%s RETURNING revision", (role, ident)
     ).fetchone()["revision"]
+    if answer == "local" or local_only(kind):
+        c.execute("DELETE FROM user_preferences WHERE key=%s", (f":context.{ident}",))
+        return f"I’ve updated your local {role} profile. {value}"
     if not local_only(kind):
         remember(c, f":context.{ident}", f"{revision}:{role}")
     state["fact"] = ident

@@ -324,6 +324,12 @@ async def test_perspective(conn, post):
         assert "approved for fitness" in activities.handle(
             c, "/profile preferences", NOW, cfg, 202
         )
+        from app import profile
+
+        assert not profile.approved(c, DAY, ["fitness"], board=True)
+        preview = {}
+        profile.respond(c, cfg, DAY, "also 1 board-fitness", preview)
+        profile.confirm(c, DAY, preview, {}, "yes")
     proposal = "Try anchoring a short run to an existing routine."
     post.return_value = response(
         reasoning=[{"kind": "action", "text": proposal, "references": ["fitness"]}]

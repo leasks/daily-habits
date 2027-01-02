@@ -106,7 +106,7 @@ def spending(c, *, as_of=None):
 def reserve_call(conn, cfg, ref, role, model, reserve, authorise=None):
     with transaction(conn, cfg) as c:
         c.execute("SELECT pg_advisory_xact_lock(831209)")
-        if authorise and not authorise(c):
+        if memory.pref(c, "ai_pause") or (authorise and not authorise(c)):
             raise Deferred("private")
         rows = c.execute(
             "SELECT result,completed FROM ai_usage WHERE split_part(ref,'/',1)=%s",
@@ -249,6 +249,13 @@ async def request(
     )
     key, cached = reserve_call(conn, cfg, ref, role, model, reserve, authorise)
     if cached is not None:
+        if (
+            role == "semantic"
+            and isinstance(cached, dict)
+            and "relationships" in cached
+        ):
+            # Positional references cannot be rebound to a rebuilt packet after a crash.
+            cached = cached | {"relationships": []}
         if validate:
             validate(cached)
         return cached
@@ -269,16 +276,17 @@ async def request(
                 },
             ) as client,
         ):
-            if authorise:
-                with transaction(conn, cfg) as c:
-                    permitted = authorise(c)
-                    if not permitted:
-                        c.execute(
-                            "DELETE FROM ai_usage WHERE ref=%s AND NOT completed",
-                            (key,),
-                        )
+            with transaction(conn, cfg) as c:
+                permitted = not memory.pref(c, "ai_pause") and (
+                    not authorise or authorise(c)
+                )
                 if not permitted:
-                    raise Deferred("private")
+                    c.execute(
+                        "DELETE FROM ai_usage WHERE ref=%s AND NOT completed",
+                        (key,),
+                    )
+            if not permitted:
+                raise Deferred("private")
             if audio:
                 response = await client.post(
                     "audio/transcriptions",

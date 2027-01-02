@@ -351,7 +351,9 @@ def calculate(c, cfg, t, day):
     excluded = {
         v["activity_id"]
         for v in c.execute(
-            "SELECT activity_id FROM objective_links WHERE target=%s AND rule_version=%s AND decision IN ('reject','undo')",
+            """SELECT l.activity_id FROM objective_links l JOIN activities a ON a.id=l.activity_id
+            WHERE l.target=%s AND l.rule_version=%s AND (l.decision IN ('reject','undo')
+            OR (l.classification='friction' AND a.xmin::text=l.source_revision))""",
             (t.key, t.version),
         ).fetchall()
     }
@@ -551,7 +553,10 @@ def review(c, cfg, day, allowed=None, limit=10, *, page=1, state=None, view="all
         elif reading.week_met:
             status = "On track this week"
         elif reading.contributions or any(
-            v["valid"] and v["decision"] == "progress" for v in links
+            v["valid"]
+            and v["classification"] != "friction"
+            and v["decision"] == "progress"
+            for v in links
         ):
             status = "Progress recorded"
         else:
@@ -765,7 +770,17 @@ def analyse(c, cfg, day, state):
                     )
                     and relevant(a, t)
                 )
-                and t.key != f"goal:{state.get('candidate_goal')}"
+            ):
+                continue
+            if relation and relation[1] == "obstacle":
+                n = None
+            if (
+                not n
+                and relation
+                and (
+                    relation[1] == "support"
+                    or (relation[1] == "possible_completion" and not relation[2])
+                )
             ):
                 continue
             kind = (
@@ -812,14 +827,10 @@ def analyse(c, cfg, day, state):
                         else f". {t.rule['threshold'] - reading.total} minutes to go."
                     )
                 lines.append(t.title[:50] + " · " + label)
-            if (
-                not n
-                and relation
-                and (relation[1] != "possible_completion" or not relation[2])
-            ):
+            if not n and relation and kind == "possible" and relation[1] == "progress":
                 c.execute(
-                    "UPDATE objective_links SET decision='progress' WHERE target=%s AND activity_id=%s AND rule_version=%s AND decision IS NULL",
-                    (t.key, a["id"], t.version),
+                    "UPDATE objective_links SET decision='progress' WHERE target=%s AND activity_id=%s AND rule_version=%s AND source_revision=%s AND target_revision=%s AND classification='possible' AND decision IS NULL",
+                    (t.key, a["id"], t.version, a["rev"], t.rev),
                 )
                 continue
             if (
@@ -1603,7 +1614,7 @@ def decide(c, cfg, day, old, state, action, *, patch=None):
         if not c.execute(
             """UPDATE objective_links l SET decision=%s,decided_at=now() FROM activities a
             WHERE target=%s AND target_revision=%s AND rule_version=%s AND activity_id=%s AND source_revision=%s
-            AND a.id=l.activity_id AND a.xmin::text=l.source_revision AND NOT a.cancelled AND (decision IS NULL OR decision='later') RETURNING l.target""",
+            AND l.classification<>'friction' AND a.id=l.activity_id AND a.xmin::text=l.source_revision AND NOT a.cancelled AND (decision IS NULL OR decision='later') RETURNING l.target""",
             (action, *items[0].stamp, *q["source"]),
         ).fetchone():
             return STALE
@@ -1623,7 +1634,7 @@ def decide(c, cfg, day, old, state, action, *, patch=None):
 
 def unlink(c, day, state):
     row = c.execute("""SELECT target,activity_id,source_revision,rule_version FROM objective_links
-      WHERE decision IN ('done','progress','later') ORDER BY decided_at DESC LIMIT 1""").fetchone()
+      WHERE classification<>'friction' AND decision IN ('done','progress','later') ORDER BY decided_at DESC NULLS LAST LIMIT 1""").fetchone()
     if not row:
         return "No confirmed association to remove."
     pending(state, day, "unlink", [], link=list(row.values()))

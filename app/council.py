@@ -315,7 +315,7 @@ def context(c, cfg, brief):
                         prefs[ref_key] = "Protect family time"
 
     if cfg.board_context_mode == "approved_personal" and meeting:
-        prefs = profile.approved(c, day, keys, revisions=identity)
+        prefs = profile.approved(c, day, keys, board=True, revisions=identity)
     data = {
         "maximum_priorities": capacity_left if meeting else 3,
         "request": question,

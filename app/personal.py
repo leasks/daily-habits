@@ -172,6 +172,16 @@ def respond(c, cfg, day, text, old, state):
             cmd == "/share" and (row["kind"] in PRIVATE or local_only(row["kind"]))
         ):
             return "Unknown or protected memory. Relationships and sensitive topics stay local."
+        if cmd == "/private" and row["kind"] == "goal":
+            from . import objectives, privacy, reasoning
+
+            for t in objectives.targets(c, cfg, day):
+                if t.key == f"goal:{row['id']}":
+                    c.execute(
+                        "DELETE FROM user_preferences WHERE key=%s",
+                        (":link." + reasoning.digest([t.stamp, t.title]),),
+                    )
+            privacy.invalidate_matching(c)
         c.execute(
             "UPDATE knowledge SET shareable=%s WHERE id=%s", (cmd == "/share", int(arg))
         )

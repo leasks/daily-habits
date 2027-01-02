@@ -1,6 +1,7 @@
 """Local owner controls and one-use interpretation of a single inbox item."""
 
 import re
+import secrets
 from datetime import timedelta
 
 from . import authorisation, buttons, intelligence, memory, reasoning
@@ -59,15 +60,39 @@ def clear(c):
     )
 
 
+def invalidate_matching(c):
+    from .activities import remember
+
+    remember(c, ":matching_epoch", secrets.token_hex(12))
+    c.execute("UPDATE reply_metrics SET reusable=false WHERE reusable")
+    c.execute("""UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'link_choices'-'objective_pending'
+      WHERE subject ? 'link_choices' OR (subject ? 'relationships' AND subject ? 'objective_pending')""")
+
+
 def panel(c, cfg, state, arg):
     from .activities import remember
 
     state.update(_reason="private")
+    if arg == "pause":
+        clear(c)
+        remember(c, ":ai_pause", "yes")
+        return "Provider calls paused, including voice and scheduled AI. Local jobs continue. Use /privacy resume to review."
+    if arg == "resume":
+        clear(c)
+        state["privacy_mode"] = ["resume", "resume"]
+        buttons.add(
+            state, ("Resume AI", "privacy confirm"), ("Cancel", "privacy cancel")
+        )
+        return "Resume provider calls under your existing voice, conversation and scheduled AI settings? Conversation holds stay in place."
     if arg == "fitness-off":
+        invalidate_matching(c)
         clear(c)
         remember(c, ":fitness_block", "yes")
         c.execute(
-            "DELETE FROM user_preferences WHERE key LIKE ':context.%%' AND string_to_array(split_part(value,':',2),',') @> ARRAY['fitness']"
+            "DELETE FROM user_preferences WHERE key LIKE ':context.%%' AND string_to_array(split_part(value,':',2),',') && ARRAY['fitness','board-fitness']"
+        )
+        c.execute(
+            "DELETE FROM user_preferences WHERE key IN (SELECT ':context.'||id FROM knowledge WHERE adviser='fitness' OR kind LIKE 'profile.fitness.%%')"
         )
         c.execute("DELETE FROM user_preferences WHERE key LIKE ':link.%%'")
         c.execute(
@@ -94,6 +119,7 @@ def panel(c, cfg, state, arg):
             lines.append(f"{i}. {t.kind} · {t.title}")
         return "\n".join(lines)
     if arg == "unlink":
+        invalidate_matching(c)
         c.execute("DELETE FROM user_preferences WHERE key LIKE ':link.%%'")
         c.execute(
             "UPDATE conversation_turns SET subject=subject-'ui'-'keyboard' WHERE subject ? 'link_choices'"
@@ -105,9 +131,9 @@ def panel(c, cfg, state, arg):
         clear(c)
         remember(c, ":privacy_hold", arg)
         return (
-            "Local only for the next message."
+            "Local only for the next message. Scheduled AI is independent. /privacy pause stops provider calls."
             if arg == "next"
-            else "Keeping messages local until /new."
+            else "Keeping messages local until /new. Scheduled AI is independent. /privacy pause stops provider calls."
         )
     if arg in (*MODES, "default"):
         clear(c)
@@ -120,16 +146,26 @@ def panel(c, cfg, state, arg):
         )
         return f"Use {target}? {MODES[target]}. Screened personal messages may go to your AI provider for interpretation. Imported content and adviser grants stay unchanged."
     current = mode(c, cfg)
+    paused = bool(memory.pref(c, "ai_pause"))
+    matching = len(candidates(c, cfg))
+    from . import profile, specialists
+
+    keys = list(specialists.REGISTRY)
+    day = authorisation.today(cfg)
+    specialist = sum(map(len, profile.approved(c, day, keys + ["planning"]).values()))
+    board = sum(map(len, profile.approved(c, day, keys, board=True).values()))
     grants = c.execute(
         "SELECT count(*) n FROM user_preferences WHERE key LIKE ':context.%%'"
     ).fetchone()["n"]
     return (
         f"Privacy · {current} · {MODES[current]}\n"
-        f"AI processing · {intelligence.mode(c, cfg)} · one-time overrides {'available' if cfg.privacy_allow_one_time_override and cfg.cos_dispatch_mode == 'tools' and intelligence.mode(c, cfg) == 'ai_first' and not memory.pref(c, 'privacy_hold') else 'off'} · hold {memory.pref(c, 'privacy_hold') or 'none'}\n"
+        f"AI processing · {intelligence.mode(c, cfg)} · one-time overrides {'available' if not paused and cfg.privacy_allow_one_time_override and cfg.cos_dispatch_mode == 'tools' and intelligence.mode(c, cfg) == 'ai_first' and not memory.pref(c, 'privacy_hold') else 'off'} · hold {memory.pref(c, 'privacy_hold') or 'none'}\n"
         "Manual text and approved transcripts only. Credentials and sensitive records blocked. Imports require separate permission.\n"
         f"Advisers · {cfg.adviser_context_mode} · Board · {cfg.board_context_mode} · {grants} saved scope entries. Inspect /profile and revoke with /private ID.\n"
         f"Fitness block · {memory.pref(c, 'fitness_block') or 'off'} · /privacy fitness-off or /privacy fitness-on.\n"
-        "Activity matching · /privacy objectives or /privacy unlink.\n/privacy strict, balanced, trusted or default · /privacy next or local · /new clears holds and pending approvals."
+        f"Provider calls · {'paused' if paused else 'subject to /ai settings'} · /privacy pause or resume. Holds affect conversation only.\n"
+        f"Adviser & planning grants {specialist} (AI {cfg.adviser_ai_enabled}, planning {cfg.planning_ai_enabled}) · Board grants {board} (AI {cfg.board_ai_enabled}). /profile revoke ID scope.\n"
+        f"Activity matching · {matching} approved · legacy titles off (COS_OBJECTIVE_CONTEXT={cfg.cos_objective_context}, aggregate strength only). /privacy objectives or /privacy unlink.\n/privacy strict, balanced, trusted or default · /privacy next or local · /new clears holds and pending approvals."
     )
 
 
@@ -151,7 +187,12 @@ def offer(c, cfg, out, ref, state):
     ):
         return None
     clear(c)
-    state["privacy_offer"] = [ref, reasoning.digest(out.message)]
+    state["privacy_offer"] = [
+        ref,
+        reasoning.digest(out.message),
+        "interpret",
+        mode(c, cfg),
+    ]
     buttons.add(
         state,
         ("Allow once", "privacy allow"),
@@ -165,7 +206,15 @@ def offer(c, cfg, out, ref, state):
 def original(c, cfg, permit):
     if not cfg.privacy_allow_one_time_override or cfg.cos_dispatch_mode != "tools":
         return None
-    ref, digest = permit
+    if (
+        len(permit) != 4
+        or permit[2:] != ["interpret", mode(c, cfg)]
+        or memory.pref(c, "privacy_hold")
+        or memory.pref(c, "ai_pause")
+        or intelligence.mode(c, cfg) != "ai_first"
+    ):
+        return None
+    ref, digest = permit[:2]
     row = c.execute(
         "SELECT payload,received FROM personal_logs WHERE update_id=%s FOR UPDATE",
         (ref,),
@@ -196,10 +245,15 @@ def callback(c, cfg, old, state, value):
         c.execute(
             "UPDATE conversation_turns SET subject=subject-'ui'-'keyboard' WHERE subject ? 'link_choices'"
         )
+        invalidate_matching(c)
         remember(c, ":link." + token, "yes" if action == "Allow" else "")
         return "Activity matching permission updated."
     if value == "confirm" and old.get("privacy_mode"):
         arg, target = old["privacy_mode"]
+        clear(c)
+        if arg == "resume":
+            remember(c, ":ai_pause", "")
+            return panel(c, cfg, state, "show")
         if arg == "fitness-on":
             remember(c, ":fitness_block", "")
             return panel(c, cfg, state, "show")

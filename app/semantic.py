@@ -947,6 +947,7 @@ class Outcome:
     check_failure: str = ""
     plan: object | None = None
     candidates: dict | None = None
+    matching_epoch: str = ""
     screened_owner: str | None = None
     once: bool = False
     budget_limit: str = ""
@@ -1127,11 +1128,6 @@ async def interpret(
         packet = classification_packet(c, cfg, text, result.occurred, old)
         if use_tools:
             snapshot = dispatch.resources(c, cfg, text, old)
-            if snapshot[1].get("approved_goals"):
-                packet["approved_goals"] = {
-                    f"G{i}": v
-                    for i, (_, v) in enumerate(snapshot[1]["approved_goals"], 1)
-                }
             if display := old.get("objective_display"):
                 packet["displayed_objectives"] = [
                     [i, row[0].split(":")[0]] for i, row in enumerate(display, 1)
@@ -1164,6 +1160,7 @@ async def interpret(
             )
             candidates = {} if once else privacy.candidates(c, cfg)
             if candidates:
+                result.matching_epoch = memory.pref(c, "matching_epoch")
                 packet["objectives"] = {
                     f"R{i}": [t.kind, t.title]
                     for i, t in enumerate(candidates.values(), 1)
@@ -1181,7 +1178,13 @@ async def interpret(
     def current(c):
         return (
             intelligence.mode(c, cfg) == "ai_first"
-            and (not result.candidates or privacy.candidates(c, cfg) == candidates)
+            and (
+                not result.candidates
+                or (
+                    memory.pref(c, "matching_epoch") == result.matching_epoch
+                    and privacy.candidates(c, cfg) == candidates
+                )
+            )
             and privacy.mode(c, cfg) == level
             and not memory.pref(c, "privacy_hold")
             and (not once or privacy.original(c, cfg, once) == text)

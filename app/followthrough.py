@@ -161,7 +161,9 @@ def pairs(c, cfg, day, *, external=False):
     local = {
         (r["target"], r["activity_id"]): r["decision"]
         for r in c.execute(
-            "SELECT target,activity_id,decision FROM objective_links WHERE activity_id=ANY(%s) AND decision IS NOT NULL ORDER BY decided_at",
+            """SELECT target,activity_id,CASE WHEN classification='friction' THEN 'reject' ELSE decision END decision
+            FROM objective_links l JOIN activities a ON a.id=l.activity_id WHERE activity_id=ANY(%s)
+            AND (decision IS NOT NULL OR classification='friction') AND source_revision=a.xmin::text ORDER BY decided_at""",
             ([a["id"] for a in activities],),
         ).fetchall()
     }

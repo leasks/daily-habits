@@ -42,7 +42,7 @@ def allowed(c, cfg, now, delivery=False):
         and cfg.output_usd_per_million
         and attention.mode(c, cfg) == "proactive"
         and intelligence.mode(c, cfg) == "ai_first"
-        and not memory.pref(c, "privacy_hold")
+        and not memory.pref(c, "ai_pause")
         and not proactive.block(c, cfg, now, delivery)
     )
 
