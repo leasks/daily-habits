@@ -1,4 +1,29 @@
-# Day 16 acceptance register
+# Day 16.1 acceptance register
+
+[0.16.1 operator guide](../DAY_SIXTEEN_ONE_HANDOVER.md) · [original Day 16 handover](../DAY_SIXTEEN_HANDOVER.md)
+
+These numbers refer to the 40 patch requests. **Tested** identifies assertions exercised offline. **Partial** marks narrower coverage or an incomplete journey. **Implemented** identifies a path inspected without a dedicated scenario. **Deferred** means no acceptance claim. The tests in `tests/test_patch161.py` and `tests/test_pilot161.py` supplement the existing suite. Provider fixtures control decisions. Inspecting the actual HTTP request, database state and subsequent delivery or context tests the application boundary. It cannot measure the provider's judgement.
+
+| Cases | Status | Evidence and gaps |
+| --- | --- | --- |
+| 1–6 | Tested | `test_permission` captures tools requests before approval, after explicit grant and after unlink with both legacy flag values. The independent general fact stays shareable. This does not prohibit using a separately shared fact in general chat. |
+| 7–8 | Tested | `test_revocation_race` interposes after budget reservation and while HTTP is outstanding. The first sends nothing. The second keeps the activity and drops the link. |
+| 9–12 | Tested | `test_obstacle`, `test_performance`, Day 16 `test_links` and Day 15.1 `test_effort` check conflicting evidence, historical friction audit, zero preparation credit, completed effort plus frustration and an empty match. Historical subjective links without a recoverable cause remain ambiguous. |
+| 13 | Tested | Day 16 `test_history` and objective correction tests cover calendar changes, London DST and invalidation. |
+| 14–18 | Tested | `test_granular_profile`, `test_adviser_ai.test_perspective`, Day 16 `test_adviser`, `test_profile_sharing`, `test_fresh_process_profile` and expiry tests. Includes local storage, individual grants, Board exclusion then explicit widening, replacement, mixed units and re-reading after revocation. No live advice quality test. |
+| 19–21 | Tested | `test_one_use_isolated`, `test_transport`, Day 16 `test_leave`, `test_edit_during_selection`, `test_approval_cannot_execute_idea` and `test_cancel_override`. Both ingestion flags, mocked voice transcription, duplicates and in-flight policy changes. The pilot tests also verify pause across /new and cancellation of a pending Board widening after /private. No live webhook, polling or provider race rehearsal. |
+| 22–26 | Tested | `test_missing_project`, `test_dispatch.test_partial`, `test_dispatch.test_ambiguous_project`, Day 16 `test_idea`. Fresh database connection, revised title, expiry, supersession, stale destination, cancellation and unrelated log. `test_draft_direct_reply` selects the Incubator after changing topics. A reconnect simulates draft restart. |
+| 27–30 | Tested | `test_assessment_packet` captures project 140/180, run frequency, consecutive strength, family flag and incomplete coverage. It verifies the 40-minute remainder independently of proposed effort. Other outcome types are implemented with less coverage. |
+| 31–32 | Tested | Day 16 `test_assessment_matrix` and `test_checkin` cover protection, leave modes, silence, suppression, slot restart, dismissal and delivery recheck. |
+| 33 | Partial | `test_no_duplicate_after_reminder` queues an actual reminder and verifies exclusion after the timestamp clears. The shared cap, cooldown and evidence identity apply. Semantic duplicates from dissimilar sources still need evaluation. |
+| 34 | Tested | `test_assessment_packet` exercises review with persisted state and checks no automatic plan write. `test_delivery_and_followup` delivers an alert and processes Yes or Review now through the mocked worker for friction and idea sharing. No live transport. |
+| 35–36 | Tested in parts | `test_checkin` exercises invalid output, timeout and spending cap. `test_optional_failure` injects an assessment timeout and verifies successful tick and mail sync. Day 15.2 scheduler and objective capture fault tests cover isolated degradation. No paid timer test. |
+| 37–39 | Tested | `test_feedback_causes`, Day 16 `test_feedback_recurrence` and `test_rating` assert separate synthetic causes, duplicate suppression, approval and exclusion of private input. Free-form engineering export is deferred. |
+| 40 | Partial | Negative assertions cover commitments, ideas, plan acceptance and engineering jobs. The mandatory suite runs offline. Exhaustive proof against every external system is outside this evidence. |
+
+Run `make test-storage`, then `scripts/disposable.sh tests/test_pilot161.py tests/test_patch161.py tests/test_day16.py tests/test_patch151.py tests/test_adviser_ai.py`. Run `make test-profile` and the remote pinned rehearsal sequentially. Verify cleanup after each. See [pilot measurements](CONVERSATIONAL_EVALUATION.md).
+
+## Original Day 16 register, historical scope
 
 Use this index with the [handover](../DAY_SIXTEEN_HANDOVER.md). Numbers refer to the requested acceptance journeys. A reference identifies relevant evidence. It does not mean every variant passed end to end. All database work used synthetic disposable PostgreSQL. HTTP responses were mocked. No model quality result follows from a deterministic fixture.
 

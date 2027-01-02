@@ -1,5 +1,9 @@
 # Aurora engineering memory
 
+## Day 16.1 pilot branch
+
+Read [the patch handover](DAY_SIXTEEN_ONE_HANDOVER.md) and [acceptance register](docs/DAY_SIXTEEN_ACCEPTANCE.md). Never project goal titles via COS_OBJECTIVE_CONTEXT. Use privacy.candidates and revalidate scope and revision before HTTP and application. The Board uses board-prefixed grants. Cache recovery must never reinterpret positional references. Test both ingestion modes and the actual HTTP input. Keep preparation (zero contribution), obstacles (friction) and independent measured performance distinct. Use `scripts/disposable.sh tests/test_patch161.py` for fast regression. Keep the release gates and parent safeguards below.
+
 ## Day 16 review branch
 
 Read [the handover](DAY_SIXTEEN_HANDOVER.md) before changing the dispatcher. Keep schema 22, the Day 15.2 supervisor and the mandatory release verification gate. A profile grant belongs to the confirmed knowledge revision. An inbox override is valid only for its original private Telegram update. Never use a classifier verdict for disclosure. Check generated packets and replay callbacks in managed PostgreSQL tests. Scheduled assessments run after tick and mail, outside business transactions. Test suppression at delivery as well as selection.

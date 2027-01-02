@@ -1,5 +1,11 @@
 # When Aurora interrupts
 
+## Day 16.1 opt-in aggregates
+
+Use the [operator settings and exact context](../DAY_SIXTEEN_ONE_HANDOVER.md#paid-assessments-and-costs). COS_PROACTIVE_AGGREGATES defaults false and requires the existing paid assessment gates. Extended summaries replace the narrow strength-only option. At most eight eligible target summaries include dates as offsets, family flags, session or minute counts, period progress, estimates and remaining quantities. A pseudonymous reference stays stable as wording changes. The application binds it to local evidence before use.
+
+The assessment may choose silence, briefing deferral, a question, suggestion or review and optionally propose minutes. Local rendering separates suggestions from recorded quantities. A possible hour comes from the local gap calculation and never proves availability. Review now opens the existing plan, objective review, friction report or idea-sharing inspection. No automatic plan edit or specialist request is made. /privacy pause stops new provider calls. /privacy local affects conversation only. For the original mode see the historical section below.
+
 The existing minute timer checks one UTC interval of PROACTIVE_INTERVAL_MINUTES (default 15, range 5–60). No catch-up loop runs after downtime. London dates govern schedules and caps. The owner’s saved /proactive choice takes precedence over PROACTIVE_MODE.
 
 | Mode | Additional behaviour |

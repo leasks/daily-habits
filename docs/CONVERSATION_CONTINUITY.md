@@ -1,5 +1,9 @@
 # Continuing an objective decision
 
+## Day 16.1
+
+The owner-scoped conversation turn carries a two-hour idea draft, original source, screening mode, deadline and up to 16 project revision pairs. A follow-up can select an ordinal or a named project. The title remains local during resolution. Direct replies must point to a delivered current draft. Unrelated turns remain usable and a later generic yes cannot save a previous topic. A new draft, /new, cancellation or expiry retires the approval. See [draft and feedback examples](../DAY_SIXTEEN_ONE_HANDOVER.md#conversations-and-feedback).
+
 Day 14 could lose the verb after an unresolved goal lookup. The next message then went through ordinary dispatch without the intended completion. Day 15 uses a typed proposal or a local set of choices attached to the originating conversation turn.
 
 The delivered subject contains an operation, one-use token, date, ordered target stamps, local labels and, where applicable, draft fields, source revision, project revision and plan revision. Owner, message, sent IDs and time remain on the existing turn. A local lookup resolves an exact displayed description or ordinal. “Number two” narrows the list. “Completed” requires a single current result. “Both of those” offers a separate confirmation for two eligible results. Dated plans and Board items need individual decisions.

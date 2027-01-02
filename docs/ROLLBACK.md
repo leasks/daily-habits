@@ -1,5 +1,7 @@
 # Recover an upgrade
 
+For 0.16.1 follow [the pinned rollback procedure](../DAY_SIXTEEN_ONE_HANDOVER.md#recovery). Schema 22 remains. Revoke matching grants, remove specialist grants that should not reach the Board, disable legacy objective context, scheduled inference and voice, drain pending work and disable paid calls before reverting. Prior workers cannot enforce the new pause or Board split. Keep the reviewed source driver and verify health and timer progress after rollback.
+
 On schema 22, use the [0.15.1 rollback procedure](../DAY_FIFTEEN_ONE_HANDOVER.md#rollback). Keep that driver for health and recovery. Older binaries ignore the participation evidence and estimate policy. Drain pending decisions and review automatic rules before rotation.
 
 On schema 21, follow the [Day 15 rollback procedure](../DAY_FIFTEEN_HANDOVER.md#rollback). Keep the 0.15.0 source driver even when restoring 0.14.0 code. Clear pending decisions and drain delivery before rotating files. No down migration.

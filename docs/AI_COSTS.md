@@ -1,5 +1,9 @@
 # Controlling cost
 
+## Day 16.1 offline estimates
+
+With Python json.dumps and o200k_base on the same synthetic dinner dispatch, the 0.16.0 body was 34,154 bytes and 9,047 tokens. The 0.16.1 body was 37,540 bytes and 9,943 tokens. Incremental input is 896 tokens at the configured rate. A small proactive strength packet measured 355 tokens. A synthetic project, family and interruption packet with partial coverage and feedback counts measured 519 tokens. A silent reply sample used 21 tokens. At hypothetical USD 1 input and USD 2 output per million the latter exchange costs about USD 0.000561, excluding transport or provider-specific accounting. Actual rates, cache effects and hidden tokens vary. These are local measurements. Review /budget and usage by role before activation. No paid evaluation ran.
+
 A denied second authorisation check deletes the unsubmitted reservation in a committed transaction before returning a refusal. A submitted timeout may still cost money, so the hold can remain. /why shows classification attempts, validated count and estimated or held USD for the selected turn. /aiusage week separates retained turns and explicit retries from activity rows and role totals. Retention limits turn counts. Reused results share an existing usage record. There is no classification accuracy estimate. The larger contract can raise input cost and the conservative reservation.
 
 **0.10.2** · Each eligible First observation can reserve one semantic request against daily, monthly and conversation limits. It uses RESPONSE_TOKENS and the full schema. Chat, advice and opportunity analysis can add a separate request. Voice is independent. Pending entries do not auto-retry. /interpret ID retry can spend again. Missing positive price inputs block semantic and coordinator requests. Keep the shared rate pair at verified upper bounds for all enabled models. Different rates make estimates conservative. No price, cap or project entitlement is inferred.

@@ -1,5 +1,9 @@
 # Aurora • Daily Habits
 
+**Aurora 0.16.1 · draft** | [Installation, pilot settings and rollback](DAY_SIXTEEN_ONE_HANDOVER.md) · [Offline acceptance register](docs/DAY_SIXTEEN_ACCEPTANCE.md)
+
+Use `/privacy` to review effective access. Matching requires per-title consent even with legacy context enabled. Specialist approvals exclude the Board unless explicitly widened. Use `/privacy pause` for a provider hold, `/privacy audit` to inspect historical friction links, and `/profile` for recipients. Extended scheduled reasoning is separately opt-in. The release remains stacked on Day 15.2. Earlier notes below describe their original releases.
+
 **Aurora 0.16.0 · draft** | [Day 16 setup, status and limitations](DAY_SIXTEEN_HANDOVER.md)
 
 Use /privacy to review processing, /privacy objectives to approve individual matching titles and /profile to inspect specialist context. For example, ask your fitness coach to remember your home equipment and check the preview before saving. Use /feedback to review recent ratings. Existing installations stay strict by default. Additional scheduled inference is off.

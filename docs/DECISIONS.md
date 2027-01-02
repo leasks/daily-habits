@@ -1,5 +1,9 @@
 # Decisions and rationale
 
+## Day 16.1
+
+Retire the second goal-selection contract. Keep one revision-bound matching projection and check both grant generation and candidate identity. Default old specialist grants to individual access. Treat preparation as zero and friction as a separate dimension. Reuse conversation subjects, callback consumption and the existing job and spending ledgers. Keep expanded assessment metadata separately opt-in. No schema change. See [the handover](../DAY_SIXTEEN_ONE_HANDOVER.md).
+
 1. Use a single-owner modular monolith. PostgreSQL transactions and RLS provide durable state without another queue or vector service. Private polling suits a home network.
 2. Week 1 acknowledged insert IDs before background labelling. Day 2 renders useful replies from persisted evidence inside the activity transaction. Delayed classification stays silent. Explicit advice uses bounded, optional provider work outside transactions.
 3. Keep conversation subjects separate from durable facts. An expired subject cannot silently fall back to the newest activity. Approval changes local records only. Explicit modes override defaults. Unknown time stays unknown.
