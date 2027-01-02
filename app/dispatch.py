@@ -237,6 +237,20 @@ def registry():
         quote=str,
     )
     add(
+        "engineering_feedback",
+        "Local seven-day Engineering Manager review of recurring owner feedback. No external action.",
+        "read",
+        objective,
+    )
+    add(
+        "diagnose_feedback",
+        "For specific feedback, classify a reported cause, never infer private facts. Preview a synthetic backlog regression only.",
+        "dialogue",
+        objective,
+        choice=feedback.Label,
+        kind=feedback.Cause,
+    )
+    add(
         "response_feedback",
         "Rate a recent answer or flag an error. For explicit activity corrections prefer correct. Never treat feedback as implementation approval.",
         "dialogue",
@@ -790,6 +804,8 @@ def answer(text):
 
 def draft_reply(text, old):
     # Only non-disclosing backlog drafts accept a short text confirmation.
+    if old.get("checkin"):
+        return answer(text) in {"yes", "yes please", "go ahead"}
     return old.get("idea_draft") and (
         answer(text) in NO | {"forget it", "leave it for now"}
         or old["idea_draft"][0] is not None
@@ -800,6 +816,10 @@ def draft_reply(text, old):
 def resume_draft(c, cfg, now, ref, state, reply, text, old):
     from . import menus
 
+    if old.get("checkin"):
+        from . import checkin
+
+        return checkin.review(c, cfg, now, old, state)
     row = c.execute(
         """SELECT subject,sent_ids FROM conversation_turns
       WHERE subject ? 'idea_draft' AND subject ? 'ui' AND cardinality(sent_ids)>0
@@ -1342,6 +1362,14 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         day = now.astimezone(cfg.zone).date()
         if name == "revise_idea":
             return idea_drafts.respond(c, cfg, old, state, plan.objective, out.message)
+        if name == "engineering_feedback":
+            state["execution"] = "local retrieval"
+            return feedback.report(c)
+        if name == "diagnose_feedback":
+            state["execution"] = "feedback"
+            return feedback.prompt(
+                c, now, reply, state, plan.objective["choice"], plan.objective["kind"]
+            )
         if name == "response_feedback":
             state["execution"] = "feedback"
             return feedback.prompt(c, now, reply, state, plan.objective["choice"])

@@ -525,6 +525,20 @@ Include estimated minutes in my Aurora target.
 Stop including estimated effort on my personal project goal.
 # stabilisation private
 Spent an hour playing football outside with the kids.
+# refinement revise_idea - incomplete
+Er, put it with the second project please.
+Change the title to simpler controls.
+Actually leave it for now.
+# refinement profile_access
+Keep that equipment only with my Fitness Coach.
+Let planning use my training preference too.
+# refinement engineering_feedback
+What have I flagged as a problem this week?
+# refinement diagnose_feedback
+You counted preparation as a completed session.
+Those two tasks only shared a date.
+# refinement private
+Forwarded confidential employer document.
 """
 
 

@@ -240,3 +240,230 @@ async def test_missing_project(conn, provider, action):
         return
     await press(conn, 3)
     assert count() == [{"project_id": 1, "original": idea}]
+
+
+async def test_assessment_packet(conn, provider):
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from test_objectives import create, proposal
+    from test_patch151 import insert
+
+    from app import checkin, portfolio
+
+    now = datetime(2026, 12, 31, 11, 30, tzinfo=UTC)
+    cfg = CFG.model_copy(
+        update={
+            "cos_proactive_ai_enabled": True,
+            "cos_proactive_aggregates": True,
+            "proactive_daily_cap": Decimal("0.10"),
+            "daily_notification_limit": 8,
+            "proactive_mode": "proactive",
+            "portfolio_attention": True,
+        }
+    )
+    with db.transaction(conn, cfg) as c:
+        day = now.date()
+        portfolio.register(c, "Aurora", day, {})
+        create(
+            c,
+            proposal(
+                "Private engineering target",
+                "goal",
+                measure="minutes",
+                threshold=180,
+                evidence="project",
+                project_name="Aurora",
+                adviser="engineering",
+            ),
+            day,
+        )
+        create(c, proposal("Private weekend"), day)
+        create(
+            c,
+            proposal(
+                "Private exercise",
+                "goal",
+                measure="consecutive",
+                threshold=2,
+                periods=4,
+                evidence="strength",
+                adviser="fitness",
+            ),
+            day,
+        )
+        create(
+            c,
+            proposal(
+                "Private jogging",
+                "goal",
+                measure="frequency",
+                threshold=3,
+                evidence="run",
+                adviser="fitness",
+            ),
+            day,
+        )
+        c.execute("UPDATE knowledge SET shareable=true")
+        insert(c, 1, day=day, project="Aurora", minutes=140, effort_kind="other")
+        insert(c, 2, day=day)
+        options = checkin.options(c, cfg, day)
+        subject = next(
+            k for k, v in options.items() if v[0].get("evidence") == "project"
+        )
+    provider.return_value = mock(
+        {"subject": subject, "decision": "SUGGEST_ACTION", "proposed_minutes": 25}
+    )
+    await checkin.assess(conn, cfg, now)
+    packet = json.loads(provider.await_args.kwargs["json"]["input"])
+    assert "Private" not in str(packet) and "Aurora" not in str(packet)
+    assert packet["options"][subject]["remaining"] == 40
+    assert "unknown" in packet["coverage"]
+    items = packet["options"].values()
+    assert any(f.get("periods") == 4 and f["total"] == 1 for f in items)
+    assert any(f.get("evidence") == "run" and f["remaining"] == 3 for f in items)
+    assert any(f["kind"] == "weekly" and f["family"] for f in items)
+    with db.transaction(conn, cfg) as c:
+        body = c.execute("SELECT body FROM outbox").fetchone()["body"]
+        assert "40 minutes" in body and "25-minute" in body
+        state = c.execute("SELECT subject FROM conversation_turns").fetchone()[
+            "subject"
+        ]
+        preview = {}
+        assert "Suggested" in checkin.review(c, cfg, now, state, preview)
+        assert preview["plan_day"] == "2027-01-01"
+        assert not c.execute("SELECT 1 FROM daily_plans").fetchall()
+        assert subject not in checkin.snapshot(c, cfg, day)[0]
+
+
+@pytest.mark.parametrize("poll", [True, False])
+@pytest.mark.parametrize("kind", ["forward", "voice", "hold", "chat"])
+async def test_transport(conn, provider, poll, kind):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from test_intelligence import NOW
+
+    from app import privacy, telegram, worker
+
+    msg = {
+        "message_id": 1,
+        "from": {"id": 1001},
+        "chat": {"id": 1001, "type": "private"},
+        "date": int(NOW.timestamp()),
+        "voice": {"file_id": "sample", "duration": 1},
+    }
+    if kind == "forward":
+        msg["forward_origin"] = {"type": "user"}
+    if kind == "chat":
+        msg["chat"]["id"] = 2002
+    with db.transaction(conn, CFG) as c:
+        if kind == "hold":
+            privacy.panel(c, CFG, {}, "next")
+        telegram.ingest(c, [{"update_id": 1, "message": msg}], CFG, poll=poll)
+    bot = SimpleNamespace(cfg=CFG, call=AsyncMock(), voice=AsyncMock(return_value=TEXT))
+    provider.return_value = log_result(TEXT)
+    await worker.process(conn, bot)
+    assert bot.voice.await_count == provider.await_count == int(kind == "voice")
+    with db.transaction(conn, CFG) as c:
+        assert not memory.pref(c, "privacy_hold")
+        assert not c.execute(
+            "SELECT 1 FROM conversation_turns WHERE subject ? 'privacy_offer'"
+        ).fetchall()
+
+
+async def test_feedback_causes(conn, provider):
+    from app import portfolio
+
+    with db.transaction(conn, CFG) as c:
+        portfolio.register(c, "Aurora", DAY, {})
+    for n, kind in [(1, "shared_date"), (5, "obstacle_credit"), (9, "shared_date")]:
+        await turn(conn, CFG, n, "/log Spent 20 minutes on fictional moonstone")
+        provider.return_value = choose(
+            {"command": "diagnose_feedback", "choice": "association", "kind": kind}
+        )
+        preview = await turn(
+            conn, CFG, n + 1, "That was an unrelated objective about moonstone"
+        )
+        if n < 9:
+            assert kind in preview and "moonstone" not in preview
+            assert "Captured" in await press(conn, n + 1)
+        else:
+            assert "Already on" in preview
+    with db.transaction(conn, CFG) as c:
+        rows = c.execute("SELECT original,source_ref FROM ideas").fetchall()
+        assert len(rows) == 2 and len({r["source_ref"] for r in rows}) == 2
+        assert "moonstone" not in str(rows) and "0.16.1" in str(rows)
+        assert not c.execute("SELECT 1 FROM engineering_jobs").fetchall()
+
+
+@pytest.mark.parametrize("case", ["edit", "pause", "cancel", "approved"])
+async def test_one_use_isolated(conn, provider, case):
+    from test_day16 import LEAVE
+    from test_eleven import verified
+
+    from app import portfolio, privacy, profile, telegram
+
+    goal(conn)
+    with db.transaction(conn, CFG) as c:
+        portfolio.register(c, "Aurora", DAY, {})
+        memory.store(c, "preference", "Morning practice", DAY)
+        profile.respond(c, CFG, DAY, "allow 2 fitness", {})
+    await turn(conn, CFG, 1, "/privacy objectives")
+    await press(conn, 1)
+    await turn(conn, CFG, 4, LEAVE)
+
+    def model(*args, **kwargs):
+        if case in ("edit", "pause", "cancel"):
+            with db.transaction(conn, CFG) as c:
+                if case == "edit":
+                    telegram.ingest(
+                        c,
+                        [
+                            {
+                                "update_id": 55,
+                                "edited_message": {
+                                    "message_id": 4,
+                                    "chat": {"type": "private", "id": 1001},
+                                    "from": {"id": 1001},
+                                    "text": "revised",
+                                },
+                            }
+                        ],
+                        CFG,
+                        poll=False,
+                    )
+                else:
+                    privacy.panel(c, CFG, {}, "pause" if case == "pause" else "local")
+        return (
+            choose(
+                {
+                    "command": "commitment",
+                    "quote": "arrange leave at work",
+                    "adviser": None,
+                    "period": "Monday",
+                }
+            )
+            if provider.await_count == 1
+            else verified()
+        )
+
+    provider.side_effect = model
+    await press(conn, 4)
+    assert provider.await_count == (2 if case == "approved" else 1)
+    for req in provider.await_args_list:
+        packet = json.loads(req.kwargs["json"]["input"])
+        assert packet["input"] == LEAVE and packet["previous"] == {"advisers": []}
+        assert not set(packet) & {
+            "objectives",
+            "approved_goals",
+            "projects",
+            "categories",
+        }
+        assert not any(
+            v in str(packet) for v in ["Morning practice", "Learn pottery", "Aurora"]
+        )
+    with db.transaction(conn, CFG) as c:
+        assert len(c.execute("SELECT 1 FROM commitments").fetchall()) == int(
+            case == "approved"
+        )

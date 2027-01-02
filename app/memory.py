@@ -40,6 +40,7 @@ def recent(c, now, reply=None, *, consume=True):
         hours=12 if reply else 2
     ):
         for key in (
+            "checkin",
             "idea_draft",
             "draft_info",
             "objective_pending",

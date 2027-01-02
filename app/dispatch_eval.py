@@ -23,6 +23,14 @@ SYNTHETIC = Settings(telegram_user_id=1001)
 def fixture(context, text):
     from . import correspondence
 
+    if context == "incomplete":
+        return fixture("-", text) | {
+            "pending_idea": {
+                "missing_project": True,
+                "choices": 2,
+                "named_ordinals": {"P1": 1, "P2": 2},
+            }
+        }
     if context in ("link", "draft"):
         return fixture("-", text) | {
             "pending_objective": {

@@ -249,6 +249,10 @@ def callback(c, payload, stamp, cfg, ref, state):
             return feedback.rate(c, state, old["rating_target"], value)
         return feedback.capture(c, old, state, value)
     if key == "checkin":
+        if value == "review":
+            from . import checkin
+
+            return checkin.review(c, cfg, stamp, old, state)
         if value == "dismiss":
             activities.remember(c, ":dismiss." + old["checkin"], str(day))
         state.update(checkin_feedback=value)

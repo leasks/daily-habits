@@ -312,6 +312,7 @@ class Reading:
     unplaced: int = 0
     overlap: int = 0
     automatic_safe: bool = True
+    completed_periods: int = 0
 
 
 def calculate(c, cfg, t, day):
@@ -466,6 +467,7 @@ def calculate(c, cfg, t, day):
         label,
         week_met=grouped and total >= goal,
         total=total,
+        completed_periods=n if r["periods"] else 0,
         automatic_safe=not timed
         or breakdown["reported"] >= goal
         or policy == "automatic",
