@@ -1,5 +1,7 @@
 # Knowledge you control
 
+**0.16.1** · Direct adviser, planning, Board, general chat, matching and scheduled wording permissions are separate. If a fact should stay with one adviser, check the full set in /profile and also inspect /privacy assessment memory. Use /private ID to revoke access to that fact across these purposes before granting a narrower scope. Revisit independent copies. See the [control panel](PRIVACY.md).
+
 Use /profile for recent active facts with source, revision, verification or creation date and sharing state. /memory also shows paused and expired records. /people, /goals, /values, /preferences, /projects, /ambitions and /priorities accept text or show their section. “What do you know about me?” opens the profile. A weekly priority expires after Sunday. Relationships must come directly from the owner.
 
 - /remember followed by a statement creates a private fact. /remember 3 followed by its replacement increments the revision, supersedes the old content in place and makes the fact private. No old-version archive is created.

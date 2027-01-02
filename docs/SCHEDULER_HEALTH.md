@@ -1,5 +1,7 @@
 # Diagnosing scheduled processing
 
+In 0.16.1 the optional assessment runs after the essential tick and scheduled mail attempt. Check the [assessment outcomes](PROACTIVE_ENGINE.md) separately. A model choice to stay silent is successful. A suppressed slot may indicate protection, caps or stale evidence. A blocked reservation, rejected response or deferred suggestion never authorises another call. Briefing rendering isolates a malformed stored suggestion under the deferred-advice stage. Review `make jobs-report` and timing before changing notification policy.
+
 Compare the timer with the last successful **essential** transaction. A timer can continue firing while every service run fails. A healthy one-shot normally returns to inactive after each invocation. A queued briefing can still fail validation or delivery.
 
 ~~~bash

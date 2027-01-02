@@ -2,6 +2,8 @@
 
 **Aurora 0.16.1 · draft** | [Installation, pilot settings and rollback](DAY_SIXTEEN_ONE_HANDOVER.md) · [Offline acceptance register](docs/DAY_SIXTEEN_ACCEPTANCE.md)
 
+The optional [Chief of Staff assessment](docs/PROACTIVE_ENGINE.md) can connect approved priorities across domains, write its own suggestion, or stay silent. `/privacy assessment` previews item-level wording controls. `/privacy unassess` removes those grants. Leave paid assessments disabled for the first pilot.
+
 Use `/privacy` to review effective access. Matching requires per-title consent even with legacy context enabled. Specialist approvals exclude the Board unless explicitly widened. Use `/privacy pause` for a provider hold, `/privacy audit` to inspect historical friction links, and `/profile` for recipients. Extended scheduled reasoning is separately opt-in. The release remains stacked on Day 15.2. Earlier notes below describe their original releases.
 
 **Aurora 0.16.0 · draft** | [Day 16 setup, status and limitations](DAY_SIXTEEN_HANDOVER.md)

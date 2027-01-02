@@ -2,7 +2,7 @@
 
 [0.16.1 operator guide](../DAY_SIXTEEN_ONE_HANDOVER.md) · [original Day 16 handover](../DAY_SIXTEEN_HANDOVER.md)
 
-These numbers refer to the 40 patch requests. **Tested** identifies assertions exercised offline. **Partial** marks narrower coverage or an incomplete journey. **Implemented** identifies a path inspected without a dedicated scenario. **Deferred** means no acceptance claim. The tests in `tests/test_patch161.py` and `tests/test_pilot161.py` supplement the existing suite. Provider fixtures control decisions. Inspecting the actual HTTP request, database state and subsequent delivery or context tests the application boundary. It cannot measure the provider's judgement.
+These numbers refer to the 40 patch requests. **Tested** identifies assertions exercised offline. **Partial** marks narrower coverage or an incomplete journey. **Implemented** identifies a path inspected without a dedicated scenario. **Deferred** means no acceptance claim. The tests in `tests/test_patch161.py`, `tests/test_chief161.py` and `tests/test_pilot161.py` supplement the existing suite. Provider fixtures control decisions. Inspecting the actual HTTP request, database state and subsequent delivery or context tests the application boundary. It cannot measure the provider's judgement.
 
 | Cases | Status | Evidence and gaps |
 | --- | --- | --- |
@@ -21,7 +21,13 @@ These numbers refer to the 40 patch requests. **Tested** identifies assertions e
 | 37–39 | Tested | `test_feedback_causes`, Day 16 `test_feedback_recurrence` and `test_rating` assert separate synthetic causes, duplicate suppression, approval and exclusion of private input. Free-form engineering export is deferred. |
 | 40 | Partial | Negative assertions cover commitments, ideas, plan acceptance and engineering jobs. The mandatory suite runs offline. Exhaustive proof against every external system is outside this evidence. |
 
-Run `make test-storage`, then `scripts/disposable.sh tests/test_pilot161.py tests/test_patch161.py tests/test_day16.py tests/test_patch151.py tests/test_adviser_ai.py`. Run `make test-profile` and the remote pinned rehearsal sequentially. Verify cleanup after each. See [pilot measurements](CONVERSATIONAL_EVALUATION.md).
+### Additional Chief of Staff refinement
+
+* **Tested offline** — `test_unanticipated_advice` approves individual wording using delivered Telegram controls, captures the strict HTTP input and verifies three original model messages arrive unchanged without a tool. It covers walking preparation, competing time investments and automation effort. An unapproved memory stays out. `test_protected_family_time_is_a_veto` checks zero HTTP calls.
+* **Tested offline** — `test_daily_title_needs_two_permissions` checks regrant after unlink. `test_scheduled_access_revocation` and `test_revoked_between_reservation_and_transmission` change permissions before assessment, before HTTP, during inference and in the delivery queue. `test_grounding_and_advice_are_distinct` checks typed values, novel proposed quantities and unavailable actions. `test_invalid_optional_advice_preserves_evening_briefing` checks failure isolation and expiry.
+* **Implemented, partially tested** — additional adviser observations, bounded history and local consultation links. Relevant cross-domain insight, prose accuracy and useful silence under a real model remain **deferred** to separately authorised evaluation. The four additional `chief` corpus fixtures contain synthetic data only.
+
+Run `make test-storage`, then `scripts/disposable.sh tests/test_chief161.py tests/test_pilot161.py tests/test_patch161.py tests/test_day16.py tests/test_patch151.py tests/test_adviser_ai.py`. Run `make test-profile` and the remote pinned rehearsal sequentially. Verify cleanup after each. See [pilot measurements](CONVERSATIONAL_EVALUATION.md).
 
 ## Original Day 16 register, historical scope
 

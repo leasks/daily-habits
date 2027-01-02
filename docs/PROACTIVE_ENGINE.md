@@ -1,10 +1,16 @@
 # When Aurora interrupts
 
-## Day 16.1 opt-in aggregates
+## Day 16.1 model-led assessment
 
-Use the [operator settings and exact context](../DAY_SIXTEEN_ONE_HANDOVER.md#paid-assessments-and-costs). COS_PROACTIVE_AGGREGATES defaults false and requires the existing paid assessment gates. Extended summaries replace the narrow strength-only option. At most eight eligible target summaries include dates as offsets, family flags, session or minute counts, period progress, estimates and remaining quantities. A pseudonymous reference stays stable as wording changes. The application binds it to local evidence before use.
+See the [settings, role prompt and evidence contract](../DAY_SIXTEEN_ONE_HANDOVER.md#paid-assessments-and-costs). Scheduled inference stays off by default. The existing jobs timer checks at most two configured local times after essential processing and mail. It requires proactive mode, AI First, provider configuration, positive prices and available budget. Policy, occupancy and interruption limits can veto a call or a delivery. A scheduled slot cannot be replayed after restart.
 
-The assessment may choose silence, briefing deferral, a question, suggestion or review and optionally propose minutes. Local rendering separates suggestions from recorded quantities. A possible hour comes from the local gap calculation and never proves availability. Review now opens the existing plan, objective review, friction report or idea-sharing inspection. No automatic plan edit or specialist request is made. /privacy pause stops new provider calls. /privacy local affects conversation only. For the original mode see the historical section below.
+The application supplies evidence, including ordinary and met objectives, without preselecting problems. The model judges whether to speak, proposes the connection and writes the message. No predefined recommendation list or mandatory action applies. It may remain silent or defer advice to the same evening. A provisional window includes a coverage warning. A proposed duration is free text. A recorded amount uses a cited integer field such as `{{key.remaining}}`. The validator checks references and optional tool arguments. Stale packets are discarded. A failed optional assessment leaves essential jobs independent.
+
+COS_PROACTIVE_AGGREGATES separately enables richer metadata about eligible objectives, recent effort, projects, friction, timing and recent feedback. With that switch enabled, inspect `/privacy assessment` and approve individual descriptions for cross-domain use. `/privacy unassess` clears scheduled wording. `/privacy pause` stops new provider calls. `/privacy local` holds conversation only. Consult [privacy](PRIVACY.md) before activation.
+
+The owner can mark a recommendation Useful or Dismiss. Only an offered review action supports Review now or a current affirmative reply. It opens a local plan, objective view, friction report, project list, idea-sharing check or specialist report. No plan insertion, external specialist call or implementation follows automatically. Shared cooldowns and reminder exclusion reduce duplicates. An identical thought from different evidence may still recur.
+
+## Shared notification policy
 
 The existing minute timer checks one UTC interval of PROACTIVE_INTERVAL_MINUTES (default 15, range 5–60). No catch-up loop runs after downtime. London dates govern schedules and caps. The owner’s saved /proactive choice takes precedence over PROACTIVE_MODE.
 
@@ -27,7 +33,7 @@ See [queue semantics](ATTENTION_QUEUE.md), [permissions](PRIVACY.md) and [spendi
 
 See [local candidates, eligibility and holiday exceptions](DAY_THIRTEEN.md#attention-and-engineering). The queue shares its existing timer, notification capacity and feedback. Response style and /proactive remain separate. Personal interventions are opt-in during ordinary leave. Do not treat a missing progress link as a missed workout.
 
-## Day 16
+## Day 16 historical behaviour before 0.16.1
 
 COS_PROACTIVE_AI_ENABLED defaults to false. Set COS_PROACTIVE_AI_TIMES to one or two distinct local HH:MM values separated by a comma. Default 11:30,16:30. The existing CLI timer assesses only matching minutes after successful essential processing and the scheduled mail attempt. AI First and proactive mode are required. There is no catch-up or second service.
 

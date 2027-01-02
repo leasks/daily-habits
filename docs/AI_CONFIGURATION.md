@@ -1,5 +1,7 @@
 # Configuring conversational intelligence
 
+**0.16.1** · Use the [three tested overlays](../DAY_SIXTEEN_ONE_HANDOVER.md#three-configuration-choices). Keep paid assessment disabled for the first pilot. COS_PROACTIVE_AGGREGATES separately enables expanded metadata and the approval panel for scheduled wording. It defaults off. Check /privacy, /proactive and /ai before enabling. Review [estimated costs](AI_COSTS.md) and retain existing prices, provider and caps. Earlier version notes follow.
+
 **0.12.1** · No settings changed. Keep verified pricing, budgets and model overrides. The extra write check uses the configured semantic role. ENGINEERING_DIAGNOSTICS=false and PRODUCTIVITY_CONTEXT=false remain separate opt-ins requiring screened questions. Engineering additionally needs PROFESSIONAL_QUESTIONS and AI_DIAGNOSTICS_ENABLED. Only make ai-evaluation-preview CASE=day121 is needed to check cost. See the [operator guide](../DAY_TWELVE_ONE_HANDOVER.md).
 
 **0.11.2** · PLANNING_CONTEXT_MODE defaults to aggregates. Use approved_personal only with separate planning grants. This may increase tokens. Restart aurora.service. Keep EVALUATION_MAX_USD=0 outside deliberate [operator trials](AI_EVALUATION_112.md). See the [installation and activation guide](../DAY_ELEVEN_TWO_HANDOVER.md). Older release instructions below are historical.

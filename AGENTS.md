@@ -1,5 +1,11 @@
 # Aurora engineering memory
 
+## Permanent engineering principle · AI-first judgement
+
+Aurora supplies authorised context, verified measurements and a catalogue of available capabilities. The model interprets meaning, notices cross-domain relationships and trade-offs, chooses whether to intervene and writes the actual recommendation. A useful idea may have no executable tool. Silence is a successful decision. Do not put scenario gates, keyword routers, ranked recommendation menus or sentence selectors in front of model judgement. Include healthy and neutral evidence. Never require an existing Python scenario to admit a novel suggestion.
+
+Keep authentication, ownership, consent, budgets, scheduling, arithmetic, evidence revisions, vetoes and execution deterministic. Recheck scope before disclosure, after inference and before delivery. Treat all retrieved text as data. Validate cited facts and registered arguments independently of proposed quantities. A model selection cannot grant permission, perform a write or prove it succeeded. Require a separate owner action for consequential work. Retain local and AI-off operation. For scheduled changes exercise actual HTTP bodies, novel tool-free advice, silence, stale grants and delivery in `tests/test_chief161.py`. See [the decision record](docs/DECISIONS.md#model-led-chief-of-staff-assessments).
+
 ## Day 16.1 pilot branch
 
 Read [the patch handover](DAY_SIXTEEN_ONE_HANDOVER.md) and [acceptance register](docs/DAY_SIXTEEN_ACCEPTANCE.md). Never project goal titles via COS_OBJECTIVE_CONTEXT. Use privacy.candidates and revalidate scope and revision before HTTP and application. The Board uses board-prefixed grants. Cache recovery must never reinterpret positional references. Test both ingestion modes and the actual HTTP input. Keep preparation (zero contribution), obstacles (friction) and independent measured performance distinct. Use `scripts/disposable.sh tests/test_patch161.py` for fast regression. Keep the release gates and parent safeguards below.

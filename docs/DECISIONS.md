@@ -2,6 +2,14 @@
 
 ## Day 16.1
 
+### Model-led Chief of Staff assessments
+
+The previous assessment could only select from a handful of locally identified issues. This prevented a useful suggestion about, for example, two unrelated ambitions competing for the same evening. Apply the Day 14 principle to assessment. A scheduled opportunity is eligible on policy and capacity. A bounded evidence packet may include healthy, uncertain or neutral records. The Chief of Staff decides what matters, whether to remain silent and how to phrase advice. A tool catalogue constrains the actions Aurora can offer. A recommendation can stand alone. The [role prompt and contract](../DAY_SIXTEEN_ONE_HANDOVER.md#chief-of-staff-role-prompt) belong with the code and must be reviewed together.
+
+Keep objective calculations, consent checks, reference resolution, delivery limits and execution local. Use fixed arithmetic for measured values and allow ordinary proposed values. Reject unsupported claims, stale inputs and unavailable actions. Do not replace valid prose with stock wording. This trades extra input tokens and a need for supervised quality review for the ability to suggest previously unforeseen connections. Maintain synthetic examples that cross domains without new production branches. Use the existing timer and reservation ledger with a hard call bound. No agent loop, automatic plan edit or external write.
+
+### Matching and measurement
+
 Retire the second goal-selection contract. Keep one revision-bound matching projection and check both grant generation and candidate identity. Default old specialist grants to individual access. Treat preparation as zero and friction as a separate dimension. Reuse conversation subjects, callback consumption and the existing job and spending ledgers. Keep expanded assessment metadata separately opt-in. No schema change. See [the handover](../DAY_SIXTEEN_ONE_HANDOVER.md).
 
 1. Use a single-owner modular monolith. PostgreSQL transactions and RLS provide durable state without another queue or vector service. Private polling suits a home network.

@@ -1,6 +1,6 @@
 # Reviewed upgrades
 
-Use the [Day 16 draft handover](../DAY_SIXTEEN_HANDOVER.md) for the executable pin and limitations. The parent is the unmerged Day 15 feature branch. Keep the source driver at the reviewed commit, use upgrade-preview for a quick inspection and keep the full upgrade gate. No database migration or dependency change.
+Use the [Day 16.1 draft handover](../DAY_SIXTEEN_ONE_HANDOVER.md) for the executable pin and limitations. The parent is the unmerged Day 15.2 tip of feature/aurora-day-fifteen. Keep the source driver at the reviewed commit, use upgrade-preview for a quick inspection and keep the full upgrade gate. No database migration or dependency change.
 
 For a single full test run during installation use `make upgrade-preview TARGET="$pin"` for a quick read-only review, then follow the backup, restore and approval steps in the handover for the selected release before `make upgrade TARGET="$pin"`. The optional `upgrade-plan` is a separate full rehearsal. The installation gate never skips tests.
 

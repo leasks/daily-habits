@@ -2,12 +2,25 @@
 
 ## Day 16.1 catalogue
 
+The scheduled [Chief of Staff](PROACTIVE_ENGINE.md) receives a separate read-only tool catalogue. The response can omit a tool. An action contains a tool and an exact argument drawn from the supplied catalogue. The owner must open the review before any handler runs.
+
+| Tool | Available arguments and effect |
+| --- | --- |
+| plan | today or tomorrow opens the existing plan view |
+| objectives | today, week or all opens local progress |
+| friction | 1 or 7 opens the corresponding period in days |
+| consult | an enabled listed specialist opens a local consultation |
+| portfolio | active opens the local project register when project attention is enabled |
+| idea_permissions | a cited eligible idea or the supplied ideas group previews sharing for one item |
+
+The model proposes a review. No generic command string or arbitrary parameter can execute. A delivered suggestion with no action has feedback controls only.
+
 * Single matching input `objectives` with ephemeral R indices, versioned title consent and no legacy G projection. Conflicting duplicate relationship references are discarded. A resumed cached selection cannot bind old relationship indices to a new list.
 * `profile_access(adviser, field, choice, value)` previews an additional, exclusive, revoked or local specialist scope. `correct_weight(adviser, field, choice, quote, value)` requires verbatim old and new weights.
 * `revise_idea(choice, ordinal, quote)` selects a displayed project or Incubator, edits the title or cancels. A delivered preview still controls persistence.
 * `diagnose_feedback(choice, kind)` uses closed cause and category lists. `engineering_feedback()` reads local seven-day patterns. Fingerprints combine the cause, category, selected catalogue tool, bounded execution outcome and stage. Only a confirmed template enters the local backlog. No external execution.
 
-For 0.15.0 read [the new handover](../DAY_FIFTEEN_HANDOVER.md). The Day 14 instructions below apply to schema 20. Schema 21 adds define_objective, complete_objective and objective_review. A definition is a proposal. The model cannot install a rule or execute its own calculation. Optional related_goal is a reference to a screened, approved candidate. The application chooses the eligible source, applies the rule and renders numbers locally. The existing paid commentary switches can apply to eligible project and frustration receipts. A progress decision takes precedence.
+For 0.15.0 read [the new handover](../DAY_FIFTEEN_HANDOVER.md). The Day 14 instructions below apply to schema 20. Schema 21 adds define_objective, complete_objective and objective_review. A definition is a proposal. The model cannot install a rule or execute its own calculation. Before 0.16.1, optional related_goal referred to a screened, approved candidate. The application chooses the eligible source, applies the rule and renders numbers locally. The existing paid commentary switches can apply to eligible project and frustration receipts. A progress decision takes precedence.
 
 Use [Stephen’s handover](../DAY_FOURTEEN_HANDOVER.md) for the exact installation and rollback steps. Schema 20, services and dependencies stay unchanged.
 
