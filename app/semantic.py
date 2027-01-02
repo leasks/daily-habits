@@ -968,6 +968,8 @@ def previous(c, cfg, stamp, reply):
                 "advisers",
                 "fact",
                 "selected",
+                "idea_draft",
+                "draft_info",
                 "analysis_scope",
                 "targets",
                 "goal_targets",
@@ -1128,6 +1130,17 @@ async def interpret(
         packet = classification_packet(c, cfg, text, result.occurred, old)
         if use_tools:
             snapshot = dispatch.resources(c, cfg, text, old)
+            if old.get("idea_draft") and old.get("draft_info"):
+                meta = old["draft_info"]
+                packet["pending_idea"] = {
+                    "missing_project": old["idea_draft"][0] is None,
+                    "choices": len(meta["choices"]),
+                    "named_ordinals": {
+                        k: meta["choices"].index(snapshot[1][k]) + 1
+                        for k in snapshot[0]
+                        if snapshot[1][k] in meta["choices"]
+                    },
+                }
             if display := old.get("objective_display"):
                 packet["displayed_objectives"] = [
                     [i, row[0].split(":")[0]] for i, row in enumerate(display, 1)

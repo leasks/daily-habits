@@ -243,7 +243,9 @@ def corrected(content, old, new):
         return None
     matches = []
     for group in re.finditer(
-        rf"(?<![\w.]){number}(?:(?:,\s*| and ){number})*\s*({unit})\b", content, re.IGNORECASE
+        rf"(?<![\w.]){number}(?:(?:,\s*| and ){number})*\s*({unit})\b",
+        content,
+        re.IGNORECASE,
     ):
         if family(group[1]) != family(a[2]):
             continue

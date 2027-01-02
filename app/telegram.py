@@ -126,7 +126,7 @@ def ingest(c, updates, cfg, poll=True):
             mid = u["edited_message"].get("message_id")
             if type(mid) is int:
                 c.execute(
-                    """UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'idea_draft'-'privacy_offer'-'profile_draft' WHERE incoming_id=%s AND subject ?| array['idea_draft','profile_draft']""",
+                    """UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'idea_draft'-'draft_info'-'privacy_offer'-'profile_draft' WHERE incoming_id=%s AND subject ?| array['idea_draft','profile_draft']""",
                     (mid,),
                 )
                 c.execute(

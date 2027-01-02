@@ -163,3 +163,80 @@ async def test_granular_profile(conn, provider):
         assert "16" not in str(profile.approved(c, DAY, ["fitness"]))
         assert profile.corrected("16lb and 16lb", "16lb", "18lb") is None
         assert profile.corrected("16kg", "16", "17kg") is None
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "confirm",
+        "unrelated",
+        "cancel",
+        "edit",
+        "stale",
+        "expire",
+        "restart",
+        "supersede",
+    ],
+)
+async def test_missing_project(conn, provider, action):
+    from test_dispatch import capture
+
+    from app import portfolio
+    from app.demo import fixture
+
+    with db.transaction(conn, CFG) as c:
+        portfolio.register(c, "Aurora", DAY, {})
+    idea = "configurable privacy controls"
+    provider.return_value = choose(capture(idea, None))
+    assert "Which project" in await turn(conn, CFG, 1, "An idea for " + idea)
+
+    def count():
+        with db.transaction(conn, CFG) as c:
+            return c.execute("SELECT project_id,original FROM ideas").fetchall()
+
+    if action == "unrelated":
+        provider.return_value = log_result(TEXT)
+        assert "Logged" in await turn(conn, CFG, 2, TEXT)
+        await turn(conn, CFG, 3, "Yes")
+        assert not count()
+        return
+    if action == "cancel":
+        assert "Discarded" in await turn(conn, CFG, 2, "Cancel.")
+        assert not count()
+        return
+    if action == "supersede":
+        await turn(conn, CFG, 2, "Another idea for " + idea)
+        with db.transaction(conn, CFG) as c:
+            assert not c.execute(
+                "SELECT subject ? 'ui' live FROM conversation_turns WHERE ref='1'"
+            ).fetchone()["live"]
+        assert not count()
+        return
+    op = {"command": "revise_idea", "choice": "project", "ordinal": 1, "quote": ""}
+    if action == "edit":
+        idea = "adjustable sharing"
+        provider.return_value = choose(op | {"choice": "title", "quote": idea})
+        assert idea in await turn(conn, CFG, 2, "Change the title to " + idea)
+    provider.return_value = choose(op)
+    if action == "restart":
+        with fixture() as reopened:
+            msg = await turn(reopened, CFG, 3, "Aurora")
+    else:
+        msg = await turn(conn, CFG, 3, "Aurora")
+    assert idea in msg and "Save" in msg, msg
+    packet = json.loads(provider.await_args.kwargs["json"]["input"])
+    assert packet["pending_idea"]["choices"] == 1 and idea not in str(packet)
+    assert not count()
+    if action in ("stale", "expire"):
+        with db.transaction(conn, CFG) as c:
+            if action == "stale":
+                c.execute("UPDATE projects SET revision=revision+1")
+            else:
+                c.execute(
+                    "UPDATE conversation_turns SET occurred=occurred-interval '3 hours'"
+                )
+        await press(conn, 3)
+        assert not count()
+        return
+    await press(conn, 3)
+    assert count() == [{"project_id": 1, "original": idea}]

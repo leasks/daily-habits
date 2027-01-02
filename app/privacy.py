@@ -53,7 +53,7 @@ def command(text):
 
 
 def clear(c):
-    c.execute("""UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'privacy_offer'-'privacy_mode'-'profile_draft'-'idea_draft'
+    c.execute("""UPDATE conversation_turns SET subject=subject-'ui'-'keyboard'-'privacy_offer'-'privacy_mode'-'profile_draft'-'idea_draft'-'draft_info'
     WHERE subject ?| array['privacy_offer','privacy_mode','profile_draft','idea_draft','link_choices','improvement','rating_target']""")
     c.execute(
         """UPDATE personal_logs SET payload=payload-'once' || '{"cancelled_once":true}' WHERE NOT processed AND payload ? 'once'"""

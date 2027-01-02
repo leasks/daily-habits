@@ -258,19 +258,9 @@ def callback(c, payload, stamp, cfg, ref, state):
 
         return profile.confirm(c, day, old, state, value)
     if key == "ideadraft":
-        from . import portfolio
+        from . import idea_drafts
 
-        project, revision, quote, source, adviser = old["idea_draft"]
-        if value == "cancel":
-            return "Discarded the draft."
-        if value == "edit":
-            return "Send the revised idea with the project name."
-        if not c.execute(
-            "SELECT 1 FROM projects WHERE id=%s AND revision=%s AND state='active' FOR UPDATE",
-            (project, revision),
-        ).fetchone():
-            return "That project changed. Check /projects before saving."
-        return portfolio.capture(c, ref, source, quote, state, project, adviser)
+        return idea_drafts.callback(c, cfg, state, old, ref, value)
     if key == "privacy":
         from . import privacy
 

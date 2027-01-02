@@ -18,6 +18,7 @@ from . import (
     buttons,
     capabilities,
     feedback,
+    idea_drafts,
     intelligence,
     memory,
     objectives,
@@ -226,6 +227,15 @@ def registry():
             Capability(name, purpose, tuple(fields.items()), policy, handler, alias)
         )
 
+    add(
+        "revise_idea",
+        "For pending_idea only. Choose project by displayed ordinal (1-based), title with verbatim replacement quote, incubator for unassigned, or cancel. Unused ordinal 0 and quote empty. Never for unrelated requests.",
+        "confirm",
+        objective,
+        choice=Literal["project", "title", "incubator", "cancel"],
+        ordinal=int,
+        quote=str,
+    )
     add(
         "response_feedback",
         "Rate a recent answer or flag an error. For explicit activity corrections prefer correct. Never treat feedback as implementation approval.",
@@ -780,9 +790,11 @@ def answer(text):
 
 def draft_reply(text, old):
     # Only non-disclosing backlog drafts accept a short text confirmation.
-    return old.get("idea_draft") and answer(text) in (
-        YES - {"actually put it in the incubator"}
-    ) | NO | {"forget it"}
+    return old.get("idea_draft") and (
+        answer(text) in NO | {"forget it", "leave it for now"}
+        or old["idea_draft"][0] is not None
+        and answer(text) in YES - {"actually put it in the incubator"}
+    )
 
 
 def resume_draft(c, cfg, now, ref, state, reply, text, old):
@@ -952,6 +964,7 @@ class Plan:
     label: str | None = None
     objective: dict | None = None
     links: list | None = None
+    draft: dict | None = None
 
 
 def compile_calls(raw, cfg, text, stamp, snapshot):
@@ -1125,7 +1138,20 @@ async def select(conn, cfg, ref, out, packet, snapshot, isolated, current):
         if original_scope is not None and scope != original_scope:
             raise ValueError("conflicting_operations")
         original_scope = scope
-        plan.calls = compile_calls(raw, cfg, out.message, out.occurred, snapshot)
+        try:
+            plan.calls = compile_calls(raw, cfg, out.message, out.occurred, snapshot)
+        except ValueError as exc:
+            if (
+                str(exc) != "missing_project"
+                or len(scope) != 1
+                or scope[0]["command"] != "capture_idea"
+            ):
+                raise
+            plan.calls = [("clarify", decision("clarify"), [])]
+        if any(name == "clarify" for name, _, _ in plan.calls):
+            plan.draft = next(
+                (op for op in scope if op["command"] == "capture_idea"), None
+            )
 
     try:
         for attempt in range(2):
@@ -1314,6 +1340,8 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 return "I couldn’t verify the linked project and idea. Nothing saved. Which project should I use?"
     for name, pick, rows in plan.calls:
         day = now.astimezone(cfg.zone).date()
+        if name == "revise_idea":
+            return idea_drafts.respond(c, cfg, old, state, plan.objective, out.message)
         if name == "response_feedback":
             state["execution"] = "feedback"
             return feedback.prompt(c, now, reply, state, plan.objective["choice"])
@@ -1351,7 +1379,9 @@ def apply(c, cfg, out, ref, now, reply, state, old):
         if name == "clarify":
             state["execution"] = "partial" if state.get("logged") else "clarification"
             lines.append(
-                "Which project is the idea for? Please include the idea when you reply."
+                idea_drafts.start(c, cfg, state, ref, out, plan.draft)
+                if plan.draft
+                else "Choose a project from /projects."
             )
             continue
         if name == "waiting_commitments":
@@ -1431,27 +1461,15 @@ def apply(c, cfg, out, ref, now, reply, state, old):
                 and len(plan.calls) == 1
                 and s.authorised_quote(op, out.message)
             ):
-                from . import privacy
-
-                project = portfolio.registered(c, op.project)
-                privacy.clear(c)
-                state.update(
-                    idea_draft=[
-                        project["id"],
-                        project["revision"],
-                        op.quote,
-                        out.source,
-                        op.adviser,
-                    ],
-                    execution="owner confirmation",
-                )
-                buttons.add(
+                return idea_drafts.start(
+                    c,
+                    cfg,
                     state,
-                    ("Save idea", "ideadraft save"),
-                    ("Edit", "ideadraft edit"),
-                    ("Cancel", "ideadraft cancel"),
+                    ref,
+                    out,
+                    plan.objective,
+                    portfolio.registered(c, op.project),
                 )
-                return f"Save this idea to {project['name']}’s backlog? {op.quote}"
             if out.verdict(op) != "allow" and name in portfolio.KINDS:
                 state["execution"] = "authorisation required"
                 lines.append(
